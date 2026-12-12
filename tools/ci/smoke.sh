@@ -48,10 +48,19 @@ echo "$resumed"
 grep -qF "$pkg/io.github.namanwtf.valence.HomeActivity" <<< "$resumed" || grep -qF "$pkg/.HomeActivity" <<< "$resumed" \
   || fail "Valence's home activity is not on screen"
 
-# the home screen is drawn (Compose semantics reach the accessibility tree)
-adb shell uiautomator dump /sdcard/home.xml > /dev/null 2>&1 && adb pull /sdcard/home.xml "$out/home.xml" > /dev/null 2>&1
+# the home screen is drawn (Compose semantics reach the accessibility tree). A cold start of a debug build on a busy CI
+# emulator can take several seconds to its first frame, so the screen is read again a few times before this fails.
 # (the first time, the compatibility report covers it as a dialog: that counts as drawn, and it is dismissed further down)
-grep -q 'content-desc="Valence home"\|text="Got it"' "$out/home.xml" 2>/dev/null || fail "the home screen was not drawn (no 'Valence home' node)"
+drawn=0
+for _ in 1 2 3 4 5 6 7 8; do
+  adb shell uiautomator dump /sdcard/home.xml > /dev/null 2>&1 && adb pull /sdcard/home.xml "$out/home.xml" > /dev/null 2>&1
+  grep -q 'content-desc="Valence home"\|text="Got it"' "$out/home.xml" 2>/dev/null && { drawn=1; break; }
+  sleep 2
+done
+if [ "$drawn" = 0 ]; then
+  echo "on screen instead:"; grep -o 'text="[^"]*"\|content-desc="[^"]*"' "$out/home.xml" 2>/dev/null | grep -v '=""' | head -n 20 || true
+  fail "the home screen was not drawn (no 'Valence home' node)"
+fi
 adb shell screencap -p /sdcard/home.png && adb pull /sdcard/home.png "$out/home.png" > /dev/null 2>&1 || true
 
 # Cold starts: bring another app to the front (so the system does not restart home by itself), kill Valence, start its home
