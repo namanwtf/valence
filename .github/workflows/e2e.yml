@@ -38,16 +38,19 @@ jobs:
             target: default
             profile: pixel_6
             build: qa
+            budget: PHONE_API34_QA
           - name: Phone, API 36, debug build
             api: 36
             target: google_apis
             profile: pixel_6
             build: debug
+            budget: PHONE_API36_DEBUG
           - name: Large screen, API 36, minified build
             api: 36
             target: google_apis_tablet
             profile: pixel_tablet
             build: qa
+            budget: LARGE_API36_QA
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -78,7 +81,7 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: BUDGET_OVERRIDE_MS=${{ matrix.build == 'debug' && '5000' || '' }} tools/ci/smoke.sh app/build/outputs/apk/${{ matrix.build }}/app-${{ matrix.build }}.apk e2e-out io.github.namanwtf.valence${{ matrix.build == 'qa' && '.qa' || '.debug' }}
+          script: BUDGET=${{ matrix.budget }} tools/ci/smoke.sh app/build/outputs/apk/${{ matrix.build }}/app-${{ matrix.build }}.apk e2e-out io.github.namanwtf.valence${{ matrix.build == 'qa' && '.qa' || '.debug' }}
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4

@@ -38,8 +38,10 @@ adb shell screencap -p /sdcard/home.png && adb pull /sdcard/home.png "$out/home.
 # activity and read TotalTime. Only launches that report LaunchState COLD count. The budget is for the CI emulator (software
 # rendering, no hardware acceleration of the GPU), set in tools/ci/budgets.env; a phone is several times faster.
 . "$(dirname "$0")/budgets.env"
-# debug builds (no R8, debuggable) are much slower to start: CI passes a looser budget for them
-COLD_START_BUDGET_MS="${BUDGET_OVERRIDE_MS:-$COLD_START_BUDGET_MS}"
+# BUDGET names the emulator's budget in budgets.env (COLD_START_<BUDGET>)
+budget_var="COLD_START_${BUDGET:-PHONE_API34_QA}"
+COLD_START_BUDGET_MS="${!budget_var:-}"
+[ -n "$COLD_START_BUDGET_MS" ] || fail "no budget $budget_var in budgets.env"
 : > "$out/cold-start.txt"
 times=()
 for i in 1 2 3 4 5 6; do

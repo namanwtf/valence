@@ -77,6 +77,7 @@ what it would show and how to get it; a clearly labelled demo provider exists fo
 Measured in CI on emulators (and to be checked on the owner's phone):
 
 - cold start (process killed, `am start -W` TotalTime, launches reporting `COLD` only): median within
-  `tools/ci/budgets.env` on the CI emulator (software rendering; to be tightened once measured), target 300 ms on a phone;
+  the budget in `tools/ci/budgets.env` for that emulator (software rendering: one budget per emulator image, about
+  twice what was first measured there; 420 ms was measured on the API 34 phone), target 300 ms on a phone;
 - fold or unfold to the new layout's first frame: no activity restart, one recomposition, target under 100 ms;
 - no work while the home screen is not visible.
