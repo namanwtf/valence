@@ -1,0 +1,65 @@
+package io.github.namanwtf.valence.home
+
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
+import android.graphics.Rect
+import android.net.Uri
+import android.util.Log
+import io.github.namanwtf.valence.data.AppInfo
+
+/** Things the home screen asks the system to do. Each fails quietly: a missing screen is no reason to crash the home app. */
+object SystemActions {
+
+    /**
+     * Pulls down the notification shade. There is no public API for it; the status bar service's method has been
+     * reachable by apps holding EXPAND_STATUS_BAR since Android 4.2 and is what home apps use.
+     */
+    @SuppressLint("WrongConstant")
+    fun expandNotifications(context: Context) {
+        try {
+            val sbm = context.getSystemService("statusbar") ?: return
+            sbm.javaClass.getMethod("expandNotificationsPanel").invoke(sbm)
+        } catch (e: Exception) {
+            Log.i("Valence", "the notification shade cannot be opened from here", e)
+        }
+    }
+
+    fun appInfo(context: Context, app: AppInfo, bounds: Rect?) {
+        try {
+            context.getSystemService(LauncherApps::class.java).startAppDetailsActivity(app.component, app.user, bounds, null)
+        } catch (e: Exception) {
+            Log.w("Valence", "no app info screen", e)
+        }
+    }
+
+    fun canUninstall(app: AppInfo): Boolean =
+        app.activity.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+
+    /** Opens the system's uninstall confirmation; the system asks the user, Valence never removes an app itself. */
+    fun uninstall(context: Context, app: AppInfo) {
+        val intent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.component.packageName, null))
+            .putExtra(Intent.EXTRA_USER, app.user)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        start(context, intent)
+    }
+
+    fun openCalendar(context: Context) =
+        start(context, Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    fun openWallpaperPicker(context: Context) =
+        start(context, Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    private fun start(context: Context, intent: Intent) {
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.i("Valence", "nothing handles $intent")
+        } catch (e: SecurityException) {
+            Log.w("Valence", "not allowed: $intent", e)
+        }
+    }
+}

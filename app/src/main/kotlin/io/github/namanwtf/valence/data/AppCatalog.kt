@@ -1,0 +1,114 @@
+package io.github.namanwtf.valence.data
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.os.UserManager
+import io.github.namanwtf.valence.core.AppKey
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.text.Collator
+
+/** An app the user can open, in one profile (personal or work). */
+data class AppInfo(
+    val key: AppKey,
+    val label: String,
+    val user: UserHandle,
+    val isWork: Boolean,
+    val activity: LauncherActivityInfo,
+) {
+    val component: ComponentName get() = activity.componentName
+}
+
+/** What changed about a package, for the home layout (an uninstalled app disappears from it). */
+data class PackageGone(val packageName: String, val user: Long)
+
+/**
+ * The apps of every profile, from LauncherApps (no QUERY_ALL_PACKAGES needed). It listens for package changes only while the
+ * home screen is started ([start]/[stop]); on each start the list is read again, so nothing is missed while stopped and
+ * nothing wakes the process while the home screen is not visible.
+ */
+class AppCatalog(context: Context) {
+    private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val users = context.getSystemService(UserManager::class.java)
+    private val ownUser = android.os.Process.myUserHandle()
+    private val main = Handler(Looper.getMainLooper())
+
+    private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
+    val apps: StateFlow<List<AppInfo>> = _apps
+
+    private val _gone = MutableSharedFlow<PackageGone>(extraBufferCapacity = 16)
+    val gone: SharedFlow<PackageGone> = _gone
+
+    /** Called (on the main thread) when the list should be read again. */
+    var onChanged: () -> Unit = {}
+
+    fun serialOf(user: UserHandle): Long = users.getSerialNumberForUser(user)
+
+    fun userOf(serial: Long): UserHandle? = users.getUserForSerialNumber(serial)
+
+    fun profiles(): List<UserHandle> = launcherApps.profiles
+
+    fun isQuietMode(user: UserHandle): Boolean = user != ownUser && users.isQuietModeEnabled(user)
+
+    /** Reads every profile's launchable activities. Blocking (binder calls and label loading): call off the main thread. */
+    fun load(): List<AppInfo> {
+        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+        val out = ArrayList<AppInfo>()
+        for (user in launcherApps.profiles) {
+            val serial = serialOf(user)
+            for (a in launcherApps.getActivityList(null, user)) {
+                out += AppInfo(
+                    key = AppKey(a.componentName.flattenToShortString(), serial),
+                    label = a.label?.toString()?.trim().orEmpty().ifEmpty { a.componentName.packageName },
+                    user = user,
+                    isWork = user != ownUser,
+                    activity = a,
+                )
+            }
+        }
+        out.sortWith { x, y -> collator.compare(x.label, y.label).takeIf { it != 0 } ?: x.key.component.compareTo(y.key.component) }
+        _apps.value = out
+        return out
+    }
+
+    fun find(key: AppKey): AppInfo? = _apps.value.firstOrNull { it.key == key }
+
+    /** The launchable activity of a package in a profile (for default apps resolved by intent). */
+    fun mainActivityOf(packageName: String, user: UserHandle = ownUser): LauncherActivityInfo? =
+        launcherApps.getActivityList(packageName, user).firstOrNull()
+
+    private val callback = object : LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String, user: UserHandle) {
+            _gone.tryEmit(PackageGone(packageName, serialOf(user)))
+            onChanged()
+        }
+
+        override fun onPackageAdded(packageName: String, user: UserHandle) = onChanged()
+        override fun onPackageChanged(packageName: String, user: UserHandle) = onChanged()
+        override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = onChanged()
+        override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = onChanged()
+        override fun onPackagesSuspended(packageNames: Array<out String>, user: UserHandle) = onChanged()
+        override fun onPackagesUnsuspended(packageNames: Array<out String>, user: UserHandle) = onChanged()
+    }
+
+    private var listening = false
+
+    fun start() {
+        if (listening) return
+        launcherApps.registerCallback(callback, main)
+        listening = true
+    }
+
+    fun stop() {
+        if (!listening) return
+        launcherApps.unregisterCallback(callback)
+        listening = false
+    }
+}

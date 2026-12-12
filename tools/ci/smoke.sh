@@ -59,6 +59,47 @@ median="$(printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {print a[i
 echo "cold start median: $median ms (budget on this emulator: $COLD_START_BUDGET_MS ms)" | tee -a "$out/cold-start.txt"
 [ "$median" -le "$COLD_START_BUDGET_MS" ] || fail "cold start median $median ms is over the budget of $COLD_START_BUDGET_MS ms"
 
+# Using it: a swipe up opens the drawer, typing finds an app, Back closes the drawer.
+dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$out/$1.xml" > /dev/null 2>&1; }
+has() { grep -q "content-desc=\"$2\"" "$out/$1.xml" 2>/dev/null; }
+center() { python3 - "$out/$1.xml" "$2" <<'PY'
+import re, sys
+xml, desc = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2]
+for node in re.findall(r"<node [^>]*>", xml):
+    if f'content-desc="{desc}"' in node:
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+}
+shot() { adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$out/$1.png" > /dev/null 2>&1 || true; }
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
+w="${size% *}"; h="${size#* }"
+adb shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 2 / 10)) 250
+sleep 2
+dump drawer
+has drawer "App drawer" || fail "a swipe up did not open the drawer"
+shot drawer
+xy="$(center drawer 'Search apps')"
+[ -n "$xy" ] || fail "the drawer has no search field"
+adb shell input tap $xy
+sleep 1
+adb shell input text sett
+sleep 2
+dump search
+has search "Settings" || fail "searching for 'sett' did not show Settings"
+shot search
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+dump closed
+if has closed "App drawer"; then fail "Back did not close the drawer"; fi
+has closed "Valence home" || fail "the home screen is not back after closing the drawer"
+echo "drawer and search ok"
+
 adb logcat -d -b all > "$out/logcat.txt" 2>/dev/null || adb logcat -d > "$out/logcat.txt"
 if grep -q -E "ANR in $pkg|Process: $pkg" "$out/logcat.txt"; then fail "Valence crashed or stopped responding (see logcat.txt)"; fi
 echo "smoke ok"
