@@ -63,6 +63,8 @@ over_budget=0
 [ "$median" -le "$COLD_START_BUDGET_MS" ] || over_budget=1
 
 # A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
+size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
+w="${size% *}"; h="${size#* }"
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell input tap $((w / 2)) $((h / 2))
