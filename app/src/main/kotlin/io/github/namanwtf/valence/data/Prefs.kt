@@ -28,6 +28,10 @@ data class Look(
     val contactSearch: Boolean = false,
     /** At a Glance shows the next calendar event (asks for calendar access when turned on). */
     val glanceCalendar: Boolean = false,
+    /** Nothing on the home screens can be moved, removed, resized or added while this is on (apps still open). */
+    val lockLayout: Boolean = false,
+    /** The wallpaper moves a little as the home pages are swiped, as on Pixel phones. */
+    val wallpaperScroll: Boolean = true,
     /** The first-run compatibility report was shown. */
     val compatSeen: Boolean = false,
 )
@@ -53,6 +57,8 @@ class Prefs(context: Context) {
         memorySearch = sp.getBoolean("memorySearch", true),
         glanceCalendar = sp.getBoolean("glanceCalendar", false),
         contactSearch = sp.getBoolean("contactSearch", false),
+        lockLayout = sp.getBoolean("lockLayout", false),
+        wallpaperScroll = sp.getBoolean("wallpaperScroll", true),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
@@ -75,6 +81,8 @@ class Prefs(context: Context) {
             .putBoolean("memorySearch", next.memorySearch)
             .putBoolean("glanceCalendar", next.glanceCalendar)
             .putBoolean("contactSearch", next.contactSearch)
+            .putBoolean("lockLayout", next.lockLayout)
+            .putBoolean("wallpaperScroll", next.wallpaperScroll)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next

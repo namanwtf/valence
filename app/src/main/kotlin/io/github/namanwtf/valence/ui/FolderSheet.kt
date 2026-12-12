@@ -62,6 +62,8 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
     val view = LocalView.current
     val apps = folder.apps.mapNotNull { byKey[it] }
     val columns = if (screen == ScreenClass.INNER) 4 else 3
+    // a locked home screen: apps stay in the folder (it can still be renamed)
+    val locked = LocalIcons.current.look.lockLayout
     // an app picked up here is carried out onto the home screen: the folder closes under it, the drag goes on (the home
     // screen's root follows the finger)
     val drag = LocalDrag.current
@@ -97,14 +99,14 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
                         Tile(
                             label = app.label, showLabel = true, labelStyle = labelStyle,
                             onOpen = { vm.launch(app, view, it) },
-                            dragSource = DragSource.FolderApp(folder.id, app),
+                            dragSource = if (locked) null else DragSource.FolderApp(folder.id, app),
                             shortcuts = rememberShortcutMenu(vm, app),
                             hasNotifications = hasDot(app),
                             menu = {
-                                listOf(
-                                    MenuAction("Take out of folder") { vm.edit { d -> vm.edits.takeOutOfFolder(d, screen, folder.id, app.key) } },
-                                    MenuAction("App info") { SystemActions.appInfo(context, app, it) },
-                                )
+                                buildList {
+                                    if (!locked) add(MenuAction("Take out of folder") { vm.edit { d -> vm.edits.takeOutOfFolder(d, screen, folder.id, app.key) } })
+                                    add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
+                                }
                             },
                             modifier = Modifier.weight(1f),
                         ) { AppIconWithDot(app) }

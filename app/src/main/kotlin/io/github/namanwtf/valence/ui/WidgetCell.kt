@@ -60,6 +60,8 @@ fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modif
     val drag = LocalDrag.current
     val haptics = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
+    // a locked home screen: the widget is not picked up, resized or removed
+    val locked by rememberUpdatedState(LocalIcons.current.look.lockLayout)
     val placed = remember { WidgetPlaced() }
     val w by rememberUpdatedState((width - WidgetInset * 2).coerceAtLeast(0.dp))
     val h by rememberUpdatedState((height - WidgetInset * 2).coerceAtLeast(0.dp))
@@ -92,7 +94,7 @@ fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modif
                         val c = e.changes.firstOrNull { it.id == down.id } ?: break
                         c.consume()
                         val coords = placed.coordinates
-                        if (drag != null && coords != null && coords.isAttached && (c.position - down.position).getDistance() > slop) {
+                        if (!locked && drag != null && coords != null && coords.isAttached && (c.position - down.position).getDistance() > slop) {
                             menuOpen = false
                             val sizePx = Offset(w.toPx(), h.toPx())
                             drag.start(
@@ -125,7 +127,8 @@ fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modif
         }
         if (menuOpen) {
             DropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(20.dp)) {
-                if (info != null && resizes(info)) DropdownMenuItem(text = { Text("Resize") }, onClick = {
+                if (locked) DropdownMenuItem(text = { Text("Home screen locked") }, enabled = false, onClick = {})
+                if (!locked && info != null && resizes(info)) DropdownMenuItem(text = { Text("Resize") }, onClick = {
                     menuOpen = false
                     vm.startResize(item.id)
                 })
@@ -133,7 +136,7 @@ fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modif
                     menuOpen = false
                     vm.reconfigure(item.appWidgetId)
                 })
-                DropdownMenuItem(text = { Text("Remove") }, onClick = {
+                if (!locked) DropdownMenuItem(text = { Text("Remove") }, onClick = {
                     menuOpen = false
                     vm.removeFromHome(item.id)
                 })

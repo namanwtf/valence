@@ -12,6 +12,8 @@
 **Home screen**
 - Tap an open folder's name to rename it.
 - Drag an app out of an open folder onto the home screen or the dock.
+- "Lock home screen" (Settings, Layout) keeps everything where it is: nothing can be moved, removed or added by accident.
+- The wallpaper moves a little as you swipe between home pages. Turn it off in Settings, Layout.
 - Choose the grid of each screen, folded and unfolded, and how many apps fit in the dock (Settings, Layout). Nothing is removed when the grid gets smaller.
 - Apps can offer to add their widgets to the home screen ("Add widget" in a weather or music app). Valence shows the widget first and adds it only if you tap Add.
 - Turn on "Double-tap to lock" (Settings, Gestures) to lock the phone by double-tapping empty space on the home screen. Android asks you to allow it once; the service only locks the screen and reads nothing.

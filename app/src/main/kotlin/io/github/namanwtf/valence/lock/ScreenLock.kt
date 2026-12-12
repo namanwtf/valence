@@ -5,7 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -18,6 +19,14 @@ import android.view.accessibility.AccessibilityManager
  */
 object ScreenLock {
     fun component(context: Context) = ComponentName(context, LockService::class.java)
+
+    // whether it is on, read once per process and then kept as Settings changes it: the home screen watches this instead
+    // of asking the package manager each time it comes back
+    @Volatile private var state: MutableStateFlow<Boolean>? = null
+
+    /** [isOn], as a flow that follows the setting. */
+    fun onState(context: Context): StateFlow<Boolean> =
+        state ?: synchronized(this) { state ?: MutableStateFlow(isOn(context)).also { state = it } }
 
     /** The person turned double-tap to lock on in Valence (the service's component is enabled). */
     fun isOn(context: Context): Boolean =
@@ -39,17 +48,31 @@ object ScreenLock {
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
+        (onState(context) as MutableStateFlow).value = on
+    }
+
+    /**
+     * Android's own setting names Valence's service as allowed, even while it is not running (it was turned off in Valence,
+     * which stops it, but the person's "allow" stays). Turning it on again in Valence then needs nothing more in Android.
+     */
+    fun isListed(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val mine = component(context)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == mine }
     }
 
     /** Locks the screen; false when the service is not running (not allowed in Android, or turned off). */
     fun lock(): Boolean = LockService.running?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true
 
-    /** Android's accessibility settings, with Valence's entry picked out where the phone supports it. */
+    /**
+     * Android's accessibility settings, with Valence's entry picked out where the phone supports it (there is no public
+     * intent for one service's own page).
+     */
     fun allowIntent(context: Context): Intent {
         val key = component(context).flattenToString()
         return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .putExtra(":settings:fragment_args_key", key)
-            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", key) })
+            .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

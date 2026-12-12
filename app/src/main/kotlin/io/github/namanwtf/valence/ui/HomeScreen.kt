@@ -152,6 +152,7 @@ fun HomeScreen(
         val want = pagerIndex()
         if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
     }
+    WallpaperScroll(pager, off, look.wallpaperScroll)
     // resting against a side edge while carrying an icon turns the page, never onto the Now page
     if (drag != null) {
         val edgeBand = with(LocalDensity.current) { 28.dp.toPx() }
@@ -299,11 +300,7 @@ private fun HomePage(
     val grid = layout.grid
     val currentLayout by rememberUpdatedState(layout)
     // double-tap to lock, when turned on in Settings: read again each time the home screen comes back
-    var lockOn by remember { mutableStateOf(false) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        lockOn = io.github.namanwtf.valence.lock.ScreenLock.isOn(context)
-        onPauseOrDispose { }
-    }
+    val lockOn by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
     val lockOnNow by rememberUpdatedState(lockOn)
     BoxWithConstraints(
         modifier.dropTarget("page $page") { DropTarget.Page(page, grid, it) }.pointerInput(Unit) {
@@ -342,7 +339,7 @@ private fun HomePage(
             Box(Modifier.offset(at.x, at.y)) {
                 DropdownMenu(expanded = true, onDismissRequest = { menuAt = null }, shape = RoundedCornerShape(20.dp)) {
                     // a device without app widgets offers none
-                    if (vm.widgets.available) DropdownMenuItem(text = { Text("Widgets") }, onClick = {
+                    if (vm.widgets.available && !LocalIcons.current.look.lockLayout) DropdownMenuItem(text = { Text("Widgets") }, onClick = {
                         menuAt = null
                         val col = (at.x / (pageWidth / layout.grid.columns)).toInt().coerceIn(0, layout.grid.columns - 1)
                         val row = (at.y / (pageHeight / layout.grid.rows)).toInt().coerceIn(0, layout.grid.rows - 1)
@@ -439,19 +436,21 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
 private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, showLabel: Boolean) {
     val context = LocalContext.current
     val view = LocalView.current
+    // a locked home screen: items open, but are not picked up or removed
+    val locked = LocalIcons.current.look.lockLayout
     when (item) {
         is AppItem -> {
             val app = byKey[item.app] ?: return
             Tile(
                 label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.launch(app, view, it) },
-                dragSource = DragSource.HomeItem(item.id),
+                dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 shortcuts = rememberShortcutMenu(vm, app),
                 hasNotifications = hasDot(app),
                 menu = {
                     buildList {
                         add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
-                        add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
+                        if (!locked) add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
                         if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })
                     }
                 },
@@ -463,7 +462,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             Tile(
                 label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.openFolder(item.id) },
-                dragSource = DragSource.HomeItem(item.id),
+                dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 hasNotifications = folderDot,
                 menu = {
                     buildList {
@@ -472,7 +471,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                         if (item.apps.size == 2 && inside.size == 2 && inside.none { it.isWork }) {
                             add(MenuAction("Open side by side") { vm.launchPair(inside[0], inside[1], view, it) })
                         }
-                        add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
+                        if (!locked) add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
                     }
                 },
             ) {
@@ -487,10 +486,10 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             val owner = remember(byKey, item) { ownerOf(item, byKey) }
             ShortcutTile(
                 vm, item, owner, showLabel,
-                dragSource = DragSource.HomeItem(item.id),
+                dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 menu = {
                     buildList {
-                        add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
+                        if (!locked) add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
                         if (owner != null) add(MenuAction("App info") { SystemActions.appInfo(context, owner, it) })
                     }
                 },
@@ -542,5 +541,41 @@ private fun SearchPill(onTap: () -> Unit, onLongPress: (() -> Unit)?, modifier: 
 /** Double-tap to lock: locks at once, or says how to allow it when Android does not run Valence's lock service yet. */
 private fun lockScreen(context: android.content.Context) {
     if (io.github.namanwtf.valence.lock.ScreenLock.lock()) return
-    android.widget.Toast.makeText(context, "Allow double-tap to lock in Valence's settings first", android.widget.Toast.LENGTH_SHORT).show()
+    android.widget.Toast.makeText(context, "Allow Valence's double-tap to lock in Android's accessibility settings first", android.widget.Toast.LENGTH_SHORT).show()
+}
+
+
+/**
+ * The wallpaper follows the home pages, a little at a time, as the launcher tells Android where in the wallpaper the page
+ * is (Android moves it; Valence draws nothing). From the first home page at the left to the last at the right; the Now
+ * page keeps it at the left. Off, it stays centred. Only while the pages move: nothing runs otherwise.
+ */
+@Composable
+private fun WallpaperScroll(pager: PagerState, off: Int, on: Boolean) {
+    val view = LocalView.current
+    val context = LocalContext.current
+    LaunchedEffect(pager, off, on, view) {
+        val wm = runCatching { android.app.WallpaperManager.getInstance(context) }.getOrNull() ?: return@LaunchedEffect
+        fun place(x: Float, steps: Float) {
+            val token = view.windowToken ?: return
+            // a wallpaper service gone wrong, or none: the home screen carries on
+            runCatching {
+                wm.setWallpaperOffsetSteps(steps, 1f)
+                wm.setWallpaperOffsets(token, x, 0.5f)
+            }
+        }
+        if (!on) {
+            place(0.5f, 1f)
+            return@LaunchedEffect
+        }
+        snapshotFlow { Triple(pager.currentPage, pager.currentPageOffsetFraction, pager.pageCount) }.collect { (page, fraction, count) ->
+            val homePages = count - off
+            if (homePages <= 1) {
+                place(0.5f, 1f)
+            } else {
+                val at = ((page - off) + fraction).coerceIn(0f, (homePages - 1).toFloat())
+                place(at / (homePages - 1), 1f / (homePages - 1))
+            }
+        }
+    }
 }

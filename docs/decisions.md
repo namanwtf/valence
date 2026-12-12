@@ -397,6 +397,12 @@ accessibility service (`GLOBAL_ACTION_LOCK_SCREEN`). Valence uses the second, ke
   action is locking the screen, when the person double-taps empty space on a home screen page.
 - TalkBack's own double tap opens things, so with TalkBack the page offers a "Lock screen" action instead.
 - On Android 13 and later a sideloaded app's accessibility setting can be "restricted"; Settings says how to allow it.
+- What it costs: while any accessibility service runs, Android keeps its app's process bound, and apps do their
+  accessibility work (Android drops the events, since Valence's asks for none). Some banking apps refuse to run while a
+  service that is not an accessibility tool is on. Android's own prompt lists everything a service could do, and Android
+  13 and later remind the person now and then that it is on; Settings says both. That is why it is off by default.
+- Turning it off in Valence disables the service, so Android stops it and no longer lists it; Android keeps the "allowed"
+  answer, so turning it on again in Valence needs nothing more in Android.
 
 ## D25. Dragging an app out of a folder
 
@@ -407,3 +413,15 @@ the folder; let go over nothing (the status bar, the drawer's edge) it stays in 
 it goes to the first free place, so it is never lost. A folder left with one app becomes that app, in the folder's place.
 The rules are in `Drops` (FromFolder) and unit tested; a drop from a folder that is no longer on the screen changes
 nothing.
+
+## D26. Lock the home screen, and the wallpaper moving with the pages
+
+- "Lock home screen" (Settings, Layout; off by default): nothing on the home screens is picked up, removed, resized or
+  added while it is on. Apps, folders, shortcuts and widgets still open, their menus keep App info, shortcuts and
+  Uninstall, and folders can still be renamed; the drawer offers no Add to home and nothing is carried out of it; the home
+  screen's menu offers no Widgets. A request from another app to add a shortcut or a widget is still shown, since the
+  person answers it. Carried in backups.
+- "Wallpaper scrolls with pages" (Settings, Layout; on by default): as the home pages are swiped, Valence tells Android
+  where the page is (`WallpaperManager.setWallpaperOffsets`), from the first home page at the left to the last at the
+  right; the Now page keeps it at the left. Android moves the wallpaper; Valence draws nothing and nothing runs while the
+  pages are still. Off, it stays centred. Carried in backups.

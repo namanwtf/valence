@@ -228,12 +228,13 @@ fun Drawer(
         fun AppTile(app: AppInfo, ranges: List<IntRange>) = Tile(
             label = app.label, showLabel = true, labelStyle = labelStyle, highlight = ranges,
             onOpen = { vm.launch(app, view, it) },
-            dragSource = DragSource.DrawerApp(app),
+            // a locked home screen takes no new apps: nothing is carried out of the drawer, and Add to home is not offered
+            dragSource = if (look.lockLayout) null else DragSource.DrawerApp(app),
             shortcuts = rememberShortcutMenu(vm, app),
             hasNotifications = hasDot(app),
             menu = {
                 buildList {
-                    add(MenuAction("Add to home") { vm.addToHome(app) })
+                    if (!look.lockLayout) add(MenuAction("Add to home") { vm.addToHome(app) })
                     add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
                     add(MenuAction("Hide") { vm.setHidden(app, true) })
                     if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })

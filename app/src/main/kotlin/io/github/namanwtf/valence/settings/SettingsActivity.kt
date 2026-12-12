@@ -242,6 +242,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     ) { sizing = screen }
                 }
             }
+            item {
+                Toggle(
+                    "Lock home screen",
+                    "Nothing on the home screens can be moved, removed, resized or added by accident. Apps, folders and widgets still open.",
+                    look.lockLayout,
+                ) { v -> update { it.copy(lockLayout = v) } }
+            }
+            item {
+                Toggle("Wallpaper scrolls with pages", "The wallpaper moves a little as you swipe between home pages.", look.wallpaperScroll) { v ->
+                    update { it.copy(wallpaperScroll = v) }
+                }
+            }
 
             item { Section("App drawer") }
             item {
@@ -324,10 +336,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
             item { Section("Gestures") }
             item { Toggle("Swipe down for notifications", null, look.swipeDownForNotifications) { v -> update { it.copy(swipeDownForNotifications = v) } } }
             item {
-                var on by remember { mutableStateOf(false) }
-                var allowed by remember { mutableStateOf(false) }
+                val on by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
+                var allowed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) }
                 LifecycleResumeEffect(Unit) {
-                    on = io.github.namanwtf.valence.lock.ScreenLock.isOn(context)
                     allowed = io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)
                     onPauseOrDispose { }
                 }
@@ -335,16 +346,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     Toggle(
                         "Double-tap to lock",
                         when {
-                            !on && allowed -> "Off. Android still lists Valence under accessibility until you turn it off there."
-                            !on -> "Double-tap empty space on the home screen to lock the phone. Android asks you to allow it once, as an accessibility service that only locks the screen."
-                            allowed -> "On. Valence's service reads nothing on screen: it only locks the phone."
+                            !on -> "Double-tap empty space on the home screen to lock the phone. Android asks you to allow it once, as an " +
+                                "accessibility service. Android's prompt lists everything such a service could do; Valence's only locks the screen."
+                            allowed -> "On. Valence's service reads nothing on screen: it only locks the phone. Android may remind you now and then that it is on."
                             else -> "Not allowed in Android yet, so double-tap does nothing."
                         },
                         on,
                     ) { v ->
                         io.github.namanwtf.valence.lock.ScreenLock.setOn(context, v)
-                        on = v
-                        if (v && !io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) openLockSettings(context)
+                        // off: Android stops the service at once. On: if it was allowed before, Android starts it again
+                        // by itself, and nothing needs to be opened
+                        allowed = v && io.github.namanwtf.valence.lock.ScreenLock.isListed(context)
+                        if (v && !allowed) openLockSettings(context)
                     }
                     if (on && !allowed) {
                         Action("Allow in Android", "Opens Android's accessibility settings: choose Valence, then turn it on") { openLockSettings(context) }
@@ -527,7 +540,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
 /** An installed icon pack with its icon, for the picker. */
 private class PackChoice(val info: IconPackInfo, val icon: ImageBitmap?)
 
-/** Android's page for Valence's notification access: the one for its listener, else the list of every app with access. */
+/** Android's page for Valence's lock service, else the list of every accessibility service. */
 private fun openLockSettings(context: android.content.Context) {
     val exact = io.github.namanwtf.valence.lock.ScreenLock.allowIntent(context)
     val general = android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -540,6 +553,7 @@ private fun openLockSettings(context: android.content.Context) {
     }
 }
 
+/** Android's page for Valence's notification access: the one for its listener, else the list of every app with access. */
 private fun openDotsSettings(context: android.content.Context) {
     val exact = Dots.allowIntent(context)
     val general = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

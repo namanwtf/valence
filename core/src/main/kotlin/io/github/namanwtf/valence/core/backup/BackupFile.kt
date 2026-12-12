@@ -35,6 +35,8 @@ data class BackupSettings(
     val nowPage: Boolean? = null,
     val suggestions: Boolean? = null,
     val memorySearch: Boolean? = null,
+    val lockLayout: Boolean? = null,
+    val wallpaperScroll: Boolean? = null,
 )
 
 /** A backup as read: the home layout (already repaired) and the settings, and the day it was made when the file says. */
@@ -142,6 +144,8 @@ object BackupFile {
             nowPage = bool("nowPage"),
             suggestions = bool("suggestions"),
             memorySearch = bool("memorySearch"),
+            lockLayout = bool("lockLayout"),
+            wallpaperScroll = bool("wallpaperScroll"),
         )
     }
 

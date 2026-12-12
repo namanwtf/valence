@@ -23,6 +23,8 @@ class BackupsTest {
         nowPage = false,
         suggestions = false,
         memorySearch = false,
+        lockLayout = true,
+        wallpaperScroll = false,
         demoCards = true,
         compatSeen = true,
     )
