@@ -134,4 +134,47 @@ class AppFilterTest {
         assertNull(AppFilter.flatten("ComponentInfo{p/q/r}"))
         assertNull(AppFilter.flatten("ComponentInfo{p.q/x..Y}"))
     }
+
+    @Test fun scaleOutsideRangeOrNotDecimalIsIgnored() {
+        for (factor in listOf("1e30", "0x1p3", "5", "0.05", "NaN", "Infinity", "-0.8", "0.8f")) {
+            assertEquals(1f, AppFilter.parse("""<scale factor="$factor"/>""").scale, factor)
+        }
+        assertEquals(0.75f, AppFilter.parse("""<scale factor=" 0,75 "/>""").scale)
+        assertEquals(2f, AppFilter.parse("""<scale factor="2"/>""").scale)
+    }
+
+    @Test fun bareImgAndStrayQuotes() {
+        val f = AppFilter.parse(
+            """
+            <iconback img="back0" img2="back2" img1="back1"/>
+            <iconmask img="mask"/>
+            <item component="ComponentInfo{a.b/a.b.C}" drawable="abc"" />
+            <item " component="ComponentInfo{d.e/d.e.F}" drawable="def"/>
+            """,
+        )
+        assertEquals(listOf("back0", "back1", "back2"), f.backImages)
+        assertEquals("mask", f.mask)
+        assertEquals("abc", f.drawableFor("a.b/a.b.C"))
+        assertEquals("def", f.drawableFor("d.e/d.e.F"))
+    }
+
+    @Test(timeout = 10_000)
+    fun hostileInputParsesInLinearTime() {
+        val size = 2 shl 20
+        val inputs = listOf(
+            "<item component=\"ComponentInfo{a.b/a.b.C}\" drawable=\"" + "&".repeat(size) + ";\"/>",
+            "<item" + " a=\"\"".repeat(size / 5) + ">",
+            "<item a='" + "&#".repeat(size / 2),
+            "<i a=\"x\"/".repeat(size / 9),
+            "<!--".repeat(size / 4),
+            "<".repeat(size),
+        )
+        AppFilter.parse(inputs.first().take(1000)) // warm up
+        for (xml in inputs) {
+            val start = System.nanoTime()
+            AppFilter.parse(xml)
+            val ms = (System.nanoTime() - start) / 1e6
+            assertTrue(ms < 200, "${xml.take(20)}...: $ms ms")
+        }
+    }
 }

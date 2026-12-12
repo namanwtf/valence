@@ -3,6 +3,9 @@ package io.github.namanwtf.valence.core.iconpack
 /**
  * The contents of an icon pack's `appfilter.xml`, the format shared by Nova, ADW, Lawnchair and most icon packs.
  *
+ * Most packs ship it compiled, as `res/xml/appfilter.xml`; the Android side reads that one with `XmlResourceParser`
+ * into this same model. [parse] handles the plain text copy many packs also put in `assets/`.
+ *
  * Components are keyed in flattened form, `package/fully.qualified.Class`.
  */
 class AppFilter internal constructor(
@@ -16,7 +19,7 @@ class AppFilter internal constructor(
     val mask: String?,
     /** `<iconupon>` image drawn over unthemed icons, if any. */
     val upon: String?,
-    /** `<scale factor>` for unthemed icons drawn on [backImages]; 1 when absent or invalid. */
+    /** `<scale factor>` for unthemed icons drawn on [backImages]: a plain decimal in 0.1..2, otherwise 1. */
     val scale: Float,
 ) {
     /** The drawable for [component] (`pkg/cls`, `pkg/.Short` or `ComponentInfo{pkg/cls}`), or null if the pack has none. */
@@ -33,6 +36,7 @@ class AppFilter internal constructor(
 
     companion object {
         private val JAVA_NAME = Regex("[\\p{L}\\p{N}_$]+(\\.[\\p{L}\\p{N}_$]+)*")
+        private val DECIMAL = Regex("\\d{1,3}(\\.\\d{0,6})?|\\.\\d{1,6}")
 
         /**
          * Parses an `appfilter.xml`. Never throws on bad input: malformed or incomplete entries are skipped.
@@ -41,6 +45,9 @@ class AppFilter internal constructor(
          * rejects (unescaped `&`, stray tags), and the JDK's StAX is not available on Android. It never processes DTDs,
          * so external entities (XXE) and entity expansion attacks are impossible: a `<!DOCTYPE>` is skipped, and an
          * attribute that uses any entity besides the five predefined ones and character references is dropped.
+         *
+         * Parsing takes time linear in the input, but callers should still cap the input (8 MB is far more than any real
+         * pack needs) and parse off the main thread.
          */
         fun parse(xml: String): AppFilter {
             val drawables = LinkedHashMap<String, String>()
@@ -66,7 +73,7 @@ class AppFilter internal constructor(
                     "iconmask" -> if (mask == null) mask = images(a).firstOrNull()
                     "iconupon" -> if (upon == null) upon = images(a).firstOrNull()
                     "scale" -> if (scale == null) {
-                        scale = a["factor"]?.trim()?.replace(',', '.')?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+                        scale = a["factor"]?.trim()?.replace(',', '.')?.takeIf(DECIMAL::matches)?.toFloat()?.takeIf { it in 0.1f..2f }
                     }
                 }
             }
@@ -90,9 +97,12 @@ class AppFilter internal constructor(
             return if (JAVA_NAME.matches(pkg) && JAVA_NAME.matches(cls)) "$pkg/$cls" else null
         }
 
-        /** `img1`, `img2`, ... values in numeric order. */
+        /** `img1`, `img2`, ... values in numeric order; a bare `img` counts as `img0`. */
         private fun images(a: Map<String, String>): List<String> = a.entries
-            .mapNotNull { (k, v) -> k.removePrefix("img").takeIf { k.startsWith("img") }?.toIntOrNull()?.let { it to v.trim() } }
+            .mapNotNull { (k, v) ->
+                val n = if (k == "img") 0 else k.removePrefix("img").takeIf { k.startsWith("img") }?.toIntOrNull()
+                n?.let { it to v.trim() }
+            }
             .filter { it.second.isNotEmpty() }
             .sortedBy { it.first }
             .map { it.second }
@@ -160,7 +170,7 @@ private fun readTag(xml: String, from: Int): Pair<Tag?, Int> {
         if (i >= xml.length) return null to i
         when (xml[i]) {
             '>' -> return (if (valid) Tag(name, attributes) else null) to i + 1
-            '/' -> { i++; continue }
+            '/', '"', '\'' -> { i++; continue } // a stray quote is skipped
             '<' -> return null to i
         }
         val nameStart = i
@@ -174,9 +184,10 @@ private fun readTag(xml: String, from: Int): Pair<Tag?, Int> {
         if (i >= xml.length) return null to i
         val raw: String
         if (xml[i] == '"' || xml[i] == '\'') {
-            val close = xml.indexOf(xml[i], i + 1)
-            val stray = xml.indexOf('<', i + 1)
-            if (close < 0 || stray in 0 until close) return null to (if (stray >= 0) stray else xml.length)
+            val quote = xml[i]
+            var close = i + 1
+            while (close < xml.length && xml[close] != quote && xml[close] != '<') close++
+            if (close == xml.length || xml[close] == '<') return null to close // unterminated: resume at the stray '<'
             raw = xml.substring(i + 1, close)
             i = close + 1
         } else {
@@ -189,6 +200,9 @@ private fun readTag(xml: String, from: Int): Pair<Tag?, Int> {
     }
 }
 
+/** Longest entity or character reference looked for, e.g. `#x10FFFF`. */
+private const val MAX_REFERENCE = 10
+
 private fun isNameChar(c: Char) = c.isLetterOrDigit() || c == '_' || c == '-' || c == ':' || c == '.'
 
 /** Decodes the predefined entities and character references; null if [s] uses any other entity. A lone `&` is kept. */
@@ -198,9 +212,14 @@ private fun decodeEntities(s: String): String? {
     var i = 0
     while (i < s.length) {
         val c = s[i]
-        val semi = if (c == '&') s.indexOf(';', i + 1) else -1
-        val ref = if (semi > i + 1) s.substring(i + 1, semi) else null
-        if (ref == null || !ref.all { it.isLetterOrDigit() || it == '#' }) {
+        var semi = -1
+        if (c == '&') { // look ahead at most a short reference's length, so a run of '&' stays linear
+            var j = i + 1
+            while (j < s.length && j - i <= MAX_REFERENCE && (s[j].isLetterOrDigit() || s[j] == '#')) j++
+            if (j < s.length && s[j] == ';' && j > i + 1) semi = j
+        }
+        val ref = if (semi > 0) s.substring(i + 1, semi) else null
+        if (ref == null) {
             out.append(c)
             i++
             continue
