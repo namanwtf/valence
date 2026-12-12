@@ -61,6 +61,41 @@ class HomeEditsTest {
         assertConsistent(d)
     }
 
+    @Test fun aNewAppGoesOnEveryScreenThatLacksIt() {
+        val d = edits.addNewApps(docWith(2), listOf(app(7)))
+        for (screen in listOf(cover, inner)) {
+            val shown = d.screen(screen).itemIds().mapNotNull { (d.items[it] as? AppItem)?.app }
+            assertTrue(app(7) in shown, "$screen")
+        }
+        assertEquals(1, d.items.values.count { (it as? AppItem)?.app == app(7) })
+    }
+
+    @Test fun aNewAppAlreadyShownIsNotAddedAgain() {
+        val start = docWith(3)
+        val inFolder = assertNotNull(edits.dropOnto(start, cover, start.screen(cover).placed[0].itemId, start.screen(cover).placed[1].itemId))
+        val folderApps = (inFolder.items.values.single { it is FolderItem } as FolderItem).apps
+        val d = edits.addNewApps(inFolder, folderApps + app(2))
+        // on the cover every one is shown already; the inner screen gets them
+        assertEquals(inFolder.screen(cover), d.screen(cover))
+        assertEquals(3, d.screen(inner).placed.size)
+        assertEquals(d, edits.addNewApps(d, folderApps + app(2)))
+    }
+
+    @Test fun aNewAppOnAFullPageStartsANewOne() {
+        var d = HomeDoc()
+        val g = d.screen(cover).grid
+        repeat(g.columns * g.rows) { d = edits.addApp(d, cover, app(it)) }
+        d = edits.addNewApps(d, listOf(app(999)))
+        val id = d.items.values.single { (it as? AppItem)?.app == app(999) }.id
+        assertEquals(1, d.screen(cover).find(id)?.cell?.page)
+    }
+
+    @Test fun linkedLayoutsGetANewAppOnce() {
+        val d = edits.addNewApps(docWith(1, linked = true), listOf(app(5)))
+        assertEquals(1, d.items.values.count { (it as? AppItem)?.app == app(5) })
+        assertTrue(d.screen(inner).itemIds().any { (d.items[it] as? AppItem)?.app == app(5) })
+    }
+
     @Test fun twoAppsMakeAFolderAndOneLeftUnwraps() {
         var d = docWith(2)
         val (a, b) = d.screen(cover).placed.map { it.itemId }

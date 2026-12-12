@@ -91,6 +91,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Which apps are opened from Valence, for suggestions (on this phone only; see [Usage]). */
     val usage = io.github.namanwtf.valence.data.Usage(app)
+    private val installs = io.github.namanwtf.valence.data.Installs(app)
     private val home = graph.home
     val edits = home.edits
     val doc: StateFlow<HomeDoc> = home.doc
@@ -162,14 +163,32 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val loading = kotlinx.coroutines.sync.Mutex()
 
+    /**
+     * Apps installed since the list was last read get an icon on the home screen, when that is on and the home screen is not
+     * locked (D28). Hidden apps get none. Many at once (a phone being restored, a new work profile) get none either: a
+     * home screen filled with dozens of icons is worse than none, and they are all in the drawer.
+     */
+    private fun placeNewApps(fresh: List<AppInfo>) {
+        val look = prefs.look.value
+        if (fresh.isEmpty() || !look.addNewApps || look.lockLayout) return
+        val keys = fresh.filter { it.key.toString() !in look.hiddenApps }.map { it.key }
+        if (keys.isEmpty() || keys.size > MAX_NEW_APPS) return
+        trace("new apps ${keys.size}")
+        home.edit { d -> edits.addNewApps(d, keys).takeIf { it != d } }
+    }
+
     /** Reads the apps again off the main thread. One read at a time, so an older list never replaces a newer one. */
     private fun refreshApps() {
         viewModelScope.launch(Dispatchers.Default) {
-            loading.withLock { catalog.load() }
+            val loaded = loading.withLock {
+                val apps = catalog.load()
+                apps to installs.newSince(apps)
+            }
             if (firstRun.compareAndSet(true, false)) {
                 val fresh = DefaultLayout.build(getApplication(), catalog, edits)
                 home.edit { if (it.items.isEmpty()) fresh else it }
             }
+            placeNewApps(loaded.second)
         }
     }
 
@@ -600,6 +619,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val MEMORY_RESULTS = 3
+        /** More apps than this new at once are a restore or a new work profile: none get an icon (D28). */
+        const val MAX_NEW_APPS = 8
         const val PAIR_DELAY_MS = 300L
     }
 }

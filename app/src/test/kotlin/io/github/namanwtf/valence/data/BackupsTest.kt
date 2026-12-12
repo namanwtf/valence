@@ -25,6 +25,7 @@ class BackupsTest {
         memorySearch = false,
         lockLayout = true,
         wallpaperScroll = false,
+        addNewApps = false,
         appNames = mapOf("com.a/.Main#0" to "Mail", "com.b/.Main#10" to "Work chat"),
         demoCards = true,
         compatSeen = true,

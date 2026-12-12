@@ -37,6 +37,7 @@ data class BackupSettings(
     val memorySearch: Boolean? = null,
     val lockLayout: Boolean? = null,
     val wallpaperScroll: Boolean? = null,
+    val addNewApps: Boolean? = null,
     val appNames: Map<String, String>? = null,
 )
 
@@ -147,6 +148,7 @@ object BackupFile {
             memorySearch = bool("memorySearch"),
             lockLayout = bool("lockLayout"),
             wallpaperScroll = bool("wallpaperScroll"),
+            addNewApps = bool("addNewApps"),
             appNames = field("appNames") { el ->
                 (el as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it } }?.toMap()
             },

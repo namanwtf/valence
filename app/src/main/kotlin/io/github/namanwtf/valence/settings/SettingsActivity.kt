@@ -254,6 +254,13 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     update { it.copy(wallpaperScroll = v) }
                 }
             }
+            item {
+                Toggle(
+                    "Add new apps to home screen",
+                    "An app you install gets an icon on the first home page with room. Not while the home screen is locked.",
+                    look.addNewApps,
+                ) { v -> update { it.copy(addNewApps = v) } }
+            }
 
             item { Section("App drawer") }
             item {

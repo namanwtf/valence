@@ -34,6 +34,8 @@ data class Look(
     val lockLayout: Boolean = false,
     /** The wallpaper moves a little as the home pages are swiped, as on Pixel phones. */
     val wallpaperScroll: Boolean = true,
+    /** An app installed from now on gets an icon on the home screen, as on Pixel phones. */
+    val addNewApps: Boolean = true,
     /** The first-run compatibility report was shown. */
     val compatSeen: Boolean = false,
 )
@@ -65,6 +67,7 @@ class Prefs(context: Context) {
         contactSearch = sp.getBoolean("contactSearch", false),
         lockLayout = sp.getBoolean("lockLayout", false),
         wallpaperScroll = sp.getBoolean("wallpaperScroll", true),
+        addNewApps = sp.getBoolean("addNewApps", true),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
@@ -90,6 +93,7 @@ class Prefs(context: Context) {
             .putBoolean("contactSearch", next.contactSearch)
             .putBoolean("lockLayout", next.lockLayout)
             .putBoolean("wallpaperScroll", next.wallpaperScroll)
+            .putBoolean("addNewApps", next.addNewApps)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next

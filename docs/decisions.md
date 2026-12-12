@@ -449,3 +449,19 @@ backups, and keyed by the app and its profile, so a work app and its personal tw
 - The dialog closes when Home is pressed and when the app is uninstalled while it is open.
 - Not offered while the home screen is locked (D26): a locked phone handed to someone stays as it was.
 - An uninstalled app's name stays in settings (a few bytes) and comes back if the app is reinstalled.
+
+## D28. New apps on the home screen
+
+"Add new apps to home screen" (Settings, Layout; on by default, as on Pixel and Lawnchair): an app installed from now on
+gets an icon on the first free cell from the first page of each screen, folded and unfolded (once, when the layouts are
+linked), and a new page when every page is full.
+
+- How a new app is found: Android gives each launchable activity the time its app was first installed. Valence keeps one
+  number, when it last read the app list, and an app first installed after that is new. An update keeps its install time,
+  so updates add nothing; a reinstall is new. Nothing runs in the background: an app installed while the home screen was
+  away is found when it comes back. The first read after Valence is installed (or updated to this version) only sets the
+  number.
+- Not added: hidden apps, apps already shown on that screen (also inside a folder), anything while the home screen is
+  locked (D26), and more than 8 apps at once. That many is a phone being restored or a new work profile; dozens of icons
+  would bury the person's own pages, and every app is in the drawer anyway.
+- Work apps count like any other, so installing one work app adds its icon.

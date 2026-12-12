@@ -20,6 +20,33 @@ class HomeEdits(private val newId: () -> String) {
         return finish(doc.copy(items = doc.items + (item.id to item)).withScreen(screen, layout), screen)
     }
 
+    /**
+     * Newly installed apps, each put on the first free cell from the first page of every screen that does not show it yet
+     * (on its own or in a folder), adding a page when all are full. Linked layouts get it once and follow the cover.
+     */
+    fun addNewApps(doc: HomeDoc, apps: List<AppKey>): HomeDoc {
+        var d = doc
+        val screens = if (doc.linked) listOf(ScreenClass.COVER) else ScreenClass.entries
+        for (app in apps.distinct()) {
+            val missing = screens.filter { !shows(d, it, app) }
+            if (missing.isEmpty()) continue
+            val item = AppItem(newId(), app)
+            d = d.copy(items = d.items + (item.id to item))
+            for (screen in missing) d = d.withScreen(screen, GridEngine.add(d.screen(screen), item.id, Span(), 0))
+        }
+        return if (d === doc) doc else finishAll(d)
+    }
+
+    /** True when [screen] shows [app], on a page, in the dock or in a folder. */
+    private fun shows(doc: HomeDoc, screen: ScreenClass, app: AppKey): Boolean =
+        doc.screen(screen).itemIds().any { id ->
+            when (val item = doc.items[id]) {
+                is AppItem -> item.app == app
+                is FolderItem -> app in item.apps
+                else -> false
+            }
+        }
+
     fun addShortcut(doc: HomeDoc, screen: ScreenClass, shortcut: ShortcutItem, fromPage: Int = 0): HomeDoc {
         val item = shortcut.copy(id = newId())
         val layout = GridEngine.add(doc.screen(screen), item.id, Span(), fromPage)
