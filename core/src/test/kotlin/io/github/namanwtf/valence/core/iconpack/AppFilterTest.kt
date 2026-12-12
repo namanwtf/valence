@@ -174,7 +174,8 @@ class AppFilterTest {
             val start = System.nanoTime()
             AppFilter.parse(xml)
             val ms = (System.nanoTime() - start) / 1e6
-            assertTrue(ms < 200, "${xml.take(20)}...: $ms ms")
+            // linear input stays far under this on a busy CI machine; a quadratic scan of this size takes many seconds
+            assertTrue(ms < 1000, "${xml.take(20)}...: $ms ms")
         }
     }
 }
