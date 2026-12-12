@@ -271,6 +271,8 @@ class IconCache(
     // packs icons on screen were chosen from, read once each (null: gone or unreadable); the active pack is shared.
     // A generation, moved on by forget and clear, keeps a read that was under way then from being kept.
     private val chosenPacks = HashMap<String, LoadedPack?>()
+    // each one's install stamp as it was read (null: not installed), to see a change made while the home screen was away
+    private val chosenStamps = HashMap<String, Long?>()
     private var chosenGeneration = 0
     private val choosing = Mutex()
 
@@ -282,10 +284,30 @@ class IconCache(
                 if (packageName in chosenPacks) return@withLock chosenPacks[packageName]
                 chosenGeneration
             }
-            val loaded = withContext(Dispatchers.IO) { packs.load(packageName) }
-            synchronized(chosenPacks) { if (generation == chosenGeneration) chosenPacks[packageName] = loaded }
+            val (loaded, stamp) = withContext(Dispatchers.IO) { stampOf(packageName).let { packs.load(packageName) to it } }
+            synchronized(chosenPacks) {
+                if (generation == chosenGeneration) {
+                    chosenPacks[packageName] = loaded
+                    chosenStamps[packageName] = stamp
+                }
+            }
             loaded
         }
+    }
+
+    private fun stampOf(packageName: String): Long? = try {
+        context.packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+    } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+        null
+    }
+
+    /**
+     * Packs icons were chosen from that were installed, updated or removed while nothing listened (the home screen was
+     * stopped): their icons are drawn again. Blocking; called when the home screen comes back.
+     */
+    fun recheckChosen() {
+        val seen = synchronized(chosenPacks) { HashMap(chosenStamps) }
+        for ((pack, stamp) in seen) if (stampOf(pack) != stamp) forget(pack)
     }
 
     /**
@@ -386,6 +408,7 @@ class IconCache(
         active = Active(null, null)
         synchronized(chosenPacks) {
             chosenPacks.clear()
+            chosenStamps.clear()
             chosenGeneration++
         }
         previews.evictAll()
@@ -395,6 +418,7 @@ class IconCache(
         chosenGeneration++
         val had = packageName in chosenPacks
         chosenPacks.remove(packageName)
+        chosenStamps.remove(packageName)
         had
     }
 

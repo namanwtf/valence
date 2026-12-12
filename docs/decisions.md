@@ -516,9 +516,10 @@ search over the rest. Tapping one uses it for that app everywhere; "Use app's ow
   choice stays and comes back if the pack does.
 - Which icons a pack offers: its `drawable.xml` list, where packs keep alternatives, else every icon its appfilter names
   (at most 20,000, only names a choice can be stored by). They are ranked off the main thread. Icons are drawn as they
-  come into view, two at a time off the main thread, and kept in a small cache of their own (6 MB) so the home screen's
-  icons are not pushed out. An icon the pack cannot draw is left out of the grid.
+  come into view, two at a time off the main thread, and the last few screens of them are kept in a small cache of their
+  own (6 MB) so the home screen's icons are not pushed out. Names the pack lists but does not have are left out.
 - A pack only looked at in the picker is not kept in memory; a pack icons were chosen from is, like the home screen's
-  pack. Uninstalling or updating such a pack draws those icons again (or the apps' own icons).
+  pack. Installing, updating or uninstalling such a pack draws those icons again (or the apps' own icons): at once while
+  the home screen is shown, else when it comes back (the pack's install time is compared, as apps' builds are, D9).
 - Packs are found as before (D9), through the intents in the manifest's `<queries>`: no new permission.
 - Not offered while the home screen is locked (D26).

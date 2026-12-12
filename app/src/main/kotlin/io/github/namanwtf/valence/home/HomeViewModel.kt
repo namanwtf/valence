@@ -223,6 +223,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         refreshApps()
         checkAtom()
         checkIconPack()
+        // a pack icons were chosen from may have come, gone or changed meanwhile
+        viewModelScope.launch(Dispatchers.IO) { icons.recheckChosen() }
         icons.checkDay()
         now.start()
         if (_ui.value.onNow) now.refresh()
@@ -585,7 +587,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** [pack] and its icons by name, for the icon picker; null when the pack cannot be read. */
     suspend fun iconNamesOf(pack: String): Pair<io.github.namanwtf.valence.data.LoadedPack, List<String>>? {
         val loaded = icons.browse(pack) ?: return null
-        return loaded to withContext(Dispatchers.IO) { loaded.iconNames }
+        // only icons the pack really has: a name it lists but lacks would leave a hole in the grid
+        return loaded to withContext(Dispatchers.IO) { loaded.iconNames.filter(loaded::has) }
     }
 
     fun startIconChoice(app: AppInfo) {
@@ -600,6 +603,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Gives [app] the icon [choice], or its normal icon again when null (D31). */
     fun setIcon(app: AppInfo, choice: io.github.namanwtf.valence.data.IconChoice?) {
         if (locked) return endIconChoice()
+        // one that could not be read back (too long) is not kept
+        if (choice != null && io.github.namanwtf.valence.data.IconChoice.parse(choice.toString()) == null) return endIconChoice()
         val key = app.key.toString()
         prefs.update { look ->
             look.copy(iconChoices = if (choice == null) look.iconChoices - key else look.iconChoices + (key to choice.toString()))
