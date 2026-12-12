@@ -39,4 +39,22 @@ class FoldPolicyTest {
         assertEquals(false, s.sideBySide)
         assertEquals(FoldPolicy.DEFAULT_GUTTER_DP, s.gutter!!.height)
     }
+
+    @Test fun aHingeOfNoWidthGetsTheDefaultGutter() {
+        val fold = Fold(RectDp(420f, 0f, 420f, 780f), vertical = true, halfOpened = false, separating = true)
+        val s = FoldPolicy.split(ScreenClass.INNER, 840f, 780f, fold)
+        assertEquals(Posture.FLAT, s.posture)
+        assertTrue(s.sideBySide)
+        assertEquals(RectDp(408f, 0f, 432f, 780f), s.gutter)
+        assertEquals(408f, s.first.right)
+        assertEquals(432f, s.second!!.left)
+    }
+
+    @Test fun anOffCentreHingeSplitsWhereItIs() {
+        val hinge = Fold(RectDp(300f, 0f, 340f, 780f), vertical = true, halfOpened = true, separating = true)
+        val s = FoldPolicy.split(ScreenClass.INNER, 840f, 780f, hinge)
+        assertEquals(RectDp(0f, 0f, 300f, 780f), s.first)
+        assertEquals(RectDp(300f, 0f, 340f, 780f), s.gutter)
+        assertEquals(RectDp(340f, 0f, 840f, 780f), s.second)
+    }
 }

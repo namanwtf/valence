@@ -3,7 +3,8 @@ package io.github.namanwtf.valence.core
 /**
  * Edits of the whole home document, as the UI asks for them on one screen. Each keeps both screens consistent: when the
  * layouts are linked the other screen follows ([Linking.syncFrom]); items no screen shows any more are dropped from
- * [HomeDoc.items]. [newId] makes ids for new items (the app passes a random one, tests a counter).
+ * [HomeDoc.items]. An edit of an item that the screen does not show returns null (or the document unchanged). [newId] makes ids
+ * for new items (the app passes a random one, tests a counter).
  */
 class HomeEdits(private val newId: () -> String) {
 
@@ -31,6 +32,7 @@ class HomeEdits(private val newId: () -> String) {
     /** Moves an item (from a page or the dock) to [cell]. A cell on the page just after the last one adds that page. */
     fun move(doc: HomeDoc, screen: ScreenClass, itemId: String, cell: Cell): HomeDoc? {
         var layout = doc.screen(screen)
+        if (itemId !in doc.items || !layout.shows(itemId)) return null
         if (cell.page == layout.pages) layout = GridEngine.addPage(layout)
         val next = if (layout.find(itemId) == null) {
             // from the dock to a page
@@ -42,7 +44,8 @@ class HomeEdits(private val newId: () -> String) {
     }
 
     fun toDock(doc: HomeDoc, screen: ScreenClass, itemId: String, slot: Int): HomeDoc? {
-        if (doc.items[itemId] is WidgetItem) return null
+        val item = doc.items[itemId] ?: return null
+        if (item is WidgetItem || !doc.screen(screen).shows(itemId)) return null
         val next = GridEngine.toDock(doc.screen(screen), itemId, slot) ?: return null
         return finish(doc.withScreen(screen, next), screen)
     }
@@ -58,32 +61,34 @@ class HomeEdits(private val newId: () -> String) {
     }
 
     /** Takes an item off [screen] (on linked layouts, off both). */
-    fun remove(doc: HomeDoc, screen: ScreenClass, itemId: String): HomeDoc =
-        finish(doc.withScreen(screen, GridEngine.remove(doc.screen(screen), itemId)), screen)
+    fun remove(doc: HomeDoc, screen: ScreenClass, itemId: String): HomeDoc {
+        if (!doc.screen(screen).shows(itemId)) return doc
+        return finish(doc.withScreen(screen, GridEngine.remove(doc.screen(screen), itemId)), screen)
+    }
 
     /**
-     * Drops [draggedId] onto [targetId]: two apps make a folder in the target's place; an app dropped on a folder joins it.
-     * Returns null when that combination makes no folder (widgets, shortcuts, folder on folder).
+     * Drops [draggedId] onto [targetId]: two apps make a folder in the target's place; an app dropped on a folder joins it; an
+     * app dropped on another icon of the same app (or on a folder that has it) is a duplicate and goes. Returns null when that
+     * combination makes no folder (widgets, shortcuts, folder on folder) or the screen does not show both.
      */
     fun dropOnto(doc: HomeDoc, screen: ScreenClass, draggedId: String, targetId: String, folderTitle: String = ""): HomeDoc? {
         if (draggedId == targetId) return null
         val dragged = doc.items[draggedId] as? AppItem ?: return null
         val layout = doc.screen(screen)
+        if (!layout.shows(draggedId) || !layout.shows(targetId)) return null
+        val withoutDragged = GridEngine.remove(layout, draggedId)
         return when (val target = doc.items[targetId]) {
             is FolderItem -> {
-                if (dragged.app in target.apps) return finish(doc.withScreen(screen, GridEngine.remove(layout, draggedId)), screen)
-                val folder = target.copy(apps = target.apps + dragged.app)
-                finish(doc.copy(items = doc.items + (folder.id to folder)).withScreen(screen, GridEngine.remove(layout, draggedId)), screen)
+                val folder = if (dragged.app in target.apps) target else target.copy(apps = target.apps + dragged.app)
+                finish(doc.copy(items = doc.items + (folder.id to folder)).withScreen(screen, withoutDragged), screen)
             }
             is AppItem -> {
-                val folder = FolderItem(newId(), folderTitle, listOf(target.app, dragged.app).distinct())
+                if (target.app == dragged.app) return finish(doc.withScreen(screen, withoutDragged), screen)
+                val folder = FolderItem(newId(), folderTitle, listOf(target.app, dragged.app))
                 val placed = layout.find(targetId)
-                val dockSlot = layout.dock.indexOf(targetId)
-                var next = GridEngine.remove(GridEngine.remove(layout, draggedId), targetId)
-                next = when {
-                    placed != null -> next.copy(placed = next.placed + Placed(folder.id, placed.cell))
-                    dockSlot >= 0 -> next.copy(dock = next.dock.toMutableList().also { it[dockSlot] = folder.id })
-                    else -> return null
+                val next = GridEngine.remove(withoutDragged, targetId).let { l ->
+                    if (placed != null) l.copy(placed = l.placed + Placed(folder.id, placed.cell))
+                    else l.copy(dock = l.dock.toMutableList().also { it[layout.dock.indexOf(targetId)] = folder.id })
                 }
                 finish(doc.copy(items = doc.items + (folder.id to folder)).withScreen(screen, next), screen)
             }
@@ -96,82 +101,152 @@ class HomeEdits(private val newId: () -> String) {
         return doc.copy(items = doc.items + (folderId to folder.copy(title = title.trim())))
     }
 
-    /** Takes [app] out of a folder and puts it on [screen] at the first free place. A folder left with one app becomes that app. */
+    /**
+     * Takes [app] out of a folder and puts it on [screen] at the first free place from the folder's page. A folder left with one
+     * app becomes that app; a folder of one (from an older file) becomes its app in place.
+     */
     fun takeOutOfFolder(doc: HomeDoc, screen: ScreenClass, folderId: String, app: AppKey): HomeDoc? {
         val folder = doc.items[folderId] as? FolderItem ?: return null
-        if (app !in folder.apps) return null
+        val layout = doc.screen(screen)
+        if (app !in folder.apps || !layout.shows(folderId)) return null
+        val page = layout.find(folderId)?.cell?.page ?: 0 // read now: unwrapping the folder replaces its id
         val rest = folder.apps - app
+        if (rest.isEmpty()) return finish(unwrapFolder(doc, folderId, app), screen)
         var next = doc.copy(items = doc.items + (folderId to folder.copy(apps = rest)))
         if (rest.size == 1) next = unwrapFolder(next, folderId, rest.single())
-        val page = next.screen(screen).find(folderId)?.cell?.page ?: 0
         return addApp(next, screen, app, page)
     }
 
     private fun unwrapFolder(doc: HomeDoc, folderId: String, last: AppKey): HomeDoc {
         val item = AppItem(newId(), last)
-        var out = doc.copy(items = doc.items + (item.id to item))
-        for (c in ScreenClass.entries) {
-            val l = out.screen(c)
-            val placed = l.placed.map { if (it.itemId == folderId) it.copy(itemId = item.id) else it }
-            val dock = l.dock.map { if (it == folderId) item.id else it }
-            out = out.withScreen(c, l.copy(placed = placed, dock = dock))
-        }
+        val out = renamed(doc.copy(items = doc.items + (item.id to item)), mapOf(folderId to item.id), ScreenClass.entries)
         return prune(out)
     }
 
-    /** An app was uninstalled (or its profile removed): it disappears everywhere, from folders too. */
+    /**
+     * An app was uninstalled (or its profile removed): it disappears everywhere, from folders too, with its shortcuts and
+     * widgets. A shortcut is matched as `AppKey(packageName, user)` and a widget as `AppKey(provider, user)`, so a predicate on
+     * [AppKey.packageName] and [AppKey.user] matches all three.
+     */
     fun removeApp(doc: HomeDoc, matches: (AppKey) -> Boolean): HomeDoc {
         var out = doc
         for ((id, item) in doc.items) {
-            when (item) {
-                is AppItem -> if (matches(item.app)) {
-                    for (c in ScreenClass.entries) out = out.withScreen(c, GridEngine.remove(out.screen(c), id))
-                }
+            val gone = when (item) {
+                is AppItem -> matches(item.app)
+                is ShortcutItem -> matches(AppKey(item.packageName, item.user))
+                is WidgetItem -> matches(AppKey(item.provider, item.user))
                 is FolderItem -> {
                     val rest = item.apps.filterNot(matches)
-                    if (rest.size != item.apps.size) {
-                        out = when (rest.size) {
-                            0 -> ScreenClass.entries.fold(out) { d, c -> d.withScreen(c, GridEngine.remove(d.screen(c), id)) }
-                            1 -> unwrapFolder(out.copy(items = out.items + (id to item.copy(apps = rest))), id, rest.single())
-                            else -> out.copy(items = out.items + (id to item.copy(apps = rest)))
-                        }
+                    if (rest.size != item.apps.size) when (rest.size) {
+                        0 -> Unit
+                        1 -> out = unwrapFolder(out.copy(items = out.items + (id to item.copy(apps = rest))), id, rest.single())
+                        else -> out = out.copy(items = out.items + (id to item.copy(apps = rest)))
                     }
+                    rest.isEmpty() && item.apps.isNotEmpty()
                 }
-                else -> Unit
+                is UnknownItem -> false
             }
+            if (gone) out = ScreenClass.entries.fold(out) { d, c -> d.withScreen(c, GridEngine.remove(d.screen(c), id)) }
         }
-        return prune(out)
+        return if (out == doc) doc else finishAll(out)
     }
 
-    /** Turns linking on (the inner screen follows [source]) or off (each screen keeps what it shows now). */
-    fun setLinked(doc: HomeDoc, linked: Boolean, source: ScreenClass = ScreenClass.COVER): HomeDoc =
-        if (linked) Linking.syncFrom(doc.copy(linked = true), source) else doc.copy(linked = false)
+    /** [removeApp] for every app, shortcut and widget of [packageName] in the profile [user]. */
+    fun removeApp(doc: HomeDoc, packageName: String, user: Long): HomeDoc =
+        removeApp(doc) { it.packageName == packageName && it.user == user }
 
-    /** Changes a screen's grid or dock size; items that no longer fit are placed again in reading order. */
+    /**
+     * Turns linking on (the other screen follows [source], and what only it showed goes) or off (each screen keeps what it shows
+     * now, as its own items: see [unshare]). Widgets that go are in [removedWidgets].
+     */
+    fun setLinked(doc: HomeDoc, linked: Boolean, source: ScreenClass = ScreenClass.COVER): HomeDoc =
+        if (linked) prune(Linking.syncFrom(doc.copy(linked = true), source)) else unshare(doc.copy(linked = false))
+
+    /**
+     * Gives each screen its own copy of every item that more than one screen shows, so that an edit of a folder on one screen
+     * does not change the other. The first screen class keeps the ids. Widgets stay shared: one app widget id serves both
+     * screens, with a size per screen; unknown items stay shared too, as they are never edited.
+     */
+    private fun unshare(doc: HomeDoc): HomeDoc {
+        var out = doc
+        val seen = HashSet<String>()
+        for (c in ScreenClass.entries) {
+            val renames = HashMap<String, String>()
+            val shown = out.screen(c).itemIds()
+            for (id in shown) {
+                if (id !in seen) continue
+                val copy = out.items[id]?.withId(newId()) ?: continue
+                renames[id] = copy.id
+                out = out.copy(items = out.items + (copy.id to copy))
+            }
+            seen += shown
+            out = renamed(out, renames, listOf(c))
+        }
+        return out
+    }
+
+    private fun Item.withId(id: String): Item? = when (this) {
+        is AppItem -> copy(id = id)
+        is ShortcutItem -> copy(id = id)
+        is FolderItem -> copy(id = id)
+        is WidgetItem, is UnknownItem -> null
+    }
+
+    /** Replaces item ids on the pages and in the docks of [screens]: [ids] maps each old id to its new one. */
+    private fun renamed(doc: HomeDoc, ids: Map<String, String>, screens: List<ScreenClass>): HomeDoc {
+        if (ids.isEmpty()) return doc
+        return screens.fold(doc) { d, c ->
+            val l = d.screen(c)
+            val placed = l.placed.map { p -> ids[p.itemId]?.let { p.copy(itemId = it) } ?: p }
+            d.withScreen(c, l.copy(placed = placed, dock = l.dock.map { id -> id?.let { ids[it] ?: it } }))
+        }
+    }
+
+    /**
+     * Changes a screen's grid or dock size. Items whose cell and span still fit keep them, and dock items keep their slot where it
+     * still exists; the rest are placed again in reading order: on the pages from their own page on, in a free dock slot, or
+     * (dock items with no slot left) on the pages.
+     */
     fun resizeGrid(doc: HomeDoc, screen: ScreenClass, grid: Grid, dockSlots: Int): HomeDoc {
         val old = doc.screen(screen)
-        val dockItems = old.dock.filterNotNull()
-        val kept = dockItems.take(dockSlots)
-        val order = GridEngine.readingOrder(old).map { it.itemId } + dockItems.drop(dockSlots)
-        val target = ScreenLayout(grid = grid, dockSlots = dockSlots)
-        var layout = if (grid == old.grid) old.copy(dockSlots = dockSlots, dock = List(dockSlots) { null })
-        else Linking.reflow(order.filter { it !in kept }, doc.items, screen, target)
-        if (grid == old.grid) {
-            for (id in dockItems.drop(dockSlots)) layout = GridEngine.add(layout, id, GridEngine.spanOf(doc.items[id], screen, grid))
+        val (dock, spill) = GridEngine.fitDock(old.dock, dockSlots)
+        var layout = ScreenLayout(grid = grid, dockSlots = dockSlots, pages = old.pages, dock = dock)
+        val again = mutableListOf<Placed>()
+        for (p in GridEngine.readingOrder(old)) {
+            if (GridEngine.fits(layout, p.cell, p.span)) layout = layout.copy(placed = layout.placed + p) else again += p
         }
-        layout = layout.copy(dockSlots = dockSlots, dock = List(dockSlots) { i -> kept.getOrNull(i) })
+        for (p in again) {
+            layout = GridEngine.add(layout, p.itemId, GridEngine.spanOf(doc.items[p.itemId], screen, grid, fallback = p.span), p.cell.page)
+        }
+        for (id in spill) layout = GridEngine.add(layout, id)
         return finish(doc.withScreen(screen, layout), screen)
     }
 
     private fun finish(doc: HomeDoc, screen: ScreenClass): HomeDoc {
-        val minPages = if (screen == ScreenClass.INNER) 2 else 1
-        val compacted = doc.withScreen(screen, GridEngine.compact(doc.screen(screen), minPages, multipleOf = minPages))
+        val compacted = doc.withScreen(screen, GridEngine.compact(doc.screen(screen), screen))
         return prune(Linking.syncFrom(compacted, screen))
+    }
+
+    /** [finish] after an edit of every screen: each is compacted; linked layouts then follow the cover. */
+    private fun finishAll(doc: HomeDoc): HomeDoc {
+        val compacted = ScreenClass.entries.fold(doc) { d, c -> d.withScreen(c, GridEngine.compact(d.screen(c), c)) }
+        return prune(Linking.syncFrom(compacted, ScreenClass.COVER))
     }
 
     /** Drops items that no screen shows. */
     fun prune(doc: HomeDoc): HomeDoc {
         val used = ScreenClass.entries.flatMapTo(HashSet()) { doc.screen(it).itemIds() }
         return if (doc.items.keys.all { it in used }) doc else doc.copy(items = doc.items.filterKeys { it in used })
+    }
+
+    companion object {
+        /**
+         * The widgets of [before] whose app widget id no widget of [after] uses: after an edit (removing, unlinking, an
+         * uninstall), the UI frees their ids with the widget host.
+         */
+        fun removedWidgets(before: HomeDoc, after: HomeDoc): List<WidgetItem> {
+            val kept = after.items.values.mapNotNullTo(HashSet()) { (it as? WidgetItem)?.appWidgetId }
+            return before.items.values.filterIsInstance<WidgetItem>().filter { it.appWidgetId !in kept }.distinctBy { it.appWidgetId }
+        }
     }
 }

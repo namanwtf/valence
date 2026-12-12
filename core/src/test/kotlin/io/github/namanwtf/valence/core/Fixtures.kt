@@ -10,7 +10,7 @@ fun counter(): () -> String {
 }
 
 fun assertConsistent(doc: HomeDoc) {
-    for (c in ScreenClass.entries) assertEquals(emptyList(), GridEngine.problems(doc.screen(c)), "$c")
+    assertEquals(emptyList(), GridEngine.problems(doc))
     val shown = ScreenClass.entries.flatMap { doc.screen(it).itemIds() }.toSet()
     assertEquals(shown, doc.items.keys, "items map holds exactly what the screens show")
 }
