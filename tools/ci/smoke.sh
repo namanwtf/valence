@@ -29,14 +29,17 @@ adb shell settings put global device_provisioned 1 > /dev/null 2>&1 || true
 for try in 1 2 3 4; do
   adb shell input keyevent KEYCODE_HOME
   sleep 4
-  resumed="$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity:' | head -n 3 | tr -d '\r')"
-  grep -q "$pkg/io.github.namanwtf.valence.HomeActivity\|$pkg/.HomeActivity" <<< "$resumed" && break
-  echo "::warning::something else is on screen (try $try): $(head -n 1 <<< "$resumed")"
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
+  # the activity on top only: in split screen another one can be resumed as well
+  acts="$(adb shell dumpsys activity activities | tr -d '\r')"
+  resumed="$(grep -E 'topResumedActivity' <<< "$acts" | head -n 1)"
+  [ -n "$resumed" ] || resumed="$(grep -E 'ResumedActivity:' <<< "$acts" | head -n 1)"
+  grep -qF "$pkg/io.github.namanwtf.valence.HomeActivity" <<< "$resumed" || grep -qF "$pkg/.HomeActivity" <<< "$resumed" && break
+  echo "::warning::something else is on screen (try $try): $resumed"
+  [ "$try" -lt 4 ] && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 done
 echo "$resumed"
-grep -q "$pkg/io.github.namanwtf.valence.HomeActivity\|$pkg/.HomeActivity" <<< "$resumed" || fail "Valence's home activity is not on screen"
+grep -qF "$pkg/io.github.namanwtf.valence.HomeActivity" <<< "$resumed" || grep -qF "$pkg/.HomeActivity" <<< "$resumed" \
+  || fail "Valence's home activity is not on screen"
 
 # the home screen is drawn (Compose semantics reach the accessibility tree)
 adb shell uiautomator dump /sdcard/home.xml > /dev/null 2>&1 && adb pull /sdcard/home.xml "$out/home.xml" > /dev/null 2>&1

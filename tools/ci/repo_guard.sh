@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails when a file, a path, a branch name, a commit message or any line of the change's history carries a trace of the tools
 # used to write it, or when a commit has a co-author / "generated with" trailer or is not authored and committed as the repository
-# owner. Patterns are written with a bracket so this file does not match itself.
+# owner (or is a merge GitHub itself made of a pull request). Patterns are written with a bracket so this file does not match itself.
 #
 # Env: BASE_REF (default origin/main) is the base of the commit range to check; HEAD_REF is the branch name (pull requests).
 set -euo pipefail
@@ -38,7 +38,13 @@ if git rev-parse --verify -q "$base" > /dev/null && [ "$(git rev-parse "$base")"
   while read -r sha; do
     an="$(git show -s --format=%an "$sha")"; ae="$(git show -s --format=%ae "$sha")"
     cn="$(git show -s --format=%cn "$sha")"; ce="$(git show -s --format=%ce "$sha")"
-    if [ "$an" != "namanwtf" ] || [ "$cn" != "namanwtf" ] || ! [[ "$ae" =~ $owner_re ]] || ! [[ "$ce" =~ $owner_re ]]; then
+    parents="$(git show -s --format=%P "$sha" | wc -w)"
+    if [ "$parents" -ge 2 ] && [ "$cn" = "GitHub" ] && [ "$ce" = "noreply@github.com" ]; then
+      # a merge GitHub made itself, when someone with write access merged a pull request on the website or through its
+      # API: GitHub writes the merger's account email as the author, which is not the noreply address. Its message is
+      # still checked below.
+      :
+    elif [ "$an" != "namanwtf" ] || [ "$cn" != "namanwtf" ] || ! [[ "$ae" =~ $owner_re ]] || ! [[ "$ce" =~ $owner_re ]]; then
       echo "::error::commit ${sha:0:10} is not authored and committed as the repository owner ($an <$ae> / $cn <$ce>)"; bad=1
     fi
     msg="$(git show -s --format=%B "$sha")"

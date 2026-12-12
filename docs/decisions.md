@@ -57,3 +57,9 @@ a foreground-service type, references network classes, or contains an analytics,
 
 `tools/ci/repo_guard.sh` (shared with Engram) checks every pull request: no tool or assistant names in files, paths, branch
 names or commits, no co-author or "generated with" trailers, and every commit authored and committed by the owner.
+
+A merge commit that GitHub makes itself (committer `GitHub <noreply@github.com>`, two parents), when the owner merges a pull
+request on the website, passes the author check: GitHub writes the merger's account email there, not the noreply address.
+Its message is still checked. Pull requests made during development are merged by fast-forwarding `main` to the reviewed
+branch, so every commit on `main` keeps the owner's noreply identity; the first one (#1) was merged through the API and is
+such a GitHub merge commit, which is why its release run stopped at the guard.
