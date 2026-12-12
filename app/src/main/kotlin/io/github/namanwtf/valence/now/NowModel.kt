@@ -44,6 +44,11 @@ data class NowUi(
     val feedFailed: Boolean = false,
     /** Counts the pages read, so the end of the feed asks for the next one even when a page added nothing to show. */
     val feedPages: Int = 0,
+    /**
+     * Changes each time the page is shown and when the screen goes off: pictures are asked for again (from memory when they
+     * are still there), and pictures on screen let go when the screen goes off, so nothing decrypted is held while it is off.
+     */
+    val round: Int = 0,
     /** The provider's package, opened when a memory is tapped; null for samples. */
     val provider: String? = null,
 )
@@ -71,8 +76,11 @@ class NowModel(
     /** Changes with each refresh and stop: a page asked for before it is not applied after it. */
     private var feedEpoch = 0
 
-    /** The source the last refresh found, for the pages and pictures after it (null until then, and after [stop]). */
+    /** The source the last refresh found, for the pages and pictures after it (null until then). It binds only while [active]. */
     private var lastSource: NowSource? = null
+
+    /** Loads given up on by [stop]: their provider calls may still be running, so the next refresh waits for them. */
+    private var draining: List<Job> = emptyList()
 
     /** Whether the page is on screen: from [refresh] until [onHidden] or [stop]. */
     private val shown = MutableStateFlow(false)
@@ -90,6 +98,7 @@ class NowModel(
     fun refresh(force: Boolean = false) {
         active = true
         shown.value = true
+        _ui.update { it.copy(round = it.round + 1) }
         val now = clock()
         if (!force && now - lastLoad < FRESH_FOR && _ui.value.result is NowResult.Cards) {
             applyRules()
@@ -98,12 +107,13 @@ class NowModel(
         }
         if (job?.isActive == true) return
         // a page still being read is given up on, and waited for: the provider answers one list per caller at a time
-        val reading = feedJob
+        val earlier = draining + listOfNotNull(feedJob)
+        draining = emptyList()
         feedJob = null
         val epoch = ++feedEpoch
         _ui.update { it.copy(loading = true) }
         job = scope.launch {
-            reading?.cancelAndJoin()
+            earlier.forEach { it.cancelAndJoin() }
             val src = source()
             lastSource = src
             val result = if (src == null) NowResult.NoProvider
@@ -194,10 +204,12 @@ class NowModel(
         val att = FeedRules.picture(item) ?: return null
         pictures.get(att.uri)?.let { return it }
         shown.first { it }
+        val epoch = feedEpoch
         val src = lastSource ?: return null
         return reading.withPermit {
             pictures.get(att.uri) ?: run {
-                if (!active) return@run null
+                // left or stopped while waiting for a turn: the next round asks again
+                if (!shown.value || epoch != feedEpoch) return@run null
                 val bytes = try {
                     src.picture(att.uri, FeedRules.MAX_IMAGE_BYTES)
                 } catch (e: CancellationException) {
@@ -205,10 +217,14 @@ class NowModel(
                 } catch (e: Exception) {
                     null
                 } ?: return@run null
-                withContext(Dispatchers.Default) { decodeScaled(bytes, width, height) }?.also { pictures.put(att.uri, it) }
+                if (epoch != feedEpoch) return@run null // the screen went off meanwhile: not kept
+                withContext(Dispatchers.Default) { decodeScaled(bytes, width, height) }?.takeIf { epoch == feedEpoch }?.also { pictures.put(att.uri, it) }
             }
         }
     }
+
+    /** The picture of [item] if it is in memory now. */
+    fun cachedPicture(item: Item): ImageBitmap? = FeedRules.picture(item)?.let { pictures.get(it.uri) }
 
     /** The page was left: sensitive cards are hidden again, and no more pages or pictures are read until it is back. */
     fun onHidden() {
@@ -229,13 +245,12 @@ class NowModel(
         active = false
         shown.value = false
         feedEpoch += 1
-        lastSource = null
-        job?.cancel()
+        draining = draining + listOfNotNull(job, feedJob)
+        draining.forEach { it.cancel() }
         job = null
-        feedJob?.cancel()
         feedJob = null
-        pictures.evictAll() // the screen is off: nothing Engram sent decrypted stays in memory
-        _ui.update { it.copy(loading = false, feedLoading = false) }
+        pictures.evictAll() // the screen is off: no picture Engram sent stays in memory (the cards let go of theirs too)
+        _ui.update { it.copy(loading = false, feedLoading = false, round = it.round + 1) }
     }
 
     /** A tapped memory can be opened in its provider (not for samples). */

@@ -215,7 +215,7 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
     for (section in ui.sections) {
         item(key = "section:" + section.title) { SectionTitle(section.title) }
         items(section.items, key = { "item:" + it.id }) { item ->
-            MemoryCard(item, model, onOpen = openProvider, modifier = Modifier.padding(bottom = 12.dp))
+            MemoryCard(item, model, ui.round, onOpen = openProvider, modifier = Modifier.padding(bottom = 12.dp))
         }
     }
     item(key = "feed-end") {
@@ -226,7 +226,7 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
             }
             ui.feedMore -> {
                 // asked again after each page, even one that added nothing to show
-                LaunchedEffect(ui.feedPages) { model.loadMore() }
+                LaunchedEffect(ui.feedPages, ui.round) { model.loadMore() }
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     if (ui.feedLoading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
@@ -260,11 +260,15 @@ private fun kindLabel(kind: ItemKind) = when (kind) {
 
 /** One memory: its picture if it has one, what it is and when, its title and a few lines of it. */
 @Composable
-private fun MemoryCard(item: Item, model: NowModel, onOpen: () -> Unit, modifier: Modifier) {
+private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Unit, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val widthPx = with(LocalDensity.current) { 360.dp.roundToPx() }
-    val picture by produceState<ImageBitmap?>(null, item.id) { value = model.picture(item, widthPx, widthPx * 9 / 16) }
+    // asked again each round: from memory at once while it is there; let go of when the screen goes off
+    val picture by produceState<ImageBitmap?>(null, item.id, round) {
+        value = model.cachedPicture(item)
+        if (value == null) value = model.picture(item, widthPx, widthPx * 9 / 16)
+    }
     val now = remember { System.currentTimeMillis() }
     val due = item.dueAt
     val meta = buildList {
