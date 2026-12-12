@@ -244,11 +244,10 @@ carry() { # x1 y1 x2 y2
 }
 adb shell input keyevent KEYCODE_HOME
 sleep 2
-dump_past_crashes edit0
-before="$(grep -o 'content-desc="Settings"' "$out/edit0.xml" | wc -l)"
 # where to let go: the middle of the first page, a little below it, read from the screen (a wide screen shows two pages,
-# with the hinge gap between them; a landscape page is short, under the date)
-read -r px py <<< "$(python3 - "$out/edit0.xml" <<'PY'
+# with the hinge gap between them; a landscape page is short, under the date). Home may still be settling: a few tries.
+page_point() {
+python3 - "$out/edit0.xml" <<'PY'
 import re, sys
 xml = open(sys.argv[1], encoding="utf-8").read()
 for node in re.findall(r"<node [^>]*>", xml):
@@ -257,7 +256,15 @@ for node in re.findall(r"<node [^>]*>", xml):
         print((x1 + x2) // 2, y1 + (y2 - y1) * 3 // 5)
         break
 PY
-)"
+}
+px=""; py=""
+for try in 1 2 3 4 5; do
+  dump_past_crashes edit0
+  read -r px py <<< "$(page_point)"
+  [ -n "${py:-}" ] && break
+  sleep 2
+done
+before="$(grep -o 'content-desc="Settings"' "$out/edit0.xml" | wc -l)"
 if [ -z "${py:-}" ]; then
   echo "nodes on screen (edit0):"
   grep -o '<node [^>]*>' "$out/edit0.xml" | sed -n 's/.*text="\([^"]*\)".*class="\([^"]*\)".*content-desc="\([^"]*\)".*bounds="\([^"]*\)".*/\2 "\1" "\3" \4/p' | grep -v '"" ""' | head -n 60

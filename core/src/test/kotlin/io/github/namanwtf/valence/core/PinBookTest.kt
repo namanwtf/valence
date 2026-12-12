@@ -25,7 +25,7 @@ class PinBookTest {
         val removed = edits.remove(two, ScreenClass.COVER, idOf(two, "site-a"))
         assertEquals(setOf(chrome), book.edited(two, removed))
         // Android also holds a pin the layout never had (a fresh layout after an unreadable file): it is kept
-        assertEquals(setOf("site-b", "old-site"), book.target(chrome, setOf("site-a", "site-b", "old-site"), removed))
+        assertEquals(setOf("site-b", "old-site"), book.target(chrome, setOf("site-a", "site-b", "old-site"), removed).ids)
     }
 
     @Test
@@ -34,7 +34,7 @@ class PinBookTest {
         val fresh = HomeDoc()
         val after = add(fresh, "new-site")
         book.edited(fresh, after)
-        assertEquals(setOf("old-1", "old-2", "new-site"), book.target(chrome, setOf("old-1", "old-2"), after))
+        assertEquals(setOf("old-1", "old-2", "new-site"), book.target(chrome, setOf("old-1", "old-2"), after).ids)
     }
 
     @Test
@@ -43,9 +43,10 @@ class PinBookTest {
         val book = PinBook()
         book.check(doc)
         assertEquals(setOf(chrome), book.pending())
-        assertNull(book.target(chrome, setOf("site-a", "other"), doc))
-        assertEquals(setOf("site-a", "other"), book.target(chrome, setOf("other"), doc))
-        book.done(chrome)
+        assertNull(book.target(chrome, setOf("site-a", "other"), doc).ids)
+        val plan = book.target(chrome, setOf("other"), doc)
+        assertEquals(setOf("site-a", "other"), plan.ids)
+        book.done(chrome, plan)
         assertTrue(book.pending().isEmpty())
     }
 
@@ -60,7 +61,7 @@ class PinBookTest {
         // the person put the same shortcut back before it was made: it is not removed
         val back = add(removed, "site-a")
         book.edited(removed, back)
-        assertNull(book.target(chrome, setOf("site-a"), back))
+        assertNull(book.target(chrome, setOf("site-a"), back).ids)
     }
 
     @Test
@@ -71,6 +72,33 @@ class PinBookTest {
         val book = PinBook()
         val removed = edits.remove(doc, ScreenClass.COVER, idOf(doc, "site-a"))
         book.edited(doc, removed)
-        assertNull(book.target(chrome, setOf("site-a"), removed))
+        assertNull(book.target(chrome, setOf("site-a"), removed).ids)
+    }
+
+    @Test
+    fun aRemovalRecordedWhileASetRunsIsNotLost() {
+        val one = add(add(HomeDoc(), "site-a"), "site-b")
+        val book = PinBook()
+        val noA = edits.remove(one, ScreenClass.COVER, idOf(one, "site-a"))
+        book.edited(one, noA)
+        val plan = book.target(chrome, setOf("site-a", "site-b"), noA)
+        assertEquals(setOf("site-b"), plan.ids)
+        // while Android is told, the person removes site-b too
+        val none = edits.remove(noA, ScreenClass.COVER, idOf(noA, "site-b"))
+        book.edited(noA, none)
+        book.done(chrome, plan)
+        assertEquals(setOf(chrome), book.pending())
+        assertEquals(emptySet(), book.target(chrome, setOf("site-b"), none).ids)
+    }
+
+    @Test
+    fun aPendingRemovalIsKeptWhenTheLayoutLaterNamesTheAppInAnUnreadableItem() {
+        val doc = add(HomeDoc(), "site-a")
+        val book = PinBook()
+        val removed = edits.remove(doc, ScreenClass.COVER, idOf(doc, "site-a"))
+        book.edited(doc, removed)
+        val unknown = UnknownItem("u1", buildJsonObject { put("packageName", JsonPrimitive("com.chrome")) })
+        val restored = removed.copy(items = removed.items + (unknown.id to unknown))
+        assertNull(book.target(chrome, setOf("site-a"), restored).ids)
     }
 }

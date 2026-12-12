@@ -77,18 +77,31 @@ class HomeRepository(private val store: LayoutStore) {
     private fun syncPins(owners: Collection<ShortcutOwner>) = scope.launch(pinning) {
         val p = pins ?: return@launch
         if (owners.isEmpty() || !p.allowed()) return@launch
-        val available = HashMap<Long, Boolean>() // one check per profile
-        for (owner in owners) {
-            if (p.gone(owner.user)) {
-                synchronized(book) { book.done(owner) }
-                continue
+        pinLock.withLock {
+            val gone = HashMap<Long, Boolean>() // one check of each per profile
+            val available = HashMap<Long, Boolean>()
+            for (owner in owners) {
+                if (gone.getOrPut(owner.user) { p.gone(owner.user) }) {
+                    synchronized(book) { book.forget(owner) }
+                    continue
+                }
+                if (!available.getOrPut(owner.user) { p.available(owner.user) }) continue
+                val held = p.heldIds(owner) ?: continue
+                val plan = synchronized(book) { book.target(owner, held, _doc.value) }
+                val ids = plan.ids
+                if (ids == null || p.set(owner, ids)) synchronized(book) { book.done(owner, plan) }
             }
-            if (!available.getOrPut(owner.user) { p.available(owner.user) }) continue
-            val held = p.heldIds(owner) ?: continue
-            val target = synchronized(book) { book.target(owner, held, _doc.value) }
-            if (target == null || p.set(owner, target)) synchronized(book) { book.done(owner) }
         }
     }
+
+    // held while pins are read and set, so nothing else changes them in between
+    private val pinLock = Mutex()
+
+    /**
+     * Runs [block] while no pins are being set: a change to Android's pins made outside the book (accepting another app's
+     * request, then putting it on the home screen) is not undone by a sync that read the pins before it.
+     */
+    suspend fun <T> whilePinning(block: suspend () -> T): T = pinLock.withLock { block() }
 
     /**
      * The home screen started, or a profile came back: what is still to be told to Android is tried again. Nothing at all

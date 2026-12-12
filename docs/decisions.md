@@ -257,8 +257,11 @@ follow strict rules (core `PinBook`): only an edit removes a pin, and only the p
 everything else only adds. A new process checks once that Android holds every pin its layout has (so a file that could
 not be read unpins nothing), a change Android refused (a paused work profile, Valence not the home app yet) is tried again
 when the home screen starts, once that profile runs, and an app named in an item this version cannot read never loses a
-pin. When nothing is left to tell Android, a start does no shortcut work at all. An add-to-home request is accepted, and
-then added unless that screen shows it already; once Add is tapped the add finishes even if the dialog goes. Pinned
+pin. What is still to tell lives in memory only: a refused removal followed by a restart leaves that pin held, the safe
+way round. A change recorded while Android is being told is kept for the next try. When nothing is left to tell Android,
+a start does no shortcut work at all. An add-to-home request is accepted, and then added unless that screen shows it
+already, while no pins are being set (so a sync cannot undo the new pin); once Add is tapped the add finishes even if the
+dialog goes or is made again on a fold or a turn. Pinned
 shortcuts are read again when the home screen starts (if it has any), as they can change while it is in the background;
 one that read as gone is still tried when tapped.
 Search also finds shortcuts (three letters or more, four at most, under the apps): the shortcuts of the apps the

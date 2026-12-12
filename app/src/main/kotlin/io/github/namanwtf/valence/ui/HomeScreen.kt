@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -408,6 +409,8 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
             Box(
                 Modifier
                     .weight(1f)
+                    // as tall as a tile even when empty, so each half of a split dock is a drop target all the way down
+                    .heightIn(min = LocalIcons.current.baseSize + 12.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (i == over) Color.White.copy(alpha = 0.18f) else Color.Transparent)
                     .graphicsLayer { alpha = if (id != null && id == carried) 0f else 1f },

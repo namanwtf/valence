@@ -39,7 +39,12 @@ class LayoutStore(context: Context) {
     }
 
     fun save(doc: HomeDoc) {
-        val out = file.startWrite()
+        val out = try {
+            file.startWrite()
+        } catch (e: Exception) {
+            Log.w(TAG, "could not save the home layout: ${e.javaClass.simpleName}")
+            return
+        }
         try {
             out.write(encode(doc).encodeToByteArray())
             file.finishWrite(out)
