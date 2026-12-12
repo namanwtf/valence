@@ -279,7 +279,7 @@ released now, so it can be tried on a real foldable. These come in a later versi
 - Engram's `memory.search` in search (needs Engram's Link service; added in D21);
 - the optional Valence dock (overlay or accessibility, off by default);
 - dragging an app out of a folder, and a "Move" action for people who cannot drag;
-- widget requests from other apps;
+- widget requests from other apps (added in D23);
 - renaming folders, and choosing the grid and dock sizes;
 - a note in the compatibility check about Android's restricted settings for apps installed from a file (the notification
   dots setting already explains it).
@@ -363,3 +363,18 @@ does both its own way:
   opens the person in the contacts app. People are listed after the other results, with Engram's memories, since they
   arrive a moment after typing stops and must not push the rows above them away. Nothing is kept or logged, and the setting is not carried in backups, since it
   needs a permission given on the phone.
+
+## D23. Widgets other apps ask to add
+
+An app can ask the launcher to add one of its widgets (`requestPinAppWidget`, the "Add widget" button many apps have).
+Valence answers with a small dialog showing the widget's preview, its name and its app; nothing is added until the person
+taps Add. Then:
+- If Valence may already add widgets, the widget is bound at once; otherwise Android's own dialog asks first, and a "no"
+  frees the id again. This is why the dialog is its own activity and not a no-history one: Android's dialog covers it and
+  answers to it, also after a fold or a turn.
+- The request is accepted only once the widget is bound, then the widget goes to the first place with room on the screen in
+  use (folded or unfolded), at the size it asks for, measured in the cells the home screen last laid out. The other screen
+  gets it as any new widget does.
+- Like Launcher3, Valence does not open the widget's setup screen for a pinned widget: the app that asked has already set it
+  up. The widget's own settings stay one long press away.
+- A widget Android does not let Valence keep (the request was withdrawn) is freed, so no unused id is left bound.

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.UserHandle
 import android.util.Log
 import android.util.SizeF
+import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.Span
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +64,16 @@ class Widgets(context: Context, private val catalog: AppCatalog) {
         host?.let { runCatching { it.stopListening() } }
     }
 
+    // the size of a cell of each screen class as the home screen last laid it out, in dp: a new widget asks for a number of
+    // dp, whether it is added from the widget list or another app asks for it
+    private val cellDp = java.util.concurrent.ConcurrentHashMap<ScreenClass, Pair<Float, Float>>()
+
+    fun setCellSize(screen: ScreenClass, widthDp: Float, heightDp: Float) {
+        cellDp[screen] = widthDp to heightDp
+    }
+
+    fun cellSize(screen: ScreenClass): Pair<Float, Float> = cellDp[screen] ?: (80f to 100f)
+
     /** What the provider of an app widget id says about it, or null when the id is not bound here (a backup from another phone). */
     fun info(appWidgetId: Int): AppWidgetProviderInfo? = manager?.let { runCatching { it.getAppWidgetInfo(appWidgetId) }.getOrNull() }
 
@@ -92,8 +103,11 @@ class Widgets(context: Context, private val catalog: AppCatalog) {
     }
 
     /** Binds [appWidgetId] to [choice] if the user already allowed Valence to add widgets; false means asking first. */
-    fun bindIfAllowed(appWidgetId: Int, choice: WidgetChoice): Boolean =
-        manager?.let { runCatching { it.bindAppWidgetIdIfAllowed(appWidgetId, choice.user, choice.provider, Bundle()) }.getOrNull() } ?: false
+    fun bindIfAllowed(appWidgetId: Int, choice: WidgetChoice): Boolean = bindIfAllowed(appWidgetId, choice.info)
+
+    /** Binds [appWidgetId] to the widget [info] describes if the user already allowed Valence to add widgets. */
+    fun bindIfAllowed(appWidgetId: Int, info: AppWidgetProviderInfo): Boolean =
+        manager?.let { runCatching { it.bindAppWidgetIdIfAllowed(appWidgetId, info.profile, info.provider, Bundle()) }.getOrNull() } ?: false
 
     fun delete(appWidgetId: Int) {
         val host = host ?: return

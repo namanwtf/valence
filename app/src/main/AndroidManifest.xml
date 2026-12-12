@@ -119,6 +119,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Another app asks to put one of its widgets on the home screen. Not a no-history activity: Android's own dialog,
+             which may ask whether Valence can add widgets, answers to it. -->
+        <activity
+            android:name=".WidgetPinActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Valence.Request">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+            </intent-filter>
+        </activity>
+
         <!-- Notification dots. Disabled until the user turns dots on in Valence's settings, and then it runs only once they
              also allow it in Android's settings. It keeps which apps have notifications, never what they say. -->
         <service

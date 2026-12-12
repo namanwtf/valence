@@ -12,6 +12,7 @@
 **Home screen**
 - Tap an open folder's name to rename it.
 - Choose the grid of each screen, folded and unfolded, and how many apps fit in the dock (Settings, Layout). Nothing is removed when the grid gets smaller.
+- Apps can offer to add their widgets to the home screen ("Add widget" in a weather or music app). Valence shows the widget first and adds it only if you tap Add.
 
 **At a Glance**
 - Under the date, at the top of the home screen and the Now page: your next alarm (within 12 hours) and the battery while charging. Each opens its app when tapped.

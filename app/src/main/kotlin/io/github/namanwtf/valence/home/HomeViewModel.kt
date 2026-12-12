@@ -370,13 +370,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var setup: Setup? = null
 
     /** The size of a cell of each screen class as last laid out, in dp: a new widget asks for a number of dp. */
-    private val cellDp = HashMap<ScreenClass, Pair<Float, Float>>()
+    fun setCellSize(screen: ScreenClass, widthDp: Float, heightDp: Float) = widgets.setCellSize(screen, widthDp, heightDp)
 
-    fun setCellSize(screen: ScreenClass, widthDp: Float, heightDp: Float) {
-        cellDp[screen] = widthDp to heightDp
-    }
-
-    fun cellSize(screen: ScreenClass = _ui.value.screen): Pair<Float, Float> = cellDp[screen] ?: (80f to 100f)
+    fun cellSize(screen: ScreenClass = _ui.value.screen): Pair<Float, Float> = widgets.cellSize(screen)
 
     fun openWidgetPicker(cell: Cell?) = _ui.update { it.copy(widgetPick = WidgetPick(cell), openFolder = null) }
 
