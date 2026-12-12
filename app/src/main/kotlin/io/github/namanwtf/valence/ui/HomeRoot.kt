@@ -82,7 +82,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 Hover.OnRemove -> Drops.Where.Remove
                 null -> null
             }
-            if (to != null) vm.drop(from, to)
+            if (to != null) vm.drop(from, to) else android.util.Log.d("ValenceUi", "drop on nothing")
             // an app from the drawer: the drawer stays out of sight, closed
             if (what is DragSource.DrawerApp) {
                 carriedOut = true

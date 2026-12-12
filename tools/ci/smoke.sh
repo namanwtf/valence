@@ -244,6 +244,19 @@ adb shell input keyevent KEYCODE_HOME
 sleep 2
 dump_past_crashes edit0
 before="$(grep -o 'content-desc="Settings"' "$out/edit0.xml" | wc -l)"
+# where to let go: the middle of the first page, a little below it, read from the screen (a wide screen shows two pages,
+# with the hinge gap between them; a landscape page is short, under the date)
+read -r px py <<< "$(python3 - "$out/edit0.xml" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+for node in re.findall(r"<node [^>]*>", xml):
+    if 'content-desc="Home screen page 1"' in node:
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        print((x1 + x2) // 2, y1 + (y2 - y1) * 3 // 5)
+        break
+PY
+)"
+if [ -z "${py:-}" ]; then px=$((w / 4)); py=$((h * 45 / 100)); echo "::warning::no page node on the home screen; letting go at $px,$py"; fi
 xy="$(center edit0 'Open search')"
 [ -n "$xy" ] || fail "no search pill on the home screen"
 adb shell input tap $xy
@@ -254,11 +267,10 @@ dump_past_crashes edit1
 xy="$(center edit1 'Settings')"
 [ -n "$xy" ] || fail "searching for 'sett' did not show Settings"
 adb logcat -c
-# a quarter across, not the middle: on a wide screen the middle is the gap at the hinge, between the two pages
-carry ${xy% *} ${xy#* } $((w / 4)) $((h * 45 / 100))
+carry ${xy% *} ${xy#* } "$px" "$py"
 dump_past_crashes edit2
 shot edit-added
-adb logcat -d -s ValenceUi | grep -q "drop NewApp on OnCell" || fail "carrying Settings out of the drawer did not drop it on the home screen"
+adb logcat -d -s ValenceUi | grep -q "drop NewApp on OnCell" || fail "carrying Settings out of the drawer to $px,$py did not drop it on the home screen"
 if has edit2 "App drawer"; then fail "the drawer stayed open after an app was carried out of it"; fi
 added="$(grep -o 'content-desc="Settings"' "$out/edit2.xml" | wc -l)"
 [ "$added" -gt "$before" ] || fail "Settings is not on the home screen after it was carried there ($before -> $added)"
