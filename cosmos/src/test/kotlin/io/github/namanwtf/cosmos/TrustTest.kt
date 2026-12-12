@@ -86,6 +86,18 @@ class TrustTest {
         assertFalse(policy.isTrusted("io.github.namanwtf.atom", listOf(a)), "sha256 must be an array")
     }
 
+    @Test fun releaseKeepsAnEntryOnlyWhenDebugOnlyIsMissingOrFalse() {
+        for (value in listOf("1", "0", "\"yes\"", "\"false\"", "{}", "[]", "null", "true", "\"\"")) {
+            val text = """{"v":1,"providers":[{"package":"$engram","sha256":["$a"],"debugOnly":$value}]}"""
+            assertEquals(emptySet(), assertNotNull(TrustConfig.parse(text, forRelease = true)).packages, "debugOnly=$value")
+            assertTrue(assertNotNull(TrustConfig.parse(text, forRelease = false)).isTrusted(engram, listOf(a)), "debugOnly=$value")
+        }
+        for (entry in listOf("\"debugOnly\":false,", "")) {
+            val text = """{"v":1,"providers":[{${entry}"package":"$engram","sha256":["$a"]}]}"""
+            assertTrue(assertNotNull(TrustConfig.parse(text, forRelease = true)).isTrusted(engram, listOf(a)), entry)
+        }
+    }
+
     @Test fun unusableConfigIsNull() {
         for (bad in listOf("", "garbage", "[]", """{"providers":[]}""", """{"v":2,"providers":[]}""", """{"v":"1","providers":[]}""",
             """{"v":1}""", """{"v":1,"providers":{}}""")) {

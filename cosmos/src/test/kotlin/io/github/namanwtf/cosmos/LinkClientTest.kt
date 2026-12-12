@@ -1,5 +1,6 @@
 package io.github.namanwtf.cosmos
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -22,7 +23,8 @@ class LinkClientTest {
         """{"id":"01J1","kind":"note","source":"share","createdAt":1765500000000,"title":"Flight to Pune","text":"IndiGo 6E-512",""" +
             """"people":["Asha"],"dueAt":1765700000000,"sensitivity":"personal","snippet":"6E-512","score":0.82}"""
 
-    private fun client(answer: (JsonObject) -> String) = FakeProvider(answer).let { it to LinkClient(it) }
+    private val engram = "io.github.namanwtf.engram"
+    private fun client(answer: (JsonObject) -> String) = FakeProvider(answer).let { it to LinkClient(it, engram) }
 
     private fun <T> LinkResult<T>.ok(): T = assertIs<LinkResult.Ok<T>>(this, "expected Ok, got $this").value
     private fun LinkResult<*>.err(): LinkError = assertIs<LinkResult.Err>(this, "expected Err, got $this").error
@@ -91,7 +93,7 @@ class LinkClientTest {
             rpcResult(it, """{"v":1,"tools":[{"name":"memory.search","description":"Search","inputSchema":{"type":"object"}},""" +
                 """{"description":"no name"},{"name":""},{"name":"cards.list","extra":[1,2]}]}""")
         }
-        assertEquals(listOf(ToolInfo("memory.search", "Search"), ToolInfo("cards.list")), link.listTools().ok())
+        assertEquals(ToolPage(listOf(ToolInfo("memory.search", "Search"), ToolInfo("cards.list")), null), link.listTools().ok())
     }
 
     @Test fun cardsListReadsTheSpecCard() {
@@ -186,10 +188,19 @@ class LinkClientTest {
         assertEquals(ActResult.PendingConfirmation("r_9"), link.cardsAct("c_1", "send").ok())
     }
 
-    @Test fun cardsActWithoutRequestIdOrWithUnknownStatusIsAProtocolError() {
+    @Test fun cardsActRequestIdIsOptional() {
         for (payload in listOf(
             """{"v":1,"status":"pending_confirmation"}""",
             """{"v":1,"status":"pending_confirmation","requestId":""}""",
+            """{"v":1,"status":"pending_confirmation","requestId":null}""",
+        )) {
+            val (_, link) = client { toolResult(it, payload) }
+            assertEquals(ActResult.PendingConfirmation(null), link.cardsAct("c", "a").ok(), payload)
+        }
+    }
+
+    @Test fun cardsActWithUnknownStatusIsAProtocolError() {
+        for (payload in listOf(
             """{"v":1,"status":"maybe"}""",
             """{"v":1}""",
         )) {
@@ -267,7 +278,7 @@ class LinkClientTest {
             rpcError(it, -32003, "approval required",
                 """{"v":1,"dataClass":"cards","approveAction":"io.github.namanwtf.engram.action.APPROVE","future":1}""")
         }
-        assertEquals(LinkError.ApprovalRequired("cards", "io.github.namanwtf.engram.action.APPROVE"), link.cardsList().err())
+        assertEquals(LinkError.ApprovalRequired("cards", "io.github.namanwtf.engram.action.APPROVE", engram), link.cardsList().err())
     }
 
     @Test fun approvalRequiredWithoutActionIsNotAllowed() {
@@ -276,7 +287,7 @@ class LinkClientTest {
             assertEquals(LinkError.NotAllowed, link.cardsList().err(), data)
         }
         val (_, link) = client { rpcError(it, -32003, "", """{"v":1,"approveAction":"A"}""") }
-        assertEquals(LinkError.ApprovalRequired("", "A"), link.cardsList().err())
+        assertEquals(LinkError.ApprovalRequired("", "A", engram), link.cardsList().err())
     }
 
     @Test fun requestRejectionsAndUnknownCodes() {
@@ -347,7 +358,7 @@ class LinkClientTest {
         }
         val limit = CosmosLink.MAX_MESSAGE_BYTES
         assertEquals(262144, limit)
-        assertEquals(emptyList<ToolInfo>(), client { padded(it, limit - 1) }.second.listTools().ok())
+        assertEquals(emptyList<ToolInfo>(), client { padded(it, limit - 1) }.second.listTools().ok().tools)
         assertIs<LinkError.Protocol>(client { padded(it, limit) }.second.listTools().err())
         // measured in UTF-8 bytes, not chars: "é" is 2 bytes
         val (_, link) = client { padded(it, limit - 1).replaceFirst("xx", "é") }
@@ -381,12 +392,12 @@ class LinkClientTest {
 
     @Test fun transportFailureIsReported() {
         val boom = IllegalStateException("binder died")
-        val link = LinkClient { throw boom }
+        val link = LinkClient({ throw boom }, engram)
         assertEquals(LinkError.Transport(boom), link.listTools().err())
     }
 
     @Test fun interruptionKeepsTheInterruptFlag() {
-        val link = LinkClient { throw InterruptedException() }
+        val link = LinkClient({ throw InterruptedException() }, engram)
         assertIs<LinkError.Transport>(link.listTools().err())
         assertTrue(Thread.interrupted()) // also clears it for the other tests
     }
@@ -400,6 +411,53 @@ class LinkClientTest {
         assertEquals(LinkError.Locked, err.errorOrNull())
         assertEquals(LinkResult.Ok(4), ok.map { it * 2 })
         assertEquals(err, err.map { it * 2 })
+    }
+
+    @Test fun nullTransportResponseIsAProtocolError() {
+        val link = LinkClient({ null }, engram)
+        assertEquals(LinkError.Protocol("null response"), link.listTools().err())
+    }
+
+    @Test fun approvalRequiredNamesTheProviderPackage() {
+        val link = LinkClient({ rpcError(Json.parseToJsonElement(it).jsonObject, -32003, "", """{"v":1,"approveAction":"A"}""") }, "org.example.p")
+        assertEquals("org.example.p", assertIs<LinkError.ApprovalRequired>(link.cardsList().err()).providerPackage)
+    }
+
+    @Test fun cardActionsAreDecodedLeniently() {
+        val (_, link) = client {
+            toolResult(it, """{"v":1,"cards":[
+                {"id":"a","actions":[{"id":"open","label":"Open"},{"label":"no id"},{"id":""},{"id":" "},"junk",{"id":5},{"id":"bad","needsConfirm":"x"},{"id":"snooze","needsConfirm":true}]},
+                {"id":"b","actions":"not an array"},
+                {"id":"c","actions":null}
+            ]}""")
+        }
+        val cards = link.cardsList().ok().cards
+        assertEquals(listOf("a", "b", "c"), cards.map { it.id })
+        // a malformed needsConfirm drops the action rather than reading it as "no confirmation needed"
+        assertEquals(listOf(CardAction("open", "Open"), CardAction("snooze", needsConfirm = true)), cards[0].actions)
+        assertEquals(emptyList(), cards[1].actions)
+        assertEquals(emptyList(), cards[2].actions)
+    }
+
+    @Test fun memorySearchSendsKindsAndSince() {
+        val (provider, link) = client { toolResult(it, """{"v":1,"items":[]}""") }
+        link.memorySearch("pune", kinds = listOf(ItemKind.NOTE, ItemKind.EVENT), since = 1765500000000).ok()
+        assertEquals(
+            """{"query":"pune","kinds":["note","event"],"since":1765500000000}""",
+            provider.requests.single().arguments().toString(),
+        )
+    }
+
+    @Test fun listToolsPaginates() {
+        val pages = mapOf(
+            null to """{"v":1,"tools":[{"name":"a"}],"nextCursor":"t2"}""",
+            "t2" to """{"v":1,"tools":[{"name":"b"}]}""",
+        )
+        val (provider, link) = client { req -> rpcResult(req, pages.getValue(req.params()["cursor"]?.jsonPrimitive?.content)) }
+        val first = link.listTools().ok()
+        assertEquals(ToolPage(listOf(ToolInfo("a")), "t2"), first)
+        assertEquals(ToolPage(listOf(ToolInfo("b")), null), link.listTools(cursor = first.nextCursor).ok())
+        assertEquals(listOf("""{"v":1}""", """{"v":1,"cursor":"t2"}"""), provider.requests.map { it.params().toString() })
     }
 
     @Test fun cardKindsArrayIsWireNames() {

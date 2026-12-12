@@ -32,10 +32,14 @@ sealed interface LinkError {
     data object NotAllowed : LinkError
 
     /**
-     * -32003: the user can allow it: start [approveAction] in the provider with `startActivityForResult`.
-     * [dataClass] names what is asked for, e.g. `cards` or `memory.read.personal` (empty if the provider did not say).
+     * -32003: the user can allow it by starting [approveAction] with `startActivityForResult`. [dataClass] names what is asked
+     * for, e.g. `cards` or `memory.read.personal` (empty if the provider did not say).
+     *
+     * Build that intent with `setPackage(providerPackage)`, never as a bare action: [providerPackage] is the provider this
+     * client was created for, already verified by [TrustPolicy], while a bare action could be answered by any app that
+     * declares it and would then see what the user approves.
      */
-    data class ApprovalRequired(val dataClass: String, val approveAction: String) : LinkError
+    data class ApprovalRequired(val dataClass: String, val approveAction: String, val providerPackage: String) : LinkError
 
     /** -32004 from the provider (even one entry would exceed 256 KB), or a request this client refused to send for its size. */
     data object TooLarge : LinkError
@@ -49,7 +53,10 @@ sealed interface LinkError {
     /** -32602: the provider rejected the arguments. */
     data class InvalidParams(val message: String) : LinkError
 
-    /** -32603, any other error code, or a tool result with `isError: true`. */
+    /**
+     * -32603, any other error code, or a tool result with `isError: true`. [message] is the provider's text: for logs only,
+     * never for the UI (it is not localised and may carry details the provider did not mean for display).
+     */
     data class Internal(val message: String) : LinkError
 
     /**
