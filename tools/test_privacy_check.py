@@ -32,6 +32,12 @@ class PrivacyCheckTest(unittest.TestCase):
     def test_all_classes(self):
         self.assertEqual(3, len(pc.network_violations(pc.split_classes(DUMP), own_only=False)))
 
+    def test_subclasses_and_siblings(self):
+        for ref in ["Ljava/net/MulticastSocket;.joinGroup", "Ljava/net/InetSocketAddress;.<init>", "Landroid/net/Network;.openConnection",
+                    "Ljava/nio/channels/AsynchronousSocketChannel;.open", "Ljava/net/Inet6Address;.getByName"]:
+            dump = "  Class descriptor  : 'Lio/github/namanwtf/valence/X;'\n      invoke-virtual {v0}, " + ref + ":()V\n"
+            self.assertEqual(1, len(pc.network_violations(pc.split_classes(dump), own_only=True)), ref)
+
     def test_internet_never_allowed(self):
         self.assertIn("android.permission.INTERNET", pc.NEVER_ALLOWED)
         self.assertFalse(pc.ALLOWED_PERMISSIONS & pc.NEVER_ALLOWED)

@@ -9,8 +9,9 @@ Checks, per APK:
     no exact alarms, no QUERY_ALL_PACKAGES;
   * the application sets android:allowBackup="false";
   * no component has a foreground-service type;
-  * no class of the dex files references network classes (java.net sockets and URL connections, javax.net, okhttp,
-    android.net.ConnectivityManager, WebView, DownloadManager), found with the SDK's dexdump. For minified APKs (qa, release)
+  * no class of the dex files references network classes (NETWORK_CLASSES: java.net sockets, addresses and URL connections,
+    java.nio socket channels, javax.net, android.net.Network and ConnectivityManager, android.net.http, Cronet, okhttp,
+    Retrofit, Volley, Ktor, WebView, DownloadManager), found with the SDK's dexdump. For minified APKs (qa, release)
     every class is checked: R8 has removed library code nothing reaches. A debug APK carries whole libraries, used or not, so
     --own-classes-only limits the network check to Valence's own classes (io.github.namanwtf.*) there;
   * no analytics, crash-reporting or ad SDK class appears in the dex files.
@@ -58,7 +59,10 @@ NETWORK_CLASSES = [
     "Landroid/webkit/WebView;", "Landroid/app/DownloadManager;", "Ljava/nio/channels/SocketChannel;",
     "Ljava/nio/channels/DatagramChannel;", "Ljava/nio/channels/ServerSocketChannel;", "Ljava/net/InetAddress;",
     "Ljava/net/URL;.openConnection", "Ljava/net/URL;.openStream", "Ljava/net/URL;.getContent", "Landroid/net/http/",
-    "Lorg/chromium/net/", "Lcom/android/volley/", "Lio/ktor/",
+    "Lorg/chromium/net/", "Lcom/android/volley/", "Lio/ktor/", "Ljava/net/MulticastSocket;", "Ljava/net/Inet4Address;",
+    "Ljava/net/Inet6Address;", "Ljava/net/InetSocketAddress;", "Ljava/net/JarURLConnection;", "Landroid/net/Network;",
+    "Landroid/net/SSLCertificateSocketFactory;", "Ljava/nio/channels/AsynchronousSocketChannel;",
+    "Ljava/nio/channels/AsynchronousServerSocketChannel;",
 ]
 TRACKERS = [
     "Lcom/google/firebase/", "Lcom/google/android/gms/", "Lcom/crashlytics/", "Lio/sentry/", "Lcom/bugsnag/",

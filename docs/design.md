@@ -19,7 +19,7 @@ Priorities, in order: **privacy, design, battery**, then features.
   that says why. Restricted settings for sideloaded apps are detected and explained.
 - **Quiet by default.** No badges, streaks or feeds Valence invents. Notification dots are off by default.
 - **One activity, never restarted.** The home activity handles every configuration change Android lets it declare (fold, unfold, rotation, density,
-  theme), so its state lives in memory across a fold: page, open folder, drawer scroll and search text stay as they are.
+  theme, wallpaper colours), so its state lives in memory across a fold: page, open folder, drawer scroll and search text stay as they are.
 
 ## Modules
 

@@ -26,6 +26,8 @@ jobs:
     name: Signed release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # The owner can move the signing secrets into this environment and limit it to main (docs/decisions.md, D6).
+    environment: release
     permissions:
       contents: write
     steps:
@@ -38,7 +40,10 @@ jobs:
         env:
           BASE_REF: ${{ github.event.before }}
         run: |
-          if ! git rev-parse --verify -q "${BASE_REF:-x}^{commit}" > /dev/null; then BASE_REF=HEAD; fi
+          if ! git rev-parse --verify -q "${BASE_REF:-x}^{commit}" > /dev/null; then
+            echo "::warning::no earlier commit to compare with (manual run or force push): only the files are checked, not the commits"
+            BASE_REF=HEAD
+          fi
           BASE_REF="$BASE_REF" tools/ci/repo_guard.sh
       - uses: actions/setup-java@v4
         with:
@@ -51,7 +56,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
 
       - name: Unit tests and lint
-        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test testReleaseUnitTest :app:lintRelease
+        run: |
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test :app:lintRelease
+          python3 -I tools/test_privacy_check.py
 
       - name: Version
         id: version
@@ -68,6 +75,8 @@ jobs:
       # The keystore exists only in $RUNNER_TEMP and only for the steps below; "Remove the keystore" runs even on failure.
       - name: Load the release key
         id: key
+        # the secrets reach no step on any other branch
+        if: github.ref == 'refs/heads/main'
         env:
           KEYSTORE_B64: ${{ secrets.VALENCE_RELEASE_KEYSTORE }}
           KEYSTORE_PASSWORD: ${{ secrets.VALENCE_RELEASE_KEYSTORE_PASSWORD }}
@@ -191,7 +200,7 @@ jobs:
       - name: Debug test build (no signed release possible)
         if: steps.key.outputs.ok != 'true'
         env:
-          REASON: ${{ steps.key.outputs.reason }}
+          REASON: ${{ steps.key.outputs.reason || 'only main is signed' }}
         run: |
           set -euo pipefail
           tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug

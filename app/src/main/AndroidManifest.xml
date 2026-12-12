@@ -42,7 +42,7 @@
         <activity
             android:name=".HomeActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|fontWeightAdjustment|colorMode|locale|mcc|mnc|touchscreen|grammaticalGender"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|fontWeightAdjustment|colorMode|locale|mcc|mnc|touchscreen|grammaticalGender|assetsPaths"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"

@@ -8,7 +8,7 @@ set -uo pipefail
 apk="$1"; out="$2"; pkg="${3:-io.github.namanwtf.valence.debug}"
 home="$pkg/io.github.namanwtf.valence.HomeActivity"
 mkdir -p "$out"
-fail() { echo "::error::$*"; adb logcat -d > "$out/logcat.txt" 2>/dev/null || true; adb shell dumpsys activity activities > "$out/activities.txt" 2>/dev/null || true; exit 1; }
+fail() { echo "::error::$*"; adb logcat -d -b all > "$out/logcat-at-failure.txt" 2>/dev/null || true; adb shell dumpsys activity activities > "$out/activities.txt" 2>/dev/null || true; exit 1; }
 
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
@@ -39,7 +39,7 @@ adb shell screencap -p /sdcard/home.png && adb pull /sdcard/home.png "$out/home.
 # rendering, no hardware acceleration of the GPU), set in tools/ci/budgets.env; a phone is several times faster.
 . "$(dirname "$0")/budgets.env"
 # BUDGET names the emulator's budget in budgets.env (COLD_START_<BUDGET>)
-budget_var="COLD_START_${BUDGET:-PHONE_API34_QA}"
+budget_var="COLD_START_${BUDGET:?set BUDGET to a name in budgets.env}"
 COLD_START_BUDGET_MS="${!budget_var:-}"
 [ -n "$COLD_START_BUDGET_MS" ] || fail "no budget $budget_var in budgets.env"
 : > "$out/cold-start.txt"
@@ -59,8 +59,19 @@ done
 [ "${#times[@]}" -ge 3 ] || fail "fewer than 3 cold starts could be measured"
 median="$(printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}')"
 echo "cold start median: $median ms (budget on this emulator: $COLD_START_BUDGET_MS ms)" | tee -a "$out/cold-start.txt"
-[ "$median" -le "$COLD_START_BUDGET_MS" ] || fail "cold start median $median ms is over the budget of $COLD_START_BUDGET_MS ms"
+over_budget=0
+[ "$median" -le "$COLD_START_BUDGET_MS" ] || over_budget=1
 
+# A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell input tap $((w / 2)) $((h / 2))
+sleep 8
 adb logcat -d -b all > "$out/logcat.txt" 2>/dev/null || adb logcat -d > "$out/logcat.txt"
-if grep -q -E "ANR in $pkg|Process: $pkg" "$out/logcat.txt"; then fail "Valence crashed or stopped responding (see logcat.txt)"; fi
+adb shell dumpsys dropbox --print data_app_anr > "$out/dropbox-anr.txt" 2>/dev/null || true
+adb shell dumpsys dropbox --print data_app_crash > "$out/dropbox-crash.txt" 2>/dev/null || true
+if grep -q -E "ANR in $pkg|Process: $pkg" "$out/logcat.txt" || grep -q -E "Process: $pkg|Package: $pkg" "$out/dropbox-anr.txt" "$out/dropbox-crash.txt"; then
+  fail "Valence crashed or stopped responding (see logcat.txt and dropbox-*.txt)"
+fi
+[ "$over_budget" = 0 ] || fail "cold start median $median ms is over the budget of $COLD_START_BUDGET_MS ms"
 echo "smoke ok"

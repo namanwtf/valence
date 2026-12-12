@@ -18,7 +18,8 @@ the large-screen and foldable APIs Valence relies on are mature. Phones older th
 ## D3. One activity that handles every configuration change
 
 The home activity declares every configuration change Android lets an app handle (fold, rotation, density, theme, font size and
-weight, locale, SIM). The UI re-lays itself out in place, so
+weight, locale, SIM, and `assetsPaths`, which a wallpaper or dynamic-colour change sends on Android 12 and later). The UI
+re-lays itself out in place, so
 fold transitions keep their state without saving and restoring it, and there is no activity restart to wait for.
 
 ## D4. Module split
@@ -37,12 +38,13 @@ Every push to `main` builds the minified release APK, signs it with the reposito
 `VALENCE_RELEASE_*`), checks the signing certificate against the repository variable `VALENCE_CERT_SHA256` and publishes
 `valence-<version>.apk` on GitHub Releases when that version has no release yet (Obtainium follows them). Versions ending in
 `-dev` are built and verified but not published. The key is never generated or substituted: while the secrets are missing, a
-debug test build is uploaded as a workflow artifact instead, labelled as such; a key that does not load, does not match, or
-only some of the secrets being set fails the run. Only `main` is signed: a manual run on another branch makes a test build.
+debug test build is uploaded as a workflow artifact instead, labelled as such. The run fails when the key does not load,
+when its certificate does not match, or when only some of the secrets are set. Only `main` is signed: a manual run on another branch makes a test build.
 The release job runs the repository guard, unit tests and lint itself before signing. One universal APK: no native code.
 
-Still to do (needs the owner, in the repository settings): move the signing secrets into a GitHub Environment limited to
-`main`, so no other workflow or branch can read them.
+The release job runs in the GitHub Environment `release`, and the step that reads the secrets runs only on `main`. Still to
+do (needs the owner, in the repository settings): move the signing secrets from the repository into that environment and
+limit it to `main`, so no other workflow or branch can read them at all.
 
 ## D7. Privacy check in CI
 
