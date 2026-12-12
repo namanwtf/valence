@@ -1,0 +1,52 @@
+# Decisions
+
+Decisions taken while building Valence, newest last. Each says what was chosen and why.
+
+## D1. Written from scratch, not a fork (owner's decision)
+
+Valence is a new launcher, not a fork of Lawnchair or Launcher3. Lawnchair 16 (based on Android 16's Launcher3) was evaluated
+first and was the planned base, but the owner decided on 2026-12-12 that Valence should be its own code, with Nova Launcher and
+Lawnchair as the inspiration and the benchmark to beat, and privacy, design and battery as the top priorities. A fork brings a
+very large legacy code base (Launcher3, its hidden-API stubs, network features, many install-time permissions) that would have
+to be cut down before it met Valence's rules. No code from Lawnchair, Launcher3 or any other launcher is used.
+
+## D2. Kotlin, Jetpack Compose, Material You; Android 12 minimum
+
+All UI is Compose with Material 3 and the wallpaper's dynamic colours, which need Android 12 (API 31). Android 12 is also where
+the large-screen and foldable APIs Valence relies on are mature. Phones older than that are not supported.
+
+## D3. One activity that handles every configuration change
+
+The home activity declares all configuration changes (fold, rotation, density, theme). The UI re-lays itself out in place, so
+fold transitions keep their state without saving and restoring it, and there is no activity restart to wait for.
+
+## D4. Module split
+
+`:core` and `:cosmos` are pure Kotlin so their logic (grid engine, reflow, fold policy, search, trust rules, protocol) is unit
+tested on the JVM in seconds; `:app` holds everything Android.
+
+## D5. Build stack as in the other Cosmos apps
+
+Gradle 9.7.1, AGP 9.5.1, Kotlin 2.4.21, Compose BOM 2026.11.01, compile SDK 37.2, target SDK 37, Java 17 bytecode, built with
+JDK 21: the same stack as Atom, so the suite moves forward together.
+
+## D6. Releases
+
+Every push to `main` builds the minified release APK, signs it with the repository's release key (secrets
+`VALENCE_RELEASE_*`), checks the signing certificate against the repository variable `VALENCE_CERT_SHA256` and publishes
+`valence-<version>.apk` on GitHub Releases when that version has no release yet (Obtainium follows them). Versions ending in
+`-dev` are built and verified but not published. The key is never generated or substituted: while the secrets are missing, a
+debug test build is uploaded as a workflow artifact instead, labelled as such; a key that does not load or does not match fails
+the run. One universal APK: Valence has no native code.
+
+## D7. Privacy check in CI
+
+`tools/privacy_check.py` fails the build when an APK declares a permission outside its short allowed list (never INTERNET,
+network state, wake lock, foreground service, boot receiver, exact alarms or QUERY_ALL_PACKAGES), sets `allowBackup`, declares
+a foreground-service type, references network classes, or contains an analytics, crash-reporting or ad SDK. For debug APKs
+(which carry unused library code) the network check covers Valence's own classes; minified APKs are checked whole.
+
+## D8. Repository guard
+
+`tools/ci/repo_guard.sh` (shared with Engram) checks every pull request: no tool or assistant names in files, paths, branch
+names or commits, no co-author or "generated with" trailers, and every commit authored and committed by the owner.

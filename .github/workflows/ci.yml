@@ -1,0 +1,79 @@
+name: CI
+
+# Pull requests and main: repository guard, build, unit tests, lint, privacy check (no INTERNET, no network classes, no trackers)
+# and a debug test build. Emulator tests: e2e.yml. Signed releases: release.yml.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Repository guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: No tool or assistant traces in files, names or commits; every commit by the owner
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ "${BASE_REF#origin/}" = "$BASE_REF" ] && ! git rev-parse --verify -q "$BASE_REF" > /dev/null; then BASE_REF=origin/main; fi
+          BASE_REF="$BASE_REF" tools/ci/repo_guard.sh
+
+  build:
+    name: Build, unit tests, lint, privacy check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+      - name: Unit tests
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test testDebugUnitTest
+      - name: Debug, minified (qa) and unsigned release APKs, lint
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug :app:assembleQa :app:assembleRelease :app:lintDebug
+      - name: Privacy check (no network, no trackers, no background work)
+        run: |
+          python3 -I tools/privacy_check.py --own-classes-only app/build/outputs/apk/debug/*.apk
+          python3 -I tools/privacy_check.py app/build/outputs/apk/qa/*.apk app/build/outputs/apk/release/*.apk
+          python3 -I tools/test_privacy_check.py
+      - name: Name the test build
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/valence-TEST-BUILD-debug-${GITHUB_SHA::7}.apk"
+          echo "This is a debug test build (debug key, package io.github.namanwtf.valence.debug), not a release." > dist/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: valence-debug-test-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: reports
+          path: |
+            **/build/reports
+            **/build/test-results
+          retention-days: 7
