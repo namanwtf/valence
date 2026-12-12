@@ -4,6 +4,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -56,6 +57,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +110,8 @@ fun Tile(
     shortcuts: (suspend () -> List<MenuShortcut>)? = null,
     /** The app, or an app in the folder, has a notification dot: said after the label, as the dot is not seen. */
     hasNotifications: Boolean = false,
+    /** More TalkBack actions on the tile, such as moving it a step (D34). */
+    actions: List<CustomAccessibilityAction> = emptyList(),
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
@@ -197,6 +201,7 @@ fun Tile(
                     contentDescription = if (hasNotifications) "$label, new notifications" else label
                     onClick { open(bounds.rect); true }
                     onLongClick { menuOpen = true; true }
+                    if (actions.isNotEmpty()) customActions = actions
                 }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

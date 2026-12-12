@@ -91,6 +91,7 @@ fun ShortcutTile(
     showLabel: Boolean,
     menu: () -> List<MenuAction>,
     dragSource: DragSource?,
+    actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -103,7 +104,7 @@ fun ShortcutTile(
     val usable = pinned is Pinned.Reading || there?.enabled == true
     val label = there?.label?.takeIf { it.isNotEmpty() } ?: item.label.ifEmpty { owner?.label.orEmpty() }
     Tile(
-        label = label, showLabel = showLabel, labelStyle = wallpaperLabel,
+        label = label, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions,
         onOpen = { bounds ->
             // a disabled shortcut is not tried; one that read as gone is (its profile may be back, its app updated)
             val ok = there?.enabled != false && vm.openShortcut(item.packageName, item.shortcutId, item.user, view, bounds)

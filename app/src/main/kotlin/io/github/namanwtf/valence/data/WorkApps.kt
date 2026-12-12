@@ -45,7 +45,8 @@ class WorkApps(private val context: Context) {
         ContextCompat.registerReceiver(context, changed, f, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    /** Reads which work profiles are paused. Blocking: call off the main thread. */
+    /** Reads which work profiles are paused. Blocking: call off the main thread. One at a time, so the last read wins. */
+    @Synchronized
     fun refresh() {
         _paused.value = profiles().filter { runCatching { users.isQuietModeEnabled(it) }.getOrDefault(false) }
             .mapNotNull { runCatching { users.getSerialNumberForUser(it) }.getOrNull() }
@@ -69,15 +70,16 @@ class WorkApps(private val context: Context) {
 
     /**
      * Pauses the work apps, or turns them on. Blocking: call off the main thread. Android lets the default home app do this
-     * while it is in front, without a permission; turning them on may first ask for the work profile's lock. False when
-     * Android refused (Valence is not the home app).
+     * while it is in front, without a permission; turning them on may first ask for the work profile's lock.
      */
-    fun setPaused(paused: Boolean): Boolean {
+    fun setPaused(paused: Boolean): PauseResult {
         var refused = false
+        var asked = false
         for (user in profiles()) {
             try {
                 // false when Android first asks for the work profile's lock: it turns the apps on once that is given
                 users.requestQuietModeEnabled(paused, user)
+                asked = true
             } catch (e: SecurityException) {
                 refused = true
             } catch (e: IllegalArgumentException) {
@@ -85,8 +87,15 @@ class WorkApps(private val context: Context) {
             }
         }
         refresh()
-        return !refused
+        return when {
+            refused -> PauseResult.REFUSED
+            // only profiles Android cannot pause (an OEM's app twins): nothing happened
+            !asked -> PauseResult.NOTHING
+            else -> PauseResult.DONE
+        }
     }
+
+    enum class PauseResult { DONE, REFUSED, NOTHING }
 
     private companion object {
         const val CLONE_PROFILE = "android.os.usertype.profile.CLONE"

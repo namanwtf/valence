@@ -135,8 +135,13 @@ fun Drawer(
     val workPaused = vm.pausedWorkUsers.collectAsStateWithLifecycle().value.isNotEmpty()
     val workTab = hasWork && work && !searching
     val pauseWork: (Boolean) -> Unit = { paused ->
-        vm.pauseWork(paused) {
-            android.widget.Toast.makeText(context, "Android lets only the home app do this. Make Valence your home app first.", android.widget.Toast.LENGTH_LONG).show()
+        vm.pauseWork(paused) { result ->
+            val text = if (result == io.github.namanwtf.valence.data.WorkApps.PauseResult.REFUSED) {
+                "Android lets only the home app do this. Make Valence your home app first."
+            } else {
+                "Android can't pause these apps: they are not in a work profile."
+            }
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
         }
     }
     // the apps' shortcuts are read when a search starts, and let go when it ends

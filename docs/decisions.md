@@ -553,3 +553,14 @@ dots and the drop highlight.
   or dark theme instead; an app carried out of the drawer is over the wallpaper again. Until the hint is first read, the
   bars are left as Android set them, so they do not flip twice on a cold start.
 - Three-button navigation gets no contrast scrim: its icons follow the wallpaper as the status bar's do.
+
+## D34. Moving home screen items without dragging
+
+Dragging is how icons are arranged, and TalkBack cannot drag. So each app, folder and shortcut on a home page has
+TalkBack actions: Move left, right, up and down by one cell, and Move to the previous or next page (its first free cell;
+past the last page a new page is made, unless the item is alone on its page). An app or folder one cell over swaps
+places with it, as a drop does; a widget in the way stops the move. Only the moves that can be made are offered, and on
+a right-to-left screen left and right are as seen. None are offered while the home screen is locked (D26).
+
+- Widgets and the dock have no such actions yet: a widget can still be moved after a long press, and the dock's apps
+  through Remove and Add to home.

@@ -374,10 +374,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** The serial numbers of the paused work profiles (D32). */
     val pausedWorkUsers: StateFlow<Set<Long>> get() = graph.workApps.pausedUsers
 
-    /** Pauses the work apps, or turns them on, off the main thread; [onRefused] runs on it when Android said no. */
-    fun pauseWork(paused: Boolean, onRefused: () -> Unit) {
+    /** Pauses the work apps, or turns them on, off the main thread; [onNotDone] runs on it with Android's answer otherwise. */
+    fun pauseWork(paused: Boolean, onNotDone: (io.github.namanwtf.valence.data.WorkApps.PauseResult) -> Unit) {
         viewModelScope.launch {
-            if (!withContext(Dispatchers.IO) { graph.workApps.setPaused(paused) }) onRefused()
+            val result = withContext(Dispatchers.IO) { graph.workApps.setPaused(paused) }
+            if (result != io.github.namanwtf.valence.data.WorkApps.PauseResult.DONE) onNotDone(result)
         }
     }
 
@@ -439,6 +440,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromHome(itemId: String) = if (locked) Unit else edit { d -> edits.remove(d, _ui.value.screen, itemId) }
 
     /** An icon let go over the home screen: see [Drops] for what each drop does. */
+    /** Moves [itemId] one step [way] on the screen shown, for TalkBack (D34). */
+    fun nudge(itemId: String, way: io.github.namanwtf.valence.core.Nudge.Way) {
+        if (locked) return
+        val screen = _ui.value.screen
+        edit { d -> io.github.namanwtf.valence.core.Nudge.target(d.screen(screen), itemId, way)?.let { edits.move(d, screen, itemId, it) } }
+    }
+
     fun drop(what: Drops.What, where: Drops.Where) {
         trace("drop ${what::class.simpleName} on ${where::class.simpleName}")
         if (locked) return

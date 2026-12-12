@@ -11,6 +11,7 @@
 - Turn on "Contacts in search" to find people too. Valence asks for contacts access only then.
 
 **Home screen**
+- With TalkBack, every app, folder and shortcut on the home screen has actions to move it: left, right, up, down, or to the previous or next page.
 - Tap an open folder's name to rename it.
 - Apps you install get an icon on the home screen, after your first page when you have more than one. Not during a phone restore, when dozens arrive at once. Turn it off in Settings, Layout.
 - On a light wallpaper, home screen text, At a Glance and the status bar icons turn dark, as on Pixel phones.
