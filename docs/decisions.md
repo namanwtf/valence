@@ -82,7 +82,8 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
   screen stops. It is not part of Android backups (backup is off); backups are made by hand (D12).
 - Uninstall opens the system's own confirmation (normal permission REQUEST_DELETE_PACKAGES); Valence never removes an app.
 - A swipe down pulls the notification shade with the status bar service's `expandNotificationsPanel`, the method home apps
-  have used since Android 4.2 (normal permission EXPAND_STATUS_BAR). If a phone blocks it, the swipe does nothing.
+  have used since Android 4.2 (normal permission EXPAND_STATUS_BAR), or quick settings with `expandSettingsPanel` (D29).
+  If a phone blocks it, the swipe does nothing.
 - The first home screen puts the phone's default dialer, messages, browser, camera, gallery and mail in the dock, found by
   intent (so the `<queries>` for those intents), and leaves the pages empty: the person chooses what goes there.
 - Home pressed on the home screen closes the folder, then the drawer, then goes to the first page; pressed from another app
@@ -481,7 +482,7 @@ before), quick settings, search (the drawer opens with the keyboard up, as on La
 - Quick settings uses the same status bar call as notifications (`expandSettingsPanel`, allowed by the normal
   EXPAND_STATUS_BAR permission Valence already has). A phone that refuses it does nothing and logs one line.
 - Settings from before keep their meaning: off reads as nothing. Backups carry the choice and still write the old switch
-  (on only for notifications), so an older Valence restoring a newer backup keeps the closest meaning; a choice this
+  (on for notifications and quick settings, both of which pull the shade down), so an older Valence restoring a newer backup keeps the closest meaning; a choice this
   version does not know falls back to the old switch.
 - Swipe up stays the drawer and double-tap stays the lock (D24): those are what people expect, and one choice is enough
   to keep the settings short.

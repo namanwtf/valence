@@ -109,7 +109,7 @@ fun paneLayout(split: PaneSplit, widthDp: Float): PaneLayout {
  * The home pages, the dock and the search pill, laid out for the pane split: one column on the cover screen; on the inner
  * screen two panes with the hinge between them, each with its own page and half of the dock; half open like a laptop, the
  * pages above the fold and the search and dock below it, where the fingers are. A swipe up opens the drawer, a swipe down
- * the notifications.
+ * does what Settings says (D29).
  */
 @Composable
 fun HomeScreen(

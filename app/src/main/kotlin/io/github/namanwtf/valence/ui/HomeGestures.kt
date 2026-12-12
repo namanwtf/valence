@@ -14,7 +14,7 @@ import kotlin.math.abs
 
 /**
  * The home screen's vertical swipes: up moves the drawer with the finger, down past a short distance calls [onSwipeDown]
- * (the notification shade, when that gesture is on).
+ * (what the person chose in Settings: the notifications, quick settings or search; D29).
  *
  * Every pointer event counts, the one that lifts the finger included. The stock drag detector drops the movement that comes
  * with the lift, so a quick flick, or the sparse events of an injected swipe, could lose most of its distance and leave the
@@ -73,8 +73,9 @@ fun Modifier.homeSwipes(
                 if (dragging) change.consume()
                 if (!change.pressed) {
                     if (dragging) {
-                        if (total > downDistance) down?.invoke()
+                        // the drag settles first: a swipe down that opens the drawer (search) is not then closed by it
                         end(if (total < 0) -tracker.calculateVelocity().y else 0f)
+                        if (total > downDistance) down?.invoke()
                     }
                     break
                 }

@@ -27,7 +27,7 @@ import tempfile
 import zipfile
 
 ALLOWED_PERMISSIONS = {
-    # Pull the notification shade down with a swipe on the home screen (normal permission; nothing is read).
+    # Pull the notification shade or quick settings down with a swipe on the home screen (normal permission; nothing is read).
     "android.permission.EXPAND_STATUS_BAR",
     # Open the system's uninstall confirmation from an app's menu (normal permission; the system asks the user).
     "android.permission.REQUEST_DELETE_PACKAGES",

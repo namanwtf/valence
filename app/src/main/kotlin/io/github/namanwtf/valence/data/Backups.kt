@@ -36,7 +36,8 @@ object Backups {
         iconSizePercent = look.iconSizePercent,
         iconPack = look.iconPack.orEmpty(),
         hiddenApps = look.hiddenApps.sorted(),
-        swipeDownForNotifications = look.swipeDown == SwipeDown.NOTIFICATIONS,
+        // for older versions, which know only on or off: both of these pull the shade down
+        swipeDownForNotifications = look.swipeDown == SwipeDown.NOTIFICATIONS || look.swipeDown == SwipeDown.QUICK_SETTINGS,
         swipeDown = look.swipeDown.name,
         searchAtBottom = look.searchAtBottom,
         nowPage = look.nowPage,

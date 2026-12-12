@@ -7,7 +7,7 @@
          permission or special access is asked for only when the user turns on the feature that needs it.
          tools/privacy_check.py fails the build if anything else is added. -->
 
-    <!-- Pull the notification shade down with a swipe on the home screen: a normal permission, nothing is read. -->
+    <!-- Pull the notification shade or quick settings down with a swipe on the home screen: a normal permission, nothing is read. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
     <!-- Open the system's uninstall screen from an app's menu: a normal permission; the system still asks the user. -->

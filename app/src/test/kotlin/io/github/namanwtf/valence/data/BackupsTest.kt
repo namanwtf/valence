@@ -90,7 +90,8 @@ class BackupsTest {
         // the choice wins over the old switch; a choice this version does not know falls back to it
         assertEquals(SwipeDown.QUICK_SETTINGS, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "QUICK_SETTINGS")).swipeDown)
         assertEquals(SwipeDown.NOTHING, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "SHAKE")).swipeDown)
-        // older versions read the old switch: on only for notifications
+        // older versions read the old switch: on when the shade comes down
         assertEquals(false, Backups.settingsOf(Look(swipeDown = SwipeDown.SEARCH)).swipeDownForNotifications)
+        assertEquals(true, Backups.settingsOf(Look(swipeDown = SwipeDown.QUICK_SETTINGS)).swipeDownForNotifications)
     }
 }
