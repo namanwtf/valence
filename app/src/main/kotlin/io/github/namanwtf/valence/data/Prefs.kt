@@ -18,6 +18,8 @@ data class Look(
     val nowPage: Boolean = true,
     /** Sample cards on the Now page, to try it without Engram. Offered only in test builds. */
     val demoCards: Boolean = false,
+    /** The first-run compatibility report was shown. */
+    val compatSeen: Boolean = false,
 )
 
 /** Settings, in one small SharedPreferences file; observed as a flow by the UI. */
@@ -36,6 +38,7 @@ class Prefs(context: Context) {
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
+        compatSeen = sp.getBoolean("compatSeen", false),
     )
 
     fun update(change: (Look) -> Look) {
@@ -50,6 +53,7 @@ class Prefs(context: Context) {
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
+            .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next
     }

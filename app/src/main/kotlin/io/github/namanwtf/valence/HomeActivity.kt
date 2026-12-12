@@ -16,6 +16,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.namanwtf.valence.core.Fold
 import io.github.namanwtf.valence.home.FoldWatcher
 import io.github.namanwtf.valence.home.HomeViewModel
+import io.github.namanwtf.valence.home.PhoneCheck
 import kotlinx.coroutines.launch
 import io.github.namanwtf.valence.ui.HomeRoot
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
@@ -54,6 +55,17 @@ class HomeActivity : ComponentActivity() {
         super.onStart()
         isDefault.value = isDefaultHome()
         vm.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // the insets are known once the window is laid out
+        window.decorView.post { PhoneCheck.read(this) }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window.decorView.post { PhoneCheck.read(this) }
     }
 
     override fun onStop() {

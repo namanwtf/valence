@@ -35,7 +35,9 @@ import io.github.namanwtf.valence.core.Fold
 import io.github.namanwtf.valence.core.FoldPolicy
 import io.github.namanwtf.valence.core.FolderItem
 import io.github.namanwtf.valence.core.ScreenClass
+import io.github.namanwtf.valence.core.compat.Compat
 import io.github.namanwtf.valence.home.HomeViewModel
+import io.github.namanwtf.valence.home.PhoneCheck
 import kotlinx.coroutines.launch
 
 /**
@@ -123,6 +125,13 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                         alpha = progress.value
                     },
                 )
+            }
+
+            // the first time Valence is the home app: what works on this phone, once
+            val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
+            val f = facts
+            if (isDefaultHome && !look.compatSeen && f != null && f.isDefaultHome) {
+                CompatDialog(Compat.report(f)) { vm.prefs.update { it.copy(compatSeen = true) } }
             }
 
             val folder = ui.openFolder?.let { doc.items[it] } as? FolderItem
