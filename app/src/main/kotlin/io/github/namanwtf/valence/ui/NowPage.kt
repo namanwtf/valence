@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.namanwtf.cosmos.FeedRules
 import io.github.namanwtf.cosmos.Item
 import io.github.namanwtf.cosmos.ItemKind
+import io.github.namanwtf.valence.now.FeedFilter
 import kotlinx.coroutines.delay
 
 /**
@@ -87,6 +88,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, glance: State<GlanceInfo>, modifier: Modifier = Modifier) {
     var confirm by remember { mutableStateOf<Pair<Card, CardAction>?>(null) }
+    // the feed's filter by kind of memory; kept across a fold, dropped when the feed no longer holds that kind
+    var kind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<ItemKind?>(null) }
     val approve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refresh(force = true) }
     val context = LocalContext.current
     LaunchedEffect(ui.note) {
@@ -102,7 +105,7 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
         item(key = "header") { Header(glance) }
         forYou(ui, model, onApprove = { runCatching { approve.launch(it) } }, onConfirm = { confirm = it })
     }
-    val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider) }
+    val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider, kind) { kind = it } }
     PullToRefreshBox(
         isRefreshing = ui.loading,
         onRefresh = { model.refresh(force = true) },
@@ -194,9 +197,13 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
 }
 
 /** The memories, by section, then the feed's end: the next page is read when the end comes into view. */
-private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit) {
+private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit, kind: ItemKind?, onKind: (ItemKind?) -> Unit) {
     if (ui.result !is NowResult.Cards) return
-    for (section in ui.sections) {
+    val kinds = FeedFilter.kinds(ui.sections)
+    val chosen = kind?.takeIf { it in kinds }
+    val shown = FeedFilter.only(ui.sections, chosen)
+    if (kinds.size >= FeedFilter.MIN_KINDS) item(key = "filter") { KindFilter(kinds, chosen, onKind) }
+    for (section in shown) {
         item(key = "section:" + section.title) { SectionTitle(section.title) }
         items(section.items, key = { "item:" + it.id }) { item ->
             MemoryCard(item, model, ui.round, onOpen = openProvider, modifier = Modifier.padding(bottom = 12.dp))
@@ -217,9 +224,49 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
             }
             ui.feedLoading -> Unit
             ui.sections.isEmpty() && ui.cards.isEmpty() -> Quiet("Nothing needs you right now, and Engram has nothing to show yet.")
-            ui.sections.isNotEmpty() -> Quiet("You're all caught up.")
+            shown.isNotEmpty() -> Quiet("You're all caught up.")
         }
     }
+}
+
+/** Chips to show one kind of memory (notes, photos, saved pages...) or all of them. */
+@Composable
+private fun KindFilter(kinds: List<ItemKind>, chosen: ItemKind?, onKind: (ItemKind?) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+    ) {
+        item(key = "all") { KindChip("All", chosen == null) { onKind(null) } }
+        items(kinds, key = { it.name }) { k -> KindChip(kindsLabel(k), chosen == k) { onKind(if (chosen == k) null else k) } }
+    }
+}
+
+@Composable
+private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    androidx.compose.material3.FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        // over the wallpaper: a filled chip reads on any picture
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+            containerColor = scheme.surfaceContainer.copy(alpha = 0.92f),
+            selectedContainerColor = scheme.secondaryContainer,
+        ),
+        border = null,
+    )
+}
+
+internal fun kindsLabel(kind: ItemKind) = when (kind) {
+    ItemKind.NOTE -> "Notes"
+    ItemKind.MESSAGE -> "Messages"
+    ItemKind.SCREENSHOT -> "Screenshots"
+    ItemKind.PHOTO -> "Photos"
+    ItemKind.VOICE -> "Voice notes"
+    ItemKind.WEB -> "Saved pages"
+    ItemKind.EVENT -> "Events"
+    ItemKind.OTHER -> "Other"
 }
 
 @Composable
@@ -246,6 +293,7 @@ internal fun kindLabel(kind: ItemKind) = when (kind) {
 @Composable
 private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Unit, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val widthPx = with(LocalDensity.current) { 360.dp.roundToPx() }
     // asked again each round: from memory at once while it is there; let go of when the screen goes off
@@ -280,6 +328,7 @@ private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Un
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(20.dp)) {
                     if (model.canOpen) DropdownMenuItem(text = { Text("Open in Engram") }, onClick = { menu = false; onOpen() })
+                    if (FeedFilter.canShare(item)) DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; share(context, item) })
                     DropdownMenuItem(text = { Text("Hide from Now") }, onClick = { menu = false; model.hide(item) })
                 }
             }
@@ -369,4 +418,14 @@ private fun NowCard(
             }
         }
     }
+}
+
+/** Hands a memory's title and text to the app the person picks; Valence sends nothing itself (D30). */
+private fun share(context: android.content.Context, item: Item) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, FeedFilter.shareText(item))
+        if (item.title.isNotBlank()) putExtra(android.content.Intent.EXTRA_SUBJECT, item.title.trim())
+    }
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
