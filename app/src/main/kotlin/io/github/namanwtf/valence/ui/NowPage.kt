@@ -105,7 +105,10 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
         item(key = "header") { Header(glance) }
         forYou(ui, model, onApprove = { runCatching { approve.launch(it) } }, onConfirm = { confirm = it })
     }
-    val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider, kind) { kind = it } }
+    val kinds = remember(ui.sections) { FeedFilter.kinds(ui.sections) }
+    // a kind no longer in the feed is dropped, so it does not come back by itself when a later page holds one
+    LaunchedEffect(kinds) { if (kind != null && kind !in kinds) kind = null }
+    val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider, kinds, kind) { kind = it } }
     PullToRefreshBox(
         isRefreshing = ui.loading,
         onRefresh = { model.refresh(force = true) },
@@ -197,9 +200,8 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
 }
 
 /** The memories, by section, then the feed's end: the next page is read when the end comes into view. */
-private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit, kind: ItemKind?, onKind: (ItemKind?) -> Unit) {
+private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit, kinds: List<ItemKind>, kind: ItemKind?, onKind: (ItemKind?) -> Unit) {
     if (ui.result !is NowResult.Cards) return
-    val kinds = FeedFilter.kinds(ui.sections)
     val chosen = kind?.takeIf { it in kinds }
     val shown = FeedFilter.only(ui.sections, chosen)
     if (kinds.size >= FeedFilter.MIN_KINDS) item(key = "filter") { KindFilter(kinds, chosen, onKind) }
@@ -249,6 +251,10 @@ private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
+        // a tick as well as the colour: the two containers are too close to tell apart alone
+        leadingIcon = if (selected) {
+            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }
+        } else null,
         // over the wallpaper: a filled chip reads on any picture
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
             containerColor = scheme.surfaceContainer.copy(alpha = 0.92f),
@@ -425,7 +431,6 @@ private fun share(context: android.content.Context, item: Item) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(android.content.Intent.EXTRA_TEXT, FeedFilter.shareText(item))
-        if (item.title.isNotBlank()) putExtra(android.content.Intent.EXTRA_SUBJECT, item.title.trim())
     }
     runCatching { context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

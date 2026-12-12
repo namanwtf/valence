@@ -13,11 +13,9 @@ object FeedFilter {
     /** The text a shared memory carries at most, so a long note does not fill another app's box. */
     const val MAX_SHARE = 2_000
 
-    /** The kinds in [sections], most items first; ties keep the kinds' own order, so the chips do not jump about. */
-    fun kinds(sections: List<FeedRules.Section>): List<ItemKind> {
-        val counts = sections.flatMap { it.items }.groupingBy { it.kind }.eachCount()
-        return counts.keys.sortedWith(compareByDescending<ItemKind> { counts.getValue(it) }.thenBy { it.ordinal })
-    }
+    /** The kinds in [sections], in a fixed order, so the chips do not move as more of the feed is read. */
+    fun kinds(sections: List<FeedRules.Section>): List<ItemKind> =
+        sections.flatMap { it.items }.mapTo(HashSet()) { it.kind }.sortedBy { it.ordinal }
 
     /** [sections] with only [kind]'s memories; a section left empty is dropped. Null shows everything. */
     fun only(sections: List<FeedRules.Section>, kind: ItemKind?): List<FeedRules.Section> {
@@ -32,6 +30,9 @@ object FeedFilter {
     fun shareText(item: Item): String {
         val parts = listOf(item.title.trim(), item.text.trim()).filter { it.isNotEmpty() }.distinct()
         val text = parts.joinToString("\n\n")
-        return if (text.length <= MAX_SHARE) text else text.take(MAX_SHARE - 1).trimEnd() + "…"
+        if (text.length <= MAX_SHARE) return text
+        // never half of an emoji before the dots
+        val end = if (text[MAX_SHARE - 2].isHighSurrogate()) MAX_SHARE - 2 else MAX_SHARE - 1
+        return text.take(end).trimEnd() + "…"
     }
 }

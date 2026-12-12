@@ -489,12 +489,15 @@ before), quick settings, search (the drawer opens with the keyboard up, as on La
 
 ## D30. Filtering the Discover feed, and sharing a memory
 
-- Chips above the memories ("All", then each kind the feed holds, most memories first) show one kind at a time. They
+- Chips above the memories ("All", then each kind the feed holds, in a fixed order so they do not move as pages arrive;
+  the chosen one has a tick) show one kind at a time. They
   appear once the feed holds two kinds or more. The filter is applied to what was read already; when the end of the
   filtered list comes into view the next page is asked for as before, so a rare kind still fills in, and the feed's
-  limit (`FeedRules.MAX_ITEMS`) still ends it. The choice is kept across a fold and dropped when no memory of that kind
-  is left.
-- "Share" in a memory's menu hands its title and text (at most 2,000 characters) to Android's share sheet; the person
+  limit (`FeedRules.MAX_ITEMS`) still ends it, as does a cap of 30 pages for a provider that keeps sending empty ones.
+  The choice is kept across a fold and cleared as soon as no memory of that kind is left (after a hide or a refresh), so
+  it never comes back by itself.
+- "Share" in a memory's menu hands its title and whole text (at most 2,000 characters, so more than the card's three
+  lines) to Android's share sheet; the person
   picks the app. Pictures are not shared: they are Engram's files, read through Cosmos Link for showing only. Sensitive
   memories have no Share (the feed shows none, but a provider could mark one later). Valence still sends nothing itself.
 - Not done, on purpose: a separate search box on the Now page. The search pill under the pages is on screen there

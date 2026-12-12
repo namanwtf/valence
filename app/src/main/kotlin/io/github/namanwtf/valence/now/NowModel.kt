@@ -79,6 +79,7 @@ class NowModel(
     private var feedItems: List<Item> = emptyList()
     private var feedCursor: String? = null
     private var feedPages = 0
+    private var feedRead = 0 // pages read since the feed's first: a provider sending empty pages forever is asked [MAX_PAGES] times
 
     /** Changes with each refresh and stop: a page asked for before it is not applied after it. */
     private var feedEpoch = 0
@@ -147,6 +148,7 @@ class NowModel(
     fun loadMore() {
         if (!active || !shown.value || job?.isActive == true || feedJob?.isActive == true) return
         if (!FeedRules.mayLoadMore(feedItems.size, feedCursor)) return
+        if (feedRead >= MAX_PAGES) return
         val src = lastSource ?: return
         val epoch = feedEpoch
         val earlier = draining
@@ -178,6 +180,7 @@ class NowModel(
             is FeedResult.Page -> {
                 feedItems = if (first) page.items else feedItems + page.items
                 feedCursor = page.nextCursor
+                feedRead = if (first) 1 else feedRead + 1
             }
             // the provider restarted and forgot the cursor: read the feed again from its newest
             FeedResult.Expired -> if (!first) return loadFeed(src, first = true, epoch)
@@ -346,6 +349,9 @@ class NowModel(
 
     companion object {
         const val FRESH_FOR = 60_000L
+
+        /** The most feed pages read after one first page, whatever they hold. */
+        const val MAX_PAGES = 30
         private const val ITEM = "item:"
 
         private fun pictureCacheBytes(): Int = (Runtime.getRuntime().maxMemory() / 16).coerceAtMost(48L * 1024 * 1024).toInt()

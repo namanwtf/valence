@@ -18,8 +18,10 @@ class FeedFilterTest {
     )
 
     @Test
-    fun kindsMostItemsFirstThenInTheirOwnOrder() {
-        assertEquals(listOf(ItemKind.NOTE, ItemKind.PHOTO, ItemKind.WEB), FeedFilter.kinds(sections))
+    fun kindsInAFixedOrder() {
+        val expected = listOf(ItemKind.NOTE, ItemKind.PHOTO, ItemKind.WEB).sortedBy { it.ordinal }
+        assertEquals(expected, FeedFilter.kinds(sections))
+        assertEquals(expected, FeedFilter.kinds(sections.reversed()))
         assertEquals(emptyList(), FeedFilter.kinds(emptyList()))
     }
 
@@ -42,5 +44,8 @@ class FeedFilterTest {
         assertEquals("Same", FeedFilter.shareText(Item(id = "s", title = "Same", text = "Same")))
         val long = FeedFilter.shareText(Item(id = "l", text = "x".repeat(5_000)))
         assertEquals(FeedFilter.MAX_SHARE, long.length)
+        val emoji = FeedFilter.shareText(Item(id = "e", text = "x".repeat(FeedFilter.MAX_SHARE - 2) + "\uD83D\uDE00".repeat(10)))
+        assertFalse(emoji.dropLast(1).last().isHighSurrogate())
+        assertTrue(emoji.length <= FeedFilter.MAX_SHARE)
     }
 }
