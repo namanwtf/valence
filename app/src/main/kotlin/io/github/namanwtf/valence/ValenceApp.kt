@@ -3,6 +3,7 @@ package io.github.namanwtf.valence
 import android.app.Application
 import android.content.Context
 import io.github.namanwtf.valence.data.AppCatalog
+import io.github.namanwtf.valence.data.HomeRepository
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.data.LayoutStore
 import io.github.namanwtf.valence.data.Prefs
@@ -16,7 +17,7 @@ class ValenceApp : Application() {
 class Graph(context: Context) {
     val catalog = AppCatalog(context)
     val icons = IconCache(context, catalog)
-    val store = LayoutStore(context)
+    val home by lazy { HomeRepository(LayoutStore(context)) }
     val prefs = Prefs(context)
 }
 
