@@ -22,10 +22,19 @@ adb shell cmd role add-role-holder android.app.role.HOME "$pkg" 0 > /dev/null 2>
 holder="$(adb shell cmd role get-role-holders android.app.role.HOME 2>/dev/null | tr -d '\r')"
 echo "home role holder: $holder"
 grep -qxF "$pkg" <<< "$holder" || fail "Valence could not be made the home app (holder: $holder)"
-adb shell input keyevent KEYCODE_HOME
-sleep 4
-
-resumed="$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity:' | head -n 3 | tr -d '\r')"
+# A fresh emulator image can still show a setup or welcome screen of its own (Google's large-screen welcome, for one) over
+# the home screen: mark setup done, then press Back and Home a few times until the home activity is the one resumed.
+adb shell settings put secure user_setup_complete 1 > /dev/null 2>&1 || true
+adb shell settings put global device_provisioned 1 > /dev/null 2>&1 || true
+for try in 1 2 3 4; do
+  adb shell input keyevent KEYCODE_HOME
+  sleep 4
+  resumed="$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity:' | head -n 3 | tr -d '\r')"
+  grep -q "$pkg/io.github.namanwtf.valence.HomeActivity\|$pkg/.HomeActivity" <<< "$resumed" && break
+  echo "::warning::something else is on screen (try $try): $(head -n 1 <<< "$resumed")"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+done
 echo "$resumed"
 grep -q "$pkg/io.github.namanwtf.valence.HomeActivity\|$pkg/.HomeActivity" <<< "$resumed" || fail "Valence's home activity is not on screen"
 
