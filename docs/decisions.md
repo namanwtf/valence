@@ -438,9 +438,14 @@ backups, and keyed by the app and its profile, so a work app and its personal tw
 
 - One name everywhere: the catalog puts the names on its list, so the home screen, folders, the drawer (sorted by the
   new name) and the suggested row all agree. Nothing else stores a copy.
-- Search matches both names: someone who renames "Chrome" to "Web" can still type "chrome".
+- Search still finds an app by Android's name, as a keyword (three letters or more, no initials or typos): someone who
+  renames "Chrome" to "Web" can still type "chrome", and Chrome's shortcuts are found by either name.
+- The one place Android's name stays: the widget list, which names the apps that offer widgets as Android does.
 - An empty name, Reset, or typing Android's own name back removes the entry, so the list holds only real renames.
-- Names are at most 40 characters, the same as folder names. A restored backup drops entries that are blank, too long a
-  key or hold the separator character; it never fails because of them.
+- Names are at most 40 characters, the same as folder names, without control characters (a pasted line break is left
+  out). Backups always carry the names, an empty list too, so restoring a backup made without renames clears the
+  phone's; a backup from before this version keeps them. A restored backup drops entries that are blank, too long a key
+  or hold the separator character; it never fails because of them.
+- The dialog closes when Home is pressed and when the app is uninstalled while it is open.
 - Not offered while the home screen is locked (D26): a locked phone handed to someone stays as it was.
 - An uninstalled app's name stays in settings (a few bytes) and comes back if the app is reinstalled.

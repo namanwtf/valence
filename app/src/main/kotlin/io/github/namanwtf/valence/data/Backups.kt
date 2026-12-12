@@ -43,7 +43,8 @@ object Backups {
         memorySearch = look.memorySearch,
         lockLayout = look.lockLayout,
         wallpaperScroll = look.wallpaperScroll,
-        appNames = look.appNames.takeIf { it.isNotEmpty() },
+        // always written, empty too: restoring a backup without renames clears the phone's
+        appNames = look.appNames,
     )
 
     /**
@@ -70,7 +71,7 @@ object Backups {
         wallpaperScroll = s.wallpaperScroll ?: look.wallpaperScroll,
         appNames = s.appNames?.asSequence()
             ?.filter { (k, v) -> k.isNotEmpty() && k.length <= 1024 && v.isNotBlank() && '\u001F' !in v && '\u001F' !in k }
-            ?.take(MAX_HIDDEN)?.associate { (k, v) -> k to v.trim().take(MAX_APP_NAME) } ?: look.appNames,
+            ?.take(MAX_HIDDEN)?.associate { (k, v) -> k to cleanAppName(v) }?.filterValues { it.isNotEmpty() } ?: look.appNames,
     )
 
     /** Writes the current layout and settings to [uri]. Returns false when the file could not be written. */
@@ -119,5 +120,7 @@ object Backups {
         graph.home.replace(backup.home)
         graph.prefs.update { applyTo(it, backup.settings).copy(iconPack = pack) }
         graph.icons.clear()
+        // the app list shows the restored names at once, also when the home screen is not running
+        graph.catalog.setNames(graph.prefs.look.value.appNames)
     }
 }

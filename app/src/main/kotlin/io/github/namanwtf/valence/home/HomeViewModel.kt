@@ -136,6 +136,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 // an app that is updated is removed and added again: only drop it when it is really gone
                 val stillThere = runCatching { catalog.mainActivityOf(gone.packageName, catalog.userOf(gone.user) ?: return@collect) }.getOrNull()
                 if (stillThere == null) {
+                    if (_renaming.value?.key?.let { it.packageName == gone.packageName && it.user == gone.user } == true) _renaming.value = null
                     home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
                 }
                 if (gone.packageName == prefs.look.value.iconPack) checkIconPack()
@@ -300,6 +301,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onHomeIntent(alreadyOnHome: Boolean) {
         trace("home intent, already on home: $alreadyOnHome")
         cancelPair()
+        _renaming.value = null
         val wasOnNow = _ui.value.onNow
         _ui.update {
             when {
@@ -527,7 +529,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(app: AppInfo, name: String) {
         if (locked) return endRename()
         val key = app.key.toString()
-        val clean = name.trim().take(io.github.namanwtf.valence.data.MAX_APP_NAME)
+        val clean = io.github.namanwtf.valence.data.cleanAppName(name)
         val system = app.androidLabel
         prefs.update { look ->
             val names = if (clean.isEmpty() || clean == system) look.appNames - key else look.appNames + (key to clean)

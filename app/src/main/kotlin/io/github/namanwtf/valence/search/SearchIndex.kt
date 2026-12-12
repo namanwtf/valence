@@ -49,7 +49,7 @@ class ShortcutHit(val shortcut: io.github.namanwtf.valence.data.AppShortcut, val
  * when a search starts. A shortcut's own label matches; its app's name matches below it ("maps" finds "Home" from Maps).
  */
 class ShortcutIndex(hits: List<ShortcutHit>) {
-    private val search = AppSearch(hits.map { Candidate(it.shortcut.label, listOf(it.app.label), it) })
+    private val search = AppSearch(hits.map { Candidate(it.shortcut.label, listOfNotNull(it.app.label, it.app.androidLabel.takeIf { a -> a != it.app.label }), it) })
 
     // a shortcut is for a word or more, as settings are: a letter or two would only push noise under the apps
     fun find(query: String): List<Found<ShortcutHit>> =

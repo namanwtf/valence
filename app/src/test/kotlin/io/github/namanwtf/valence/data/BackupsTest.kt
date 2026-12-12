@@ -57,4 +57,28 @@ class BackupsTest {
 
     @Test fun theFileIsNamedAfterTheDay() =
         assertEquals("valence-backup-2026-12-12.json", Backups.defaultName(LocalDate.of(2026, 12, 12)))
+
+    @Test
+    fun aBackupWithoutRenamesClearsThePhonesRenames() {
+        val renamed = Look(appNames = mapOf("com.android.chrome/.Main#0" to "Web"))
+        val plain = Backups.settingsOf(Look())
+        assertEquals(emptyMap(), plain.appNames)
+        assertEquals(emptyMap(), Backups.applyTo(renamed, plain).appNames)
+        // a backup from before renaming has no names at all: the phone's are kept
+        assertEquals(renamed.appNames, Backups.applyTo(renamed, BackupSettings()).appNames)
+    }
+
+    @Test
+    fun restoredNamesAreCleanedAndOddOnesDropped() {
+        val names = mapOf(
+            "a/.A#0" to "  Web  ",
+            "b/.B#0" to "   ",
+            "c/.C#0" to "two\nlines",
+            "d/.D\u001F#0" to "bad key",
+            "e/.E#0" to "x".repeat(39) + "\uD83D\uDE00",
+            "x".repeat(2000) to "long key",
+        )
+        val restored = Backups.applyTo(Look(), BackupSettings(appNames = names)).appNames
+        assertEquals(mapOf("a/.A#0" to "Web", "c/.C#0" to "twolines", "e/.E#0" to "x".repeat(39)), restored)
+    }
 }

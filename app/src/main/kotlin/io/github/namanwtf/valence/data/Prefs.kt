@@ -101,3 +101,15 @@ private const val NAME_SEPARATOR = '\u001F'
 
 /** The longest name an app can be given. */
 const val MAX_APP_NAME = 40
+
+/**
+ * An app's name as the person typed it, made safe to keep: control characters (a pasted line break, the separator) are
+ * left out, spaces trimmed, and at most [MAX_APP_NAME] characters kept without cutting an emoji in half.
+ */
+fun cleanAppName(name: String): String {
+    val plain = buildString { name.codePoints().forEach { if (!Character.isISOControl(it)) appendCodePoint(it) } }.trim()
+    if (plain.length <= MAX_APP_NAME) return plain
+    var end = MAX_APP_NAME
+    if (Character.isHighSurrogate(plain[end - 1])) end--
+    return plain.substring(0, end).trim()
+}

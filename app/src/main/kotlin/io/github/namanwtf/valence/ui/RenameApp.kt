@@ -1,9 +1,13 @@
 package io.github.namanwtf.valence.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -11,52 +15,51 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.data.MAX_APP_NAME
 import io.github.namanwtf.valence.home.HomeViewModel
 
 /**
- * Gives an app a name of the person's own, shown on the home screen, in folders, in the drawer and in search.
- * Search still finds the app by Android's name too. An empty name, or Reset, goes back to Android's name.
+ * Gives an app a name of the person's own, shown on the home screen, in folders, in the drawer and in search (D27).
+ * Search still finds the app by Android's name. An empty name, or Reset, goes back to Android's name.
  */
 @Composable
 fun RenameAppDialog(vm: HomeViewModel, app: AppInfo) {
     val system = remember(app.key) { vm.systemLabel(app) }
-    var text by rememberSaveable(app.key.toString(), stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(app.label, TextRange(0, app.label.length)))
-    }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    fun save() = vm.rename(app, text.text)
+    val renamed = app.label != system
+    // the whole name selected, so typing replaces it; kept across a fold
+    val state = rememberTextFieldState(app.label, TextRange(0, app.label.length))
+    fun save() = vm.rename(app, state.text.toString())
     AlertDialog(
         onDismissRequest = vm::endRename,
-        title = { Text("Rename app") },
+        title = { Text("Rename ${app.label}") },
         text = {
+            // asked for here, inside the dialog's own window, once the field is part of it
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
             Column {
                 OutlinedTextField(
-                    value = text,
-                    onValueChange = { if (it.text.length <= MAX_APP_NAME) text = it },
+                    state = state,
                     label = { Text("Name") },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    inputTransformation = InputTransformation.maxLength(MAX_APP_NAME),
+                    supportingText = {
+                        Text(if (renamed) "Android calls it $system" else "${state.text.length} of $MAX_APP_NAME characters")
+                    },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
+                    onKeyboardAction = { save() },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
-                if (app.label != system) {
+                if (renamed) {
                     Text(
-                        "Android calls it $system",
+                        "Leave it empty to use Android's name again.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -65,9 +68,8 @@ fun RenameAppDialog(vm: HomeViewModel, app: AppInfo) {
         },
         confirmButton = { TextButton(onClick = ::save) { Text("Save") } },
         dismissButton = {
-            if (app.label != system) {
-                TextButton(onClick = { vm.rename(app, "") }) { Text("Reset") }
-            } else {
+            Row {
+                if (renamed) TextButton(onClick = { vm.rename(app, "") }) { Text("Reset") }
                 TextButton(onClick = vm::endRename) { Text("Cancel") }
             }
         },
