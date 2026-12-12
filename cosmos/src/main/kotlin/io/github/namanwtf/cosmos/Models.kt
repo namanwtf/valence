@@ -2,11 +2,13 @@ package io.github.namanwtf.cosmos
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
@@ -57,6 +59,7 @@ data class CardAction(val id: String, val label: String = "", val needsConfirm: 
 /**
  * A suggestion from a provider for the launcher's Now screen (`cards.list`). Times are Unix epoch milliseconds.
  * [priority] is clamped to 0..100 (a missing or non-numeric value is 0). [sourceRef] is the item id the card comes from.
+ * An action that does not decode or has a blank id is dropped; the card is kept.
  */
 @Serializable
 data class Card(
@@ -69,7 +72,7 @@ data class Card(
     @Serializable(with = PrioritySerializer::class) val priority: Int = 0,
     val sensitivity: Sensitivity = Sensitivity.SENSITIVE,
     val expiresAt: Long? = null,
-    val actions: List<CardAction> = emptyList(),
+    @Serializable(with = ActionsSerializer::class) val actions: List<CardAction> = emptyList(),
 )
 
 /**
@@ -101,13 +104,17 @@ data class ServerInfo(val name: String = "", val version: String = "", val proto
 /** One page of `cards.list`. [nextCursor] is null on the last page. */
 data class CardPage(val cards: List<Card>, val nextCursor: String?)
 
+/** One page of `tools/list`. [nextCursor] is null on the last page. */
+data class ToolPage(val tools: List<ToolInfo>, val nextCursor: String?)
+
 /** One page of `memory.search`. [nextCursor] is null on the last page. */
 data class ItemPage(val items: List<Item>, val nextCursor: String?)
 
 /** What `cards.act` did: the action is [Done], or it waits for the user to confirm it in the provider app. */
 sealed interface ActResult {
     data object Done : ActResult
-    data class PendingConfirmation(val requestId: String) : ActResult
+    /** [requestId] is optional in the contract; it is null when the provider did not send one (or sent a blank one). */
+    data class PendingConfirmation(val requestId: String?) : ActResult
 }
 
 /** Encodes an enum by its wire name and decodes any unknown name, or a value that is not a string, as [fallback]. */
@@ -126,6 +133,24 @@ internal open class LenientEnumSerializer<E : Enum<E>>(
             decoder.decodeString()
         }
         return values.firstOrNull { wire(it) == text } ?: fallback
+    }
+}
+
+/** Reads a list of [CardAction]s entry by entry, dropping entries that do not decode or have a blank id; a non-array is empty. */
+internal object ActionsSerializer : KSerializer<List<CardAction>> {
+    private val list = ListSerializer(CardAction.serializer())
+    override val descriptor = list.descriptor
+    override fun serialize(encoder: Encoder, value: List<CardAction>) = list.serialize(encoder, value)
+    override fun deserialize(decoder: Decoder): List<CardAction> {
+        if (decoder !is JsonDecoder) return list.deserialize(decoder)
+        val array = decoder.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return array.mapNotNull { entry ->
+            try {
+                decoder.json.decodeFromJsonElement(CardAction.serializer(), entry).takeIf { it.id.isNotBlank() }
+            } catch (_: IllegalArgumentException) { // includes SerializationException
+                null
+            }
+        }
     }
 }
 

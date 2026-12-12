@@ -23,8 +23,11 @@ import java.util.concurrent.atomic.AtomicLong
  * `"v":1` in its result and in the tool's payload; otherwise the call ends in [LinkError.Protocol]. A tool's payload is read
  * from `structuredContent`, or else from the JSON text in `content[0].text`. Unknown fields are ignored, and a malformed entry
  * in a list (a card without an id, say) is skipped rather than failing the page. Thread-safe if the transport is.
+ *
+ * [providerPackage] is the package [transport] is bound to, verified with [TrustPolicy]; it is reported in
+ * [LinkError.ApprovalRequired] so the approval intent goes to that package only.
  */
-class LinkClient(private val transport: LinkTransport) {
+class LinkClient(private val transport: LinkTransport, private val providerPackage: String) {
     private val ids = AtomicLong(1)
 
     /** Opens the session (`initialize`) and returns what the provider says about itself. */
@@ -45,10 +48,15 @@ class LinkClient(private val transport: LinkTransport) {
             )
         }
 
-    /** The provider's tools (`tools/list`). Entries without a name are skipped. */
-    fun listTools(): LinkResult<List<ToolInfo>> =
-        rpc("tools/list", JsonObject(emptyMap())).andThen { result ->
-            list(result, "tools", ToolInfo.serializer()).map { tools -> tools.filter { it.name.isNotBlank() } }
+    /**
+     * One page of the provider's tools (`tools/list`), continuing from a [cursor] returned as [ToolPage.nextCursor].
+     * Entries without a name are skipped.
+     */
+    fun listTools(cursor: String? = null): LinkResult<ToolPage> =
+        rpc("tools/list", buildJsonObject { if (cursor != null) put("cursor", cursor) }).andThen { result ->
+            list(result, "tools", ToolInfo.serializer()).map { tools ->
+                ToolPage(tools.filter { it.name.isNotBlank() }, result.cursor())
+            }
         }
 
     /**
@@ -77,22 +85,30 @@ class LinkClient(private val transport: LinkTransport) {
         }).andThen { payload ->
             when (val status = payload.string("status")) {
                 "done" -> LinkResult.Ok(ActResult.Done)
-                "pending_confirmation" -> payload.string("requestId")?.takeIf { it.isNotBlank() }
-                    ?.let { LinkResult.Ok(ActResult.PendingConfirmation(it)) }
-                    ?: protocol("pending_confirmation without a requestId")
+                "pending_confirmation" ->
+                    LinkResult.Ok(ActResult.PendingConfirmation(payload.string("requestId")?.takeIf { it.isNotBlank() }))
                 else -> protocol("unknown cards.act status: $status")
             }
         }
 
     /**
-     * One page of memory search results (`memory.search`) for [query], at most [limit] (the provider allows 50), continuing
-     * from a [cursor] returned as [ItemPage.nextCursor]. Items that do not decode or have a blank id are skipped.
+     * One page of memory search results (`memory.search`) for [query], optionally only of [kinds] and created at or after
+     * [since] (epoch milliseconds), at most [limit] (the provider allows 50), continuing from a [cursor] returned as
+     * [ItemPage.nextCursor]. Items that do not decode or have a blank id are skipped. Null arguments are not sent.
      */
-    fun memorySearch(query: String, limit: Int? = null, cursor: String? = null): LinkResult<ItemPage> =
+    fun memorySearch(
+        query: String,
+        limit: Int? = null,
+        cursor: String? = null,
+        kinds: Collection<ItemKind>? = null,
+        since: Long? = null,
+    ): LinkResult<ItemPage> =
         callTool("memory.search", buildJsonObject {
             put("query", query)
             if (limit != null) put("limit", limit)
             if (cursor != null) put("cursor", cursor)
+            if (kinds != null) putJsonArray("kinds") { kinds.forEach { add(JsonPrimitive(it.wire)) } }
+            if (since != null) put("since", since)
         }).andThen { payload ->
             list(payload, "items", Item.serializer()).map { items ->
                 ItemPage(items.filter { it.id.isNotBlank() }, payload.cursor())
@@ -109,7 +125,7 @@ class LinkClient(private val transport: LinkTransport) {
                 return@andThen LinkResult.Err(LinkError.Internal(result.firstText() ?: "tool $name failed"))
             }
             val payload = result["structuredContent"] as? JsonObject
-                ?: result.firstText()?.let { text -> runCatching { CosmosJson.parseToJsonElement(text) }.getOrNull() as? JsonObject }
+                ?: result.firstText()?.let { runCatching { CosmosJson.parseToJsonElement(it) }.getOrNull() as? JsonObject }
                 ?: return@andThen protocol("tool $name returned neither structuredContent nor JSON text")
             if (payload.isV1()) LinkResult.Ok(payload) else protocol("tool $name payload does not carry \"v\":1")
         }
@@ -126,7 +142,7 @@ class LinkClient(private val transport: LinkTransport) {
         if (utf8Size(request) >= CosmosLink.MAX_MESSAGE_BYTES) return LinkResult.Err(LinkError.TooLarge)
 
         val response = try {
-            transport.call(request)
+            transport.call(request) ?: return protocol("null response")
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
             return LinkResult.Err(LinkError.Transport(e))
@@ -163,7 +179,7 @@ class LinkClient(private val transport: LinkTransport) {
             -32001 -> LinkError.Locked
             -32002 -> LinkError.NotAllowed
             -32003 -> data?.string("approveAction")?.takeIf { it.isNotBlank() }
-                ?.let { LinkError.ApprovalRequired(data.string("dataClass").orEmpty(), it) }
+                ?.let { LinkError.ApprovalRequired(data.string("dataClass").orEmpty(), it, providerPackage) }
                 ?: LinkError.NotAllowed
             -32004 -> LinkError.TooLarge
             -32005 -> LinkError.NotFound
@@ -200,7 +216,11 @@ private fun JsonObject.cursor(): String? = string("nextCursor")?.takeIf { it.isN
 private fun JsonObject.firstText(): String? =
     ((this["content"] as? JsonArray)?.firstOrNull() as? JsonObject)?.takeIf { it.string("type") == "text" }?.string("text")
 
-/** The UTF-8 size of [s], without encoding it. A lone surrogate counts as 3 bytes, never less than its encoded size. */
+/**
+ * The UTF-8 size of [s], without encoding it. A lone surrogate is counted as 3 bytes, its size in CESU-8/modified UTF-8;
+ * Java's UTF-8 encoder replaces it with a 1-byte `?`, so the count can only be too high, never too low, which keeps the
+ * size limit safe.
+ */
 internal fun utf8Size(s: String): Long {
     var bytes = 0L
     var i = 0

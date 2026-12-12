@@ -3,7 +3,7 @@ package io.github.namanwtf.cosmos
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.intOrNull
 
 /**
@@ -21,6 +21,9 @@ class TrustPolicy(pinned: Map<String, Set<String>>) {
     /**
      * True only if [packageName] is pinned, at least one certificate is presented, and every one of [certSha256s] is pinned
      * for that package. Requiring all of them means an app with an extra, unknown signer is not trusted.
+     *
+     * Pass the SHA-256 of the package's current signers, `SigningInfo.apkContentsSigners`, not its signing history
+     * (`signingCertificateHistory`): a rotated-away key in the history must not make the package trusted.
      */
     fun isTrusted(packageName: String, certSha256s: Collection<String>): Boolean {
         val allowed = pinned[packageName] ?: return false
@@ -44,7 +47,8 @@ class TrustPolicy(pinned: Map<String, Set<String>>) {
 object TrustConfig {
     /**
      * Reads `{"v":1,"providers":[{"package":"...","sha256":["..."],"debugOnly":false}]}` into a [TrustPolicy].
-     * With [forRelease], `debugOnly` entries are dropped (a missing `debugOnly` is false). Entries of one package are merged;
+     * With [forRelease], an entry is kept only if `debugOnly` is missing or exactly `false`; any other value drops it, so a
+     * typo cannot let a debug certificate into a release build. Entries of one package are merged;
      * malformed fingerprints and entries without a package are ignored, as are unknown fields. Returns null if the text is
      * not such a config at all (not JSON, no `"v":1`, no `providers` array): the caller must then trust no provider.
      */
@@ -57,11 +61,15 @@ object TrustConfig {
             if (entry !is JsonObject) continue
             val pkg = (entry["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
             if (pkg.isNullOrEmpty()) continue
-            if (forRelease && (entry["debugOnly"] as? JsonPrimitive)?.booleanOrNull == true) continue
+            if (forRelease && !isReleaseEntry(entry["debugOnly"])) continue
             val fingerprints = (entry["sha256"] as? JsonArray).orEmpty()
                 .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.let(TrustPolicy::normalize) }
             pinned.getOrPut(pkg) { mutableSetOf() } += fingerprints
         }
         return TrustPolicy(pinned)
     }
+
+    /** Fails closed: only a missing `debugOnly` or the JSON literal `false` is a release entry; `1`, `"no"`, `{}` are not. */
+    private fun isReleaseEntry(debugOnly: JsonElement?): Boolean =
+        debugOnly == null || (debugOnly is JsonPrimitive && !debugOnly.isString && debugOnly.content == "false")
 }
