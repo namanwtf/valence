@@ -32,6 +32,13 @@ tested on the JVM in seconds; `:app` holds everything Android.
 Gradle 9.7.1, AGP 9.5.1, Kotlin 2.4.21, Compose BOM 2026.11.01, compile SDK 37.2, target SDK 37, Java 17 bytecode, built with
 JDK 21: the same stack as Atom, so the suite moves forward together.
 
+One difference in where artifacts come from: Maven Central rate-limits the shared addresses of CI runners (HTTP 429), and
+Gradle then turns the repository off for the rest of the build, so the next lookup (often the Kotlin plugin) fails as "not
+found". Valence reads Maven Central's artifacts from Google's public mirror of it first, and from Maven Central itself only
+for what the mirror lacks; Google's own repository is asked only for Android and Google groups. The same artifacts, from
+fewer, less contended places. A failed download is retried after a wait, never with `--refresh-dependencies`, which would
+only send more requests.
+
 ## D6. Releases
 
 Every push to `main` builds the minified release APK, signs it with the repository's release key (secrets
