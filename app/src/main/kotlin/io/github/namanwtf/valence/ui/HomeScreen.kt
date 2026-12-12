@@ -194,7 +194,7 @@ fun HomeScreen(
             }
             Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
                 val page = (index - off) * perView + i
-                if (page < shownPages) HomePage(vm, doc, layout, page, byKey, Modifier.fillMaxSize())
+                if (page < shownPages) HomePage(vm, doc, layout, ui.screen, page, byKey, ui.resizing, Modifier.fillMaxSize())
             }
         }
     }
@@ -277,21 +277,46 @@ internal fun Panes(ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modi
 }
 
 @Composable
-private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page: Int, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
+private fun HomePage(
+    vm: HomeViewModel,
+    doc: HomeDoc,
+    layout: ScreenLayout,
+    screen: ScreenClass,
+    page: Int,
+    byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>,
+    resizingId: String?,
+    modifier: Modifier,
+) {
     val context = LocalContext.current
     val density = LocalDensity.current
     var menuAt by remember { mutableStateOf<androidx.compose.ui.unit.DpOffset?>(null) }
     val drag = LocalDrag.current
     val grid = layout.grid
+    val currentLayout by rememberUpdatedState(layout)
     BoxWithConstraints(
         modifier.dropTarget("page $page") { DropTarget.Page(page, grid, it) }.pointerInput(Unit) {
-            // a long press on empty space: the home screen's own menu
-            detectTapGestures(onLongPress = { at -> menuAt = with(density) { androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp()) } })
+            // a long press on empty space: the home screen's own menu. Icons and widgets see the same press and have their
+            // own menus, so a press on a cell that holds something is theirs.
+            detectTapGestures(onLongPress = { at ->
+                val l = currentLayout
+                val col = (at.x / (size.width.toFloat() / l.grid.columns)).toInt().coerceIn(0, l.grid.columns - 1)
+                val row = (at.y / (size.height.toFloat() / l.grid.rows)).toInt().coerceIn(0, l.grid.rows - 1)
+                val empty = page >= l.pages || io.github.namanwtf.valence.core.GridEngine.occupancy(l, page)[row][col] == null
+                if (empty) menuAt = with(density) { androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp()) }
+            })
         },
     ) {
+        val pageWidth = maxWidth
+        val pageHeight = maxHeight
         menuAt?.let { at ->
             Box(Modifier.offset(at.x, at.y)) {
                 DropdownMenu(expanded = true, onDismissRequest = { menuAt = null }, shape = RoundedCornerShape(20.dp)) {
+                    DropdownMenuItem(text = { Text("Widgets") }, onClick = {
+                        menuAt = null
+                        val col = (at.x / (pageWidth / layout.grid.columns)).toInt().coerceIn(0, layout.grid.columns - 1)
+                        val row = (at.y / (pageHeight / layout.grid.rows)).toInt().coerceIn(0, layout.grid.rows - 1)
+                        vm.openWidgetPicker(io.github.namanwtf.valence.core.Cell(page = page, col = col, row = row))
+                    })
                     DropdownMenuItem(text = { Text("Wallpaper") }, onClick = {
                         menuAt = null
                         SystemActions.openWallpaperPicker(context)
@@ -305,19 +330,23 @@ private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page
         }
         val cw = maxWidth / layout.grid.columns
         val ch = maxHeight / layout.grid.rows
-        // the cell the carried icon would land in
+        LaunchedEffect(screen, cw, ch) { vm.setCellSize(screen, cw.value, ch.value) }
+        val carried = (drag?.source as? DragSource.HomeItem)?.itemId
+        // where the carried icon or widget would land: its whole span, clipped to the page
         val over = (drag?.hovering as? Hover.OnPage)?.cell?.takeIf { it.page == page }
         if (over != null) {
+            val span = carried?.let { layout.find(it)?.span } ?: io.github.namanwtf.valence.core.Span()
+            val cols = span.cols.coerceAtMost(layout.grid.columns - over.col)
+            val rows = span.rows.coerceAtMost(layout.grid.rows - over.row)
             Box(
                 Modifier
                     .offset(cw * over.col, ch * over.row)
-                    .size(cw, ch)
+                    .size(cw * cols, ch * rows)
                     .padding(4.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color.White.copy(alpha = 0.18f)),
             )
         }
-        val carried = (drag?.source as? DragSource.HomeItem)?.itemId
         for (p in layout.placedOn(page)) {
             val item = doc.items[p.itemId] ?: continue
             Box(
@@ -328,8 +357,17 @@ private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page
                     .graphicsLayer { alpha = if (item.id == carried) 0f else 1f },
                 contentAlignment = Alignment.Center,
             ) {
-                ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.showLabels)
+                if (item is WidgetItem) {
+                    WidgetCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize().padding(4.dp))
+                } else {
+                    ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.showLabels)
+                }
             }
+        }
+        val resizing = resizingId?.let { id -> layout.placedOn(page).firstOrNull { it.itemId == id } }
+        val widget = resizing?.let { doc.items[it.itemId] as? WidgetItem }
+        if (resizing != null && widget != null) {
+            ResizeFrame(vm, widget, resizing, layout.grid, cw, ch)
         }
     }
 }
@@ -390,6 +428,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
         }
         // shortcuts and widgets come with the editing and widget work; until then they keep their place
         // shortcuts and widgets are drawn once the edit mode can add them; an item from a newer version is kept, not shown
+        // widgets are drawn by the page itself (WidgetCell), over their whole span; never in the dock
         is ShortcutItem, is WidgetItem, is UnknownItem -> Unit
     }
 }

@@ -155,6 +155,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
             if (pick.active) DragLayer(pick)
 
+            if (ui.widgetPick != null) WidgetPicker(vm, onDismiss = vm::closeWidgetPicker)
+
             // the first time Valence is the home app: what works on this phone, once
             val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
             val f = facts

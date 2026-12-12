@@ -8,6 +8,7 @@ import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.data.IconPacks
 import io.github.namanwtf.valence.data.LayoutStore
 import io.github.namanwtf.valence.data.Prefs
+import io.github.namanwtf.valence.data.Widgets
 
 /** The launcher process. Nothing starts here: no services, jobs or alarms; work begins when the home screen is shown. */
 class ValenceApp : Application() {
@@ -20,7 +21,12 @@ class Graph(context: Context) {
     val prefs = Prefs(context)
     val iconPacks = IconPacks(context)
     val icons = IconCache(context, catalog, iconPacks, onPackUnavailable = ::dropIconPack)
-    val home by lazy { HomeRepository(LayoutStore(context)) }
+    val widgets by lazy { Widgets(context, catalog) }
+    val home by lazy {
+        HomeRepository(LayoutStore(context)).also { repo ->
+            repo.onWidgetsGone = { gone -> gone.forEach { widgets.delete(it.appWidgetId) } }
+        }
+    }
 
     /** The chosen icon pack was uninstalled or cannot be read: back to Valence's own icons, quietly. */
     fun dropIconPack(packageName: String) = prefs.update { if (it.iconPack == packageName) it.copy(iconPack = null) else it }

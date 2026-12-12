@@ -169,3 +169,24 @@ belongs to the page swipe, the drawer's list or the swipe that opens the drawer,
   app out of the drawer.
 
 Taking apps out of folders by dragging, resizing widgets and placing shortcuts come with the widget work.
+
+## D14. Widgets
+
+Valence hosts widgets itself, through one widget host that listens for updates only while the home screen is started: a
+widget's app is not woken for a screen nobody sees. Widgets go on pages only, never in the dock.
+
+- Adding one: a long press on an empty cell opens the home screen's menu, and "Widgets" lists what the apps offer, grouped
+  by app, with a preview and the size in cells on this screen. The widget goes where the menu was opened if it fits there,
+  else on the first free place. The first time, Android asks the user to let Valence add widgets (its own dialog); a widget
+  with a setup screen shows it next. A widget whose setup was cancelled is not added and its id is given back.
+- A long press on a widget opens its menu: Resize, its own settings (for widgets that offer them again) and Remove. Moving
+  the finger after the long press carries it like an icon; it lands where its top left cell is shown.
+- Resizing uses handles on the right edge, the bottom edge and the corner, snapped to whole cells within the widget's own
+  smallest and largest sizes. The size is kept for each screen class: folded and unfolded each keep their own, and a fold
+  never resizes a widget on the other screen. The widget is told the size it is drawn at.
+- A fold or unfold keeps the widget's view while the home screen is started, so it does not draw itself again from
+  nothing.
+- Ids no widget uses any more (removed, uninstalled, a setup left half way) are freed. A widget restored from a backup made
+  on another phone cannot be bound again there: it shows that, and can be removed.
+
+Widget previews are read only while the list is open and drawn at most 320 px wide.

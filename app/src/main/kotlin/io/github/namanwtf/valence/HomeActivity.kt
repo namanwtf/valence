@@ -1,6 +1,7 @@
 package io.github.namanwtf.valence
 
 import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -17,6 +18,7 @@ import io.github.namanwtf.valence.core.Fold
 import io.github.namanwtf.valence.home.FoldWatcher
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.PhoneCheck
+import io.github.namanwtf.valence.home.WidgetStep
 import kotlinx.coroutines.launch
 import io.github.namanwtf.valence.ui.HomeRoot
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
@@ -26,10 +28,19 @@ import io.github.namanwtf.valence.ui.theme.ValenceTheme
  * never restart it: the UI state lives in this one activity and simply lays itself out again.
  */
 class HomeActivity : ComponentActivity() {
+    private companion object {
+        const val CONFIGURE_WIDGET = 0x7a1
+        const val RECONFIGURE_WIDGET = 0x7a2
+    }
 
     private val vm: HomeViewModel by viewModels()
     private val isDefault = mutableStateOf(false)
     private val fold = mutableStateOf<Fold?>(null)
+
+    /** The system's dialog that lets Valence add widgets, asked once. */
+    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        take(vm.widgetBound(it.resultCode == RESULT_OK))
+    }
 
     private val requestHomeRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         isDefault.value = isDefaultHome()
@@ -44,6 +55,7 @@ class HomeActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { FoldWatcher.folds(this@HomeActivity).collect { fold.value = it } }
         }
+        lifecycleScope.launch { vm.widgetSteps.collect(::take) }
         setContent {
             ValenceTheme {
                 HomeRoot(vm, fold = fold.value, isDefaultHome = isDefault.value, onMakeDefault = ::askToBeDefaultHome)
@@ -79,6 +91,34 @@ class HomeActivity : ComponentActivity() {
             // the same test the platform's own launcher uses: focus held, and not brought forward from another app
             val alreadyOnHome = hasWindowFocus() && intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0
             vm.onHomeIntent(alreadyOnHome)
+        }
+    }
+
+    private fun take(step: WidgetStep) {
+        when (step) {
+            is WidgetStep.AskToBind -> try {
+                bindWidget.launch(step.intent)
+            } catch (e: ActivityNotFoundException) {
+                take(vm.widgetBound(false))
+            }
+            is WidgetStep.Configure -> try {
+                vm.widgets.startConfigure(this, step.appWidgetId, if (step.again) RECONFIGURE_WIDGET else CONFIGURE_WIDGET)
+            } catch (e: Exception) {
+                // the widget's setup screen could not open: a new widget is not added half set up
+                Log.w("Valence", "widget setup did not open: ${e.javaClass.simpleName}")
+                if (!step.again) take(vm.widgetConfigured(false))
+            }
+            WidgetStep.Done -> Unit
+        }
+    }
+
+    @Deprecated("The widget host starts the setup screen with the activity's own request codes")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        when (requestCode) {
+            CONFIGURE_WIDGET -> take(vm.widgetConfigured(resultCode == RESULT_OK))
+            RECONFIGURE_WIDGET -> Unit
+            else -> super.onActivityResult(requestCode, resultCode, data)
         }
     }
 

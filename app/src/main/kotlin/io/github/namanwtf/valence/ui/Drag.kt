@@ -72,8 +72,10 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
         private set
     var icon: (@Composable () -> Unit)? by mutableStateOf(null)
         private set
-    /** The size of the icon as it was picked up, so the floating copy matches it. */
+    /** The size of the icon (or widget) as it was picked up, so the floating copy matches it. */
     var iconSizePx by mutableFloatStateOf(0f)
+        private set
+    var iconHeightPx by mutableFloatStateOf(0f)
         private set
     /** From the finger to the icon's top left corner, so the icon stays where it was grabbed. */
     var grab by mutableStateOf(Offset.Zero)
@@ -92,12 +94,21 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
         if (target == null) targets.remove(key) else targets[key] = target
     }
 
-    fun start(what: DragSource, pointer: PointerId, at: Offset, iconTopLeft: Offset, sizePx: Float, icon: @Composable () -> Unit) {
+    fun start(
+        what: DragSource,
+        pointer: PointerId,
+        at: Offset,
+        iconTopLeft: Offset,
+        sizePx: Float,
+        heightPx: Float = sizePx,
+        icon: @Composable () -> Unit,
+    ) {
         source = what
         pointerId = pointer
         this.pointer = at
         grab = iconTopLeft - at
         iconSizePx = sizePx
+        iconHeightPx = heightPx
         this.icon = icon
     }
 
@@ -114,11 +125,21 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
             // the remove zone is drawn over the pages: it wins where they overlap
             if (now.any { it is DropTarget.Remove }) return Hover.OnRemove
             return when (val t = now.firstOrNull()) {
-                is DropTarget.Page -> Hover.OnPage(t.cellAt(p))
+                is DropTarget.Page -> Hover.OnPage(t.cellAt(landing(t)))
                 is DropTarget.Dock -> Hover.OnDock(t.slotAt(p))
                 else -> null
             }
         }
+
+    /**
+     * The point that picks the cell: the middle of the carried icon, or for something larger than a cell (a widget) the
+     * middle of its top left cell, so it lands where it is seen, not where the finger holds it.
+     */
+    private fun landing(t: DropTarget.Page): Offset {
+        val cellW = t.bounds.width / t.grid.columns
+        val cellH = t.bounds.height / t.grid.rows
+        return pointer + grab + Offset(minOf(iconSizePx, cellW) / 2, minOf(iconHeightPx, cellH) / 2)
+    }
 
     /** [hover], for drawing: changes only when the finger moves onto another cell, slot or zone. */
     val hovering: Hover? by derivedStateOf { hover }
