@@ -1,50 +1,127 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.valence.core.FoldPolicy
+import io.github.namanwtf.valence.core.FolderItem
+import io.github.namanwtf.valence.core.ScreenClass
+import io.github.namanwtf.valence.home.HomeViewModel
+import kotlinx.coroutines.launch
 
-/** The home screen's root. A first, minimal version: the full home, drawer and Now screen are built on top of it. */
+/**
+ * The whole home screen: pages and dock underneath, the drawer sliding over them, an open folder on top. The screen class
+ * (cover or inner) follows the window's smallest width, so a fold or unfold only lays the same state out again.
+ */
 @Composable
-fun HomeRoot(isDefaultHome: () -> Boolean, onMakeDefault: () -> Unit) {
-    var isDefault by remember { mutableStateOf(true) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { isDefault = isDefaultHome() }
+fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Unit) {
+    val doc by vm.doc.collectAsStateWithLifecycle()
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val apps by vm.catalog.apps.collectAsStateWithLifecycle()
+    val drawerApps by vm.drawerApps.collectAsStateWithLifecycle()
+    val look by vm.prefs.look.collectAsStateWithLifecycle()
+
+    val config = LocalConfiguration.current
+    val screen = FoldPolicy.screenClass(config.smallestScreenWidthDp)
+    LaunchedEffect(screen) { vm.setScreen(screen) }
+    val spread = screen == ScreenClass.INNER && config.screenWidthDp >= 640
+
+    val icons = rememberIconEnv(vm.icons, look)
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val drawerGrid = rememberLazyGridState()
+    val progress = remember { Animatable(if (ui.drawerOpen) 1f else 0f) }
+    val byKey = remember(apps) { apps.associateBy { it.key } }
+
+    // the drawer's place follows the state; a drag moves it directly and the state follows when the finger lifts
+    LaunchedEffect(ui.drawerOpen) {
+        val target = if (ui.drawerOpen) 1f else 0f
+        if (!ui.drawerOpen) keyboard?.hide()
+        if (progress.value != target) progress.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f))
+        if (!ui.drawerOpen) drawerGrid.scrollToItem(0)
     }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .semantics { contentDescription = "Valence home" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Valence", style = MaterialTheme.typography.displaySmall, color = Color.White)
-            if (!isDefault) {
-                FilledTonalButton(onClick = onMakeDefault, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Make Valence your home app")
+
+    BackHandler(enabled = true) { vm.onBack() }
+
+    CompositionLocalProvider(LocalIcons provides icons) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val height = with(LocalDensity.current) { maxHeight.toPx() }
+            fun dragBy(dyUp: Float) {
+                scope.launch { progress.snapTo((progress.value + dyUp / height).coerceIn(0f, 1f)) }
+            }
+            fun settle(velocityUp: Float) {
+                val open = when {
+                    velocityUp > 600f -> true
+                    velocityUp < -600f -> false
+                    else -> progress.value > 0.35f
+                }
+                if (open == ui.drawerOpen) {
+                    scope.launch { progress.animateTo(if (open) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f)) }
+                } else if (open) vm.openDrawer() else vm.closeDrawer()
+            }
+
+            HomeScreen(
+                vm, doc, ui, apps, spread,
+                drawerProgress = progress.value,
+                onDrag = { dragBy(-it) },
+                onDragEnd = { settle(it) },
+            )
+
+            if (progress.value > 0f || ui.drawerOpen) {
+                val columns = when {
+                    maxWidth >= 840.dp -> 8
+                    maxWidth >= 600.dp -> 6
+                    maxWidth >= 380.dp -> 5
+                    else -> 4
+                }
+                Drawer(
+                    vm, drawerApps, ui.query, ui.focusSearch, drawerGrid, columns,
+                    onPull = { dragBy(-it) },
+                    onPullEnd = { settle(it) },
+                    modifier = Modifier.graphicsLayer {
+                        translationY = (1f - progress.value) * size.height * 0.35f
+                        alpha = progress.value
+                    },
+                )
+            }
+
+            val folder = ui.openFolder?.let { doc.items[it] } as? FolderItem
+            if (folder != null) FolderSheet(vm, folder, ui.screen, byKey)
+
+            if (!isDefaultHome && !ui.drawerOpen) {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 160.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Button(onClick = onMakeDefault) { Text("Make Valence your home app") }
                 }
             }
         }

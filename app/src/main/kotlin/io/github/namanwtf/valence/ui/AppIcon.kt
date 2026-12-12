@@ -1,0 +1,56 @@
+package io.github.namanwtf.valence.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.data.IconCache
+import io.github.namanwtf.valence.data.Look
+import io.github.namanwtf.valence.data.ThemedColors
+
+/** The icon cache and how icons look, for every icon on screen. */
+@Immutable
+class IconEnv(val cache: IconCache, val look: Look, val baseSize: Dp, val themed: ThemedColors?, val legacyBackground: Int) {
+    fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground)
+}
+
+val LocalIcons = staticCompositionLocalOf<IconEnv> { error("no icons") }
+
+@Composable
+fun rememberIconEnv(cache: IconCache, look: Look): IconEnv {
+    val scheme = MaterialTheme.colorScheme
+    val themed = if (look.themedIcons) ThemedColors(scheme.secondaryContainer.toArgb(), scheme.onSecondaryContainer.toArgb()) else null
+    val legacy = scheme.surfaceContainerHighest.toArgb()
+    val base = (54 * look.iconSizePercent / 100).dp
+    return remember(cache, look, themed, legacy) { IconEnv(cache, look, base, themed, legacy) }
+}
+
+/**
+ * An app's icon. A cached icon shows in the first frame; one not rendered yet is drawn off the main thread and appears
+ * when ready, with the space kept so nothing moves.
+ */
+@Composable
+fun AppIcon(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.current.baseSize) {
+    val env = LocalIcons.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val look = env.lookFor(px)
+    val bitmap: ImageBitmap? by produceState(env.cache.peek(app, look), app.key, look) {
+        if (value == null) value = env.cache.icon(app, look)
+    }
+    Box(modifier.size(size)) {
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size)) }
+    }
+}

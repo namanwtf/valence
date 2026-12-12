@@ -10,6 +10,9 @@
     <!-- Pull the notification shade down with a swipe on the home screen: a normal permission, nothing is read. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
+    <!-- Open the system's uninstall screen from an app's menu: a normal permission; the system still asks the user. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <!-- Apps that other apps declare they handle, without QUERY_ALL_PACKAGES: the launcher's own list comes from LauncherApps. -->
     <queries>
         <intent>
@@ -24,6 +27,32 @@
         <intent>
             <action android:name="com.anddoes.launcher.THEME" />
         </intent>
+        <!-- The first home screen puts the phone's default dialer, messages, browser, camera, gallery and mail in the dock. -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_GALLERY" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_EMAIL" />
+        </intent>
+        <!-- Atom, the Cosmos assistant: a search can be handed to it with a plain intent. -->
+        <package android:name="io.github.namanwtf.atom" />
     </queries>
 
     <application

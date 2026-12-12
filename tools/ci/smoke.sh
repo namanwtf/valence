@@ -8,7 +8,14 @@ set -uo pipefail
 apk="$1"; out="$2"; pkg="${3:-io.github.namanwtf.valence.debug}"
 home="$pkg/io.github.namanwtf.valence.HomeActivity"
 mkdir -p "$out"
-fail() { echo "::error::$*"; adb logcat -d -b all > "$out/logcat-at-failure.txt" 2>/dev/null || true; adb shell dumpsys activity activities > "$out/activities.txt" 2>/dev/null || true; exit 1; }
+last_dump=""
+fail() { echo "::error::$*"
+  if [ -n "${last_dump:-}" ] && [ -f "$last_dump" ]; then echo "on screen ($last_dump):"; grep -o 'content-desc="[^"]*"\|text="[^"]*"' "$last_dump" | grep -v '=""' | head -40; fi
+  echo "Valence's log:"; adb logcat -d -s Valence:* ValenceUi:* AndroidRuntime:E 2>/dev/null | tail -40
+  adb logcat -d -b all > "$out/logcat-at-failure.txt" 2>/dev/null || true
+  adb shell dumpsys activity activities > "$out/activities.txt" 2>/dev/null || true
+  exit 1
+}
 
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
@@ -73,6 +80,66 @@ median="$(printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {print a[i
 echo "cold start median: $median ms (budget on this emulator: $COLD_START_BUDGET_MS ms)" | tee -a "$out/cold-start.txt"
 over_budget=0
 [ "$median" -le "$COLD_START_BUDGET_MS" ] || over_budget=1
+
+# Using it: a swipe up opens the drawer, typing finds an app, Back closes the drawer.
+# A dump right after a change can fail while the screen is still moving: never reuse an old file, try again a few times.
+dump() {
+  rm -f "$out/$1.xml"
+  for _ in 1 2 3 4; do
+    adb shell rm -f /sdcard/ui.xml
+    if adb shell uiautomator dump /sdcard/ui.xml 2>&1 | grep -q "dumped to" && adb pull /sdcard/ui.xml "$out/$1.xml" > /dev/null 2>&1; then
+      last_dump="$out/$1.xml"
+      return 0
+    fi
+    sleep 2
+  done
+  fail "could not read the screen ($1)"
+}
+has() { grep -q "content-desc=\"$2\"" "$out/$1.xml" 2>/dev/null; }
+center() { python3 - "$out/$1.xml" "$2" <<'PY'
+import re, sys
+xml, desc = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2]
+for node in re.findall(r"<node [^>]*>", xml):
+    if f'content-desc="{desc}"' in node:
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+}
+shot() { adb shell screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$out/$1.png" > /dev/null 2>&1 || true; }
+adb shell input keyevent KEYCODE_HOME
+# the last cold start can leave a second home activity behind, which Home replaces: swipe only once the home screen is drawn
+for _ in 1 2 3 4 5; do
+  sleep 2
+  dump ready
+  has ready "Valence home" && break
+done
+has ready "Valence home" || fail "the home screen was not drawn after Home"
+sleep 1
+size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
+w="${size% *}"; h="${size#* }"
+adb shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 2 / 10)) 250
+sleep 2
+dump drawer
+has drawer "App drawer" || fail "a swipe up did not open the drawer"
+shot drawer
+xy="$(center drawer 'Search apps')"
+[ -n "$xy" ] || fail "the drawer has no search field"
+adb shell input tap $xy
+sleep 1
+adb shell input text sett
+sleep 2
+dump search
+has search "Settings" || fail "searching for 'sett' did not show Settings"
+shot search
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+dump closed
+if has closed "App drawer"; then fail "Back did not close the drawer"; fi
+has closed "Valence home" || fail "the home screen is not back after closing the drawer"
+echo "drawer and search ok"
 
 # A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
