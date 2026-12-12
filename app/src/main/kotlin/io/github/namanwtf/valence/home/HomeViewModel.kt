@@ -15,7 +15,13 @@ import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.BuildConfig
 import io.github.namanwtf.valence.graph
+import android.content.ComponentName
+import io.github.namanwtf.valence.link.LinkConnection
+import io.github.namanwtf.valence.link.Providers
 import io.github.namanwtf.valence.now.DemoSource
+import io.github.namanwtf.valence.now.EngramSource
+import io.github.namanwtf.valence.now.NowSource
+import kotlinx.coroutines.withContext
 import io.github.namanwtf.valence.now.NowMemory
 import io.github.namanwtf.valence.now.NowModel
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +105,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onStop() {
         now.onHidden()
+        link?.close()
         catalog.stop()
         home.saveNow()
     }
@@ -124,13 +131,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         now.refresh()
     }
 
-    /** Cards come from Engram over Cosmos Link (to come) or, in test builds with the setting on, from made-up samples. */
-    val now = NowModel(
-        scope = viewModelScope,
-        source = { if (prefs.look.value.demoCards && BuildConfig.BUILD_TYPE != "release") demo else null },
-        memory = NowMemory(app),
-    )
+    /** Cards come from Engram over Cosmos Link or, in test builds with the setting on, from made-up samples. */
+    val now = NowModel(scope = viewModelScope, source = ::nowSource, memory = NowMemory(app))
     private val demo by lazy { DemoSource() }
+    private val providers by lazy { Providers(app) }
+    private var engram: Pair<ComponentName, EngramSource>? = null
+    private var link: LinkConnection? = null
+
+    private suspend fun nowSource(): NowSource? {
+        if (prefs.look.value.demoCards && BuildConfig.BUILD_TYPE != "release") return demo
+        if (!providers.anyPinned) return null
+        val component = withContext(Dispatchers.Default) { providers.find() } ?: return null
+        engram?.let { (c, s) -> if (c == component) return s }
+        link?.close()
+        val conn = LinkConnection(getApplication(), component, viewModelScope)
+        link = conn
+        return EngramSource(conn, component.packageName).also { engram = component to it }
+    }
 
     /** State changes, for the emulator tests' logs: events only, never an app name or a search text. */
     private fun trace(event: String) = android.util.Log.d("ValenceUi", event)

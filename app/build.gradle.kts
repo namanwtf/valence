@@ -8,6 +8,31 @@ plugins {
 val valenceVersionName = "0.1.0-dev"
 val valenceVersionCode = 1
 
+// Cosmos Link trust (spec section 4): the providers Valence binds to, pinned by package and signing certificate. The release
+// fingerprint of Engram comes from the repository variable ENGRAM_CERT_SHA256 at build time. A debug build may also trust a
+// debug Engram whose certificate is given in ENGRAM_DEBUG_CERT_SHA256; release builds never carry that entry. Without them,
+// Valence trusts no provider and the Now page says Engram is not there.
+fun fingerprint(name: String): String? {
+    val raw = System.getenv(name)?.replace(Regex("[:\\s]"), "")?.lowercase().orEmpty()
+    if (raw.isEmpty()) return null
+    if (!Regex("[0-9a-f]{64}").matches(raw)) {
+        logger.warn("$name is not a SHA-256 fingerprint: ignored, no provider is trusted with it")
+        return null
+    }
+    return raw
+}
+
+fun cosmosTrust(debug: Boolean): String {
+    val entries = buildList {
+        fingerprint("ENGRAM_CERT_SHA256")?.let { add("""{"package":"io.github.namanwtf.engram","sha256":["$it"]}""") }
+        if (debug) fingerprint("ENGRAM_DEBUG_CERT_SHA256")?.let {
+            add("""{"package":"io.github.namanwtf.engram.debug","sha256":["$it"],"debugOnly":true}""")
+        }
+    }
+    val json = """{"v":1,"providers":[${entries.joinToString(",")}]}"""
+    return "\"" + json.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}
+
 android {
     namespace = "io.github.namanwtf.valence"
     // Compose 1.13 needs the 37.2 platform to compile against (the runtime minimum is still minSdk).
@@ -44,11 +69,13 @@ android {
     buildTypes {
         release {
             signingConfigs.findByName("valenceRelease")?.let { signingConfig = it }
+            buildConfigField("String", "COSMOS_TRUST", cosmosTrust(debug = false))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
+            buildConfigField("String", "COSMOS_TRUST", cosmosTrust(debug = true))
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
@@ -67,6 +94,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     compileOptions {

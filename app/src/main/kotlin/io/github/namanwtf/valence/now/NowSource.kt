@@ -17,6 +17,10 @@ sealed interface NowResult {
     /** The provider wants the user to allow Valence to see its cards; [approve] opens its approval screen. */
     data class NeedsApproval(val approve: Intent?) : NowResult
 
+    /** The provider does not allow Valence to see cards and offers no way to ask. */
+    data object NotAllowed : NowResult
+
+    /** The provider could not be reached or answered wrongly; [message] is for logs. */
     data class Failed(val message: String) : NowResult
 }
 

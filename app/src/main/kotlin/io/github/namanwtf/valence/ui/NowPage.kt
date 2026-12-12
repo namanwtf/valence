@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -59,6 +61,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modifier = Modifier) {
     var confirm by remember { mutableStateOf<Pair<Card, CardAction>?>(null) }
+    val approve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refresh(force = true) }
     LaunchedEffect(ui.note) {
         if (ui.note != null) {
             delay(4000)
@@ -72,11 +75,19 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
             NowResult.NoProvider -> "Replies you owe, things you promised and trips coming up appear here once Engram, the Cosmos memory app, is on this phone. Valence reads nothing itself."
             NowResult.Locked -> "Engram is locked. Open it to see your cards here."
             is NowResult.NeedsApproval -> "Engram is waiting for you to let Valence show its cards."
+            NowResult.NotAllowed -> "Engram does not let Valence show its cards. You can change that in Engram's privacy settings."
             is NowResult.Failed -> "Engram did not answer this time."
             is NowResult.Cards -> if (ui.cards.isEmpty()) "Nothing needs you right now." else null
         }
         if (empty != null) {
             if (empty.isNotEmpty()) Quiet(empty)
+            val r = ui.result
+            if (r is NowResult.NeedsApproval && r.approve != null) {
+                FilledTonalButton(
+                    onClick = { runCatching { approve.launch(r.approve) } },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) { Text("Allow in Engram") }
+            }
         } else {
             // at most five cards: plain columns, one per pane (two either side of the hinge when unfolded)
             Panes(ranges, Modifier.weight(1f).fillMaxWidth()) { col ->
