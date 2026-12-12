@@ -194,11 +194,12 @@ fun HomeScreen(
         // under the open drawer the home screen is not read out
         .then(if (ui.drawerOpen && drawerProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
 
-    val glance = @Composable { m: Modifier -> Glance(m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), onTap = { SystemActions.openCalendar(context) }) }
+    val glanceInfo = rememberGlance(calendar = look.glanceCalendar)
+    val glance = @Composable { m: Modifier -> GlanceView(glanceInfo, m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) }
     val pages = @Composable { m: Modifier ->
         HorizontalPager(pager, modifier = m, beyondViewportPageCount = 1, key = { it - off }) { index ->
             if (index < off) {
-                NowPage(vm.now, nowUi, panes.pageRanges, Modifier.fillMaxSize())
+                NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize())
                 return@HorizontalPager
             }
             Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
@@ -527,49 +528,3 @@ private fun SearchPill(onTap: () -> Unit, onLongPress: (() -> Unit)?, modifier: 
     }
 }
 
-/** The date, large and quiet, at the top of the home screen. It changes at midnight and when the time zone does. */
-@Composable
-private fun Glance(modifier: Modifier, onTap: () -> Unit) {
-    val context = LocalContext.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        // listens only while the home screen is started; on each start the date is read again
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { now = System.currentTimeMillis() }
-        }
-        var registered = false
-        val observer = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> {
-                    now = System.currentTimeMillis()
-                    val f = IntentFilter().apply {
-                        addAction(Intent.ACTION_DATE_CHANGED)
-                        addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                        addAction(Intent.ACTION_TIME_CHANGED)
-                    }
-                    androidx.core.content.ContextCompat.registerReceiver(context, receiver, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
-                    registered = true
-                }
-                Lifecycle.Event.ON_STOP -> if (registered) {
-                    context.unregisterReceiver(receiver)
-                    registered = false
-                }
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            if (registered) context.unregisterReceiver(receiver)
-        }
-    }
-    val text = remember(now) {
-        android.text.format.DateFormat.format(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEMMMMd"), now).toString()
-    }
-    Text(
-        text,
-        modifier = modifier.clickable(onClick = onTap, indication = null, interactionSource = null),
-        style = wallpaperLabel.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Normal, textAlign = androidx.compose.ui.text.style.TextAlign.Start),
-    )
-}

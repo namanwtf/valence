@@ -2,6 +2,10 @@
 
 ## 0.2.0 (in development)
 
+**At a Glance**
+- Under the date, at the top of the home screen and the Now page: your next alarm (within 12 hours) and the battery while charging. Each opens its app when tapped.
+- Turn on "Next calendar event" in Settings to see the event under way or coming up next. Only then does Valence ask for calendar access; the calendar is read on this phone only.
+
 **Now page: Engram's Discover**
 - The page left of the home screen is now a feed from Engram: a greeting and the date, the cards that need you, then your memories (saved pages, screenshots, photos, notes, voice notes, events) by day, with what is coming up first.
 - Pictures from your memories show in the feed. They are read from Engram only while the page is on screen and kept in memory only, never written to storage; when the screen goes off they are dropped from that memory, and the ones on screen are read again when the page is next shown.

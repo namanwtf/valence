@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.valence.BuildConfig
+import io.github.namanwtf.valence.ui.calendarAllowed
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.backup.Backup
 import io.github.namanwtf.valence.core.backup.BackupRead
@@ -126,6 +127,11 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     // kept across a rotation or a fold, so the question is still there
     var linking by rememberSaveable { mutableStateOf(false) }
+    var calendarRefused by remember { mutableStateOf(false) }
+    val askCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        calendarRefused = !granted
+        if (granted) update { it.copy(glanceCalendar = true) }
+    }
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val saved = Backups.save(context, graph, uri)
@@ -261,6 +267,25 @@ private fun SettingsScreen(onBack: () -> Unit) {
 
             item { Section("Gestures") }
             item { Toggle("Swipe down for notifications", null, look.swipeDownForNotifications) { v -> update { it.copy(swipeDownForNotifications = v) } } }
+
+            item { Section("At a Glance") }
+            item {
+                Note("The date, your next alarm and the battery while charging, at the top of the home screen and the Now page. Read only while you look at them.")
+            }
+            item {
+                Column {
+                    Toggle(
+                        "Next calendar event",
+                        "Shows the event under way or coming up next. Asks for calendar access; the calendar is read on this phone only.",
+                        look.glanceCalendar && calendarAllowed(context),
+                    ) { v ->
+                        if (!v) update { it.copy(glanceCalendar = false) }
+                        else if (calendarAllowed(context)) update { it.copy(glanceCalendar = true) }
+                        else askCalendar.launch(android.Manifest.permission.READ_CALENDAR)
+                    }
+                    if (calendarRefused) Note("Calendar access was not given, so no event is shown. You can allow it in Valence's App info.")
+                }
+            }
 
             item { Section("Now") }
             item {

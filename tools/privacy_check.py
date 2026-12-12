@@ -31,6 +31,8 @@ ALLOWED_PERMISSIONS = {
     "android.permission.EXPAND_STATUS_BAR",
     # Open the system's uninstall confirmation from an app's menu (normal permission; the system asks the user).
     "android.permission.REQUEST_DELETE_PACKAGES",
+    # At a Glance's next calendar event: a runtime permission asked for only when the user turns that setting on.
+    "android.permission.READ_CALENDAR",
 }
 NEVER_ALLOWED = {
     "android.permission.INTERNET",

@@ -80,7 +80,14 @@ object SystemActions {
         Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, query).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
-    private fun start(context: Context, intent: Intent) {
+    /** One calendar event in the calendar app. */
+    fun openCalendarEvent(context: Context, eventId: Long) = start(
+        context,
+        Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, eventId))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    fun start(context: Context, intent: Intent) {
         try {
             context.startActivity(intent)
         } catch (e: ActivityNotFoundException) {

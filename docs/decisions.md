@@ -310,3 +310,14 @@ The owner asked for a page like Google Discover, filled by Engram. It keeps the 
 - A tap opens Engram (it has no link to one memory yet). "Hide from Now" hides a memory on this phone for 30 days, like
   dismissing a card; it stays in Engram.
 - Unfolded, the cards are on one side of the hinge and the feed on the other.
+
+## D20. At a Glance
+
+The date line at the top of the home screen (and under the Now page's greeting) also says what is coming, like Pixel's:
+the next alarm if it rings within 12 hours (`AlarmManager.getNextAlarmClock`, no permission), the battery level while
+plugged in (the sticky battery broadcast, no permission) and, only when "Next calendar event" is turned on, the event under
+way or starting within 12 hours (`CalendarContract.Instances`, visible calendars, not all-day, not declined). Calendar access
+(READ_CALENDAR) is asked for only when that setting is turned on; refused, the setting stays off and says how to allow it.
+Everything is read only while the home screen is started: broadcasts and the calendar observer are registered on start and
+removed on stop, and the time tick that moves "in 20 min" on is one of them. Nothing is listened for in the background, and
+no weather is shown (it would need the network). Each part opens its app: calendar, the event, alarms, battery settings.

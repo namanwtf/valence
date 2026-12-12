@@ -12,6 +12,8 @@
 
     <!-- Open the system's uninstall screen from an app's menu: a normal permission; the system still asks the user. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- At a Glance's next calendar event: asked for only when that setting is turned on; read on this phone only. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <!-- Apps that other apps declare they handle, without QUERY_ALL_PACKAGES: the launcher's own list comes from LauncherApps. -->
     <queries>

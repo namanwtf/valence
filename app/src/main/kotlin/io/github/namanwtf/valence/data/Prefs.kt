@@ -20,6 +20,8 @@ data class Look(
     val nowPage: Boolean = true,
     /** Sample cards on the Now page, to try it without Engram. Offered only in test builds. */
     val demoCards: Boolean = false,
+    /** At a Glance shows the next calendar event (asks for calendar access when turned on). */
+    val glanceCalendar: Boolean = false,
     /** The first-run compatibility report was shown. */
     val compatSeen: Boolean = false,
 )
@@ -41,6 +43,7 @@ class Prefs(context: Context) {
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
+        glanceCalendar = sp.getBoolean("glanceCalendar", false),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
@@ -59,6 +62,7 @@ class Prefs(context: Context) {
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
+            .putBoolean("glanceCalendar", next.glanceCalendar)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next

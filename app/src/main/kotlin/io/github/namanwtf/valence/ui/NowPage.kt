@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,9 +44,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import io.github.namanwtf.cosmos.Card
@@ -58,7 +54,6 @@ import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.now.NowModel
 import io.github.namanwtf.valence.now.NowResult
 import io.github.namanwtf.valence.now.NowUi
-import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,7 +75,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.namanwtf.cosmos.FeedRules
 import io.github.namanwtf.cosmos.Item
 import io.github.namanwtf.cosmos.ItemKind
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
@@ -90,7 +84,7 @@ import kotlinx.coroutines.delay
  * it again. Unfolded, the cards sit on one side of the hinge and the feed on the other.
  */
 @Composable
-fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modifier = Modifier) {
+fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, glance: GlanceInfo, modifier: Modifier = Modifier) {
     var confirm by remember { mutableStateOf<Pair<Card, CardAction>?>(null) }
     val approve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refresh(force = true) }
     val context = LocalContext.current
@@ -104,7 +98,7 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
         ui.provider?.let { pkg -> context.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { context.startActivity(it) } } }
     }
     val top: LazyListScope.() -> Unit = {
-        item(key = "header") { Header() }
+        item(key = "header") { Header(glance) }
         forYou(ui, model, onApprove = { runCatching { approve.launch(it) } }, onConfirm = { confirm = it })
     }
     val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider) }
@@ -145,30 +139,19 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     }
 }
 
-/** The day, large, and a greeting for the time of day. Read again each minute while the home screen is started. */
+/** A greeting for the time of day, then At a Glance: the date and what is coming. */
 @Composable
-private fun Header() {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                now = System.currentTimeMillis()
-                delay(60_000L - now % 60_000L)
-            }
-        }
-    }
-    val date = remember(now / 60_000L) { DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString() }
-    val hour = remember(now / 60_000L) { java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY) }
+private fun Header(glance: GlanceInfo) {
+    val hour = remember(glance.now / 60_000L) { java.util.Calendar.getInstance().apply { timeInMillis = glance.now }.get(java.util.Calendar.HOUR_OF_DAY) }
     val greeting = when (hour) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
         in 17..21 -> "Good evening"
         else -> "Good night"
     }
-    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp).semantics(mergeDescendants = true) { heading() }) {
-        Text(greeting, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize, textAlign = TextAlign.Start))
-        Text(date, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize, lineHeight = MaterialTheme.typography.headlineMedium.lineHeight, textAlign = TextAlign.Start))
+    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp)) {
+        Text(greeting, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize, textAlign = TextAlign.Start), modifier = Modifier.semantics { heading() })
+        GlanceView(glance)
     }
 }
 
