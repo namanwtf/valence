@@ -94,6 +94,20 @@ dump() {
   fail "could not read the screen ($1)"
 }
 has() { grep -q "content-desc=\"$2\"" "$out/$1.xml" 2>/dev/null; }
+# Another app's crash dialog ("Quickstep keeps stopping": the API 34 emulator's gesture service can crash when the display is
+# resized) is closed and noted, and the screen read again. A crash of Valence is never dismissed: the log check below fails it.
+dump_past_crashes() {
+  dump "$1"
+  for _ in 1 2; do
+    grep -q 'keeps stopping\|isn.t responding' "$out/$1.xml" || return 0
+    if grep -q 'text="Valence[^"]*keeps stopping\|text="Valence[^"]*isn.t responding' "$out/$1.xml"; then fail "Valence crashed ($1)"; fi
+    echo "::warning::another app's crash dialog was on screen ($1): $(grep -o 'text="[^"]*\(keeps stopping\|responding\)"' "$out/$1.xml" | head -n 1)"
+    xy="$(center "$1" 'Close app')"; [ -n "$xy" ] || xy="$(center "$1" 'Close')"
+    if [ -n "$xy" ]; then adb shell input tap $xy; else adb shell input keyevent KEYCODE_BACK; fi
+    sleep 2
+    dump "$1"
+  done
+}
 center() { python3 - "$out/$1.xml" "$2" <<'PY'
 import re, sys
 xml, desc = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2]
@@ -165,7 +179,7 @@ for step in "$other" reset; do
   adb shell wm size "$step"
   sleep 4
   name="fold-${step//x/-}"
-  dump "$name"
+  dump_past_crashes "$name"
   shot "$name"
   has "$name" "App drawer" || fail "the drawer closed when the display changed to $step"
   grep -q 'text="sett"' "$out/$name.xml" || fail "the search text was lost when the display changed to $step"
@@ -213,13 +227,13 @@ PY
 }
 adb shell input keyevent KEYCODE_HOME
 sleep 2
-dump edit0
+dump_past_crashes edit0
 read -r ix iy iname <<< "$(dock_icon edit0)"
 [ -n "${iname:-}" ] || fail "no icon in the dock to carry"
 before="$(grep -o "content-desc=\"$iname\"" "$out/edit0.xml" | wc -l)"
 adb logcat -c
 carry "$ix" "$iy" $((w / 2)) $((h * 6 / 100))
-dump edit1
+dump_past_crashes edit1
 shot edit-removed
 adb logcat -d -s ValenceUi | grep -q "drop Item on Remove" || fail "carrying '$iname' to the top did not drop it on Remove"
 after="$(grep -o "content-desc=\"$iname\"" "$out/edit1.xml" | wc -l)"
@@ -231,12 +245,12 @@ adb shell input tap $xy
 sleep 1
 adb shell input text sett
 sleep 2
-dump edit2
+dump_past_crashes edit2
 xy="$(center edit2 'Settings')"
 [ -n "$xy" ] || fail "searching for 'sett' did not show Settings"
 adb logcat -c
 carry ${xy% *} ${xy#* } $((w / 2)) $((h * 45 / 100))
-dump edit3
+dump_past_crashes edit3
 shot edit-added
 adb logcat -d -s ValenceUi | grep -q "drop NewApp on OnCell" || fail "carrying Settings out of the drawer did not drop it on the home screen"
 if has edit3 "App drawer"; then fail "the drawer stayed open after an app was carried out of it"; fi
