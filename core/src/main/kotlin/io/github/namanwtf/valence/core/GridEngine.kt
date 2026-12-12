@@ -12,17 +12,22 @@ object GridEngine {
         return Span(s.cols.coerceAtMost(grid.columns), s.rows.coerceAtMost(grid.rows))
     }
 
-    /** Cells of [page] taken by items other than [ignoring]: grid[row][col] = item id or null. */
+    /**
+     * Cells of [page] taken by items other than [ignoring]: grid[row][col] = item id or null. An item partly or wholly outside
+     * the grid (a corrupt layout) takes only its cells inside it.
+     */
     fun occupancy(layout: ScreenLayout, page: Int, ignoring: String? = null): Array<Array<String?>> {
-        val g = layout.grid
-        val taken = Array(g.rows) { arrayOfNulls<String>(g.columns) }
+        val taken = Array(layout.grid.rows) { arrayOfNulls<String>(layout.grid.columns) }
         for (p in layout.placedOn(page)) {
-            if (p.itemId == ignoring) continue
-            for (r in p.cell.row until (p.cell.row + p.span.rows).coerceAtMost(g.rows)) {
-                for (c in p.cell.col until (p.cell.col + p.span.cols).coerceAtMost(g.columns)) taken[r][c] = p.itemId
-            }
+            if (p.itemId != ignoring) forEachCellInGrid(layout.grid, p) { r, c -> taken[r][c] = p.itemId }
         }
         return taken
+    }
+
+    private inline fun forEachCellInGrid(grid: Grid, p: Placed, action: (row: Int, col: Int) -> Unit) {
+        for (r in p.cell.row.coerceAtLeast(0) until (p.cell.row + p.span.rows).coerceAtMost(grid.rows)) {
+            for (c in p.cell.col.coerceAtLeast(0) until (p.cell.col + p.span.cols).coerceAtMost(grid.columns)) action(r, c)
+        }
     }
 
     fun inBounds(grid: Grid, cell: Cell, span: Span): Boolean =
@@ -114,26 +119,58 @@ object GridEngine {
         return next
     }
 
+    /**
+     * Fits [dock] entries into a dock of [slots]: each keeps its slot where that slot exists, the others take the free slots in
+     * order. Returns the new dock and the ids that found no slot (in their old order), to be placed on the pages.
+     */
+    fun fitDock(dock: List<String?>, slots: Int): Pair<List<String?>, List<String>> {
+        val out = MutableList(slots) { dock.getOrNull(it) }
+        val spill = mutableListOf<String>()
+        for (id in dock.drop(slots).filterNotNull()) {
+            val free = out.indexOf(null)
+            if (free >= 0) out[free] = id else spill += id
+        }
+        return out to spill
+    }
+
     /** Adds a page at the end. */
     fun addPage(layout: ScreenLayout): ScreenLayout = layout.copy(pages = layout.pages + 1)
 
     /**
-     * Removes empty pages (keeping at least [minPages]; on the inner screen pages come in pairs, so pass 2 there) and renumbers
-     * the rest. The number of pages is then rounded up to a multiple of [multipleOf].
+     * Removes empty pages, keeping at least [minPages], and renumbers the rest. Pages are taken in groups of [multipleOf]: on the
+     * inner screen they are shown in pairs (spreads), so pass 2 there and a pair goes only when both its pages are empty; the
+     * pages of a pair that stays keep their side. The number of pages is a multiple of [multipleOf].
      */
     fun compact(layout: ScreenLayout, minPages: Int = 1, multipleOf: Int = 1): ScreenLayout {
-        val used = layout.placed.map { it.cell.page }.toSortedSet()
-        val renumber = used.withIndex().associate { (i, p) -> p to i }
-        var pages = maxOf(used.size, minPages)
-        if (multipleOf > 1 && pages % multipleOf != 0) pages += multipleOf - pages % multipleOf
-        return layout.copy(pages = pages, placed = layout.placed.map { it.copy(cell = it.cell.copy(page = renumber.getValue(it.cell.page))) })
+        val group = multipleOf.coerceAtLeast(1)
+        val used = layout.placed.map { it.cell.page.floorDiv(group) }.toSortedSet()
+        val renumber = used.withIndex().associate { (i, g) -> g to i }
+        var pages = maxOf(used.size * group, minPages)
+        if (pages % group != 0) pages += group - pages % group
+        val placed = layout.placed.map {
+            val page = renumber.getValue(it.cell.page.floorDiv(group)) * group + it.cell.page.mod(group)
+            it.copy(cell = it.cell.copy(page = page))
+        }
+        return layout.copy(pages = pages, placed = placed)
     }
+
+    /** [compact] as [screen] needs it: the inner screen's pages in pairs. */
+    fun compact(layout: ScreenLayout, screen: ScreenClass): ScreenLayout {
+        val group = pagesPerSpread(screen)
+        return compact(layout, minPages = group, multipleOf = group)
+    }
+
+    /** The pages a screen shows side by side at most: 2 on the inner screen (a spread), else 1. */
+    fun pagesPerSpread(screen: ScreenClass): Int = if (screen == ScreenClass.INNER) 2 else 1
 
     /** Items in reading order: page, then row, then column; the dock is not included. */
     fun readingOrder(layout: ScreenLayout): List<Placed> =
         layout.placed.sortedWith(compareBy<Placed>({ it.cell.page }, { it.cell.row }, { it.cell.col }))
 
-    /** Checks the invariants; returns the problems found (empty when the layout is consistent). Used by tests and on load. */
+    /**
+     * Checks the invariants of one layout; returns the problems found (empty when the layout is consistent). Never throws, so it
+     * can check a layout just read from a file.
+     */
     fun problems(layout: ScreenLayout): List<String> {
         val out = mutableListOf<String>()
         val seen = HashSet<String>()
@@ -143,16 +180,31 @@ object GridEngine {
             if (!inBounds(layout.grid, p.cell, p.span)) out += "${p.itemId} is outside the ${layout.grid.columns}x${layout.grid.rows} grid"
         }
         for (page in 0 until layout.pages) {
-            val g = layout.grid
-            val count = Array(g.rows) { IntArray(g.columns) }
-            for (p in layout.placedOn(page)) {
-                for (r in p.cell.row until (p.cell.row + p.span.rows).coerceAtMost(g.rows)) {
-                    for (c in p.cell.col until (p.cell.col + p.span.cols).coerceAtMost(g.columns)) count[r][c]++
-                }
-            }
+            val count = Array(layout.grid.rows) { IntArray(layout.grid.columns) }
+            for (p in layout.placedOn(page)) forEachCellInGrid(layout.grid, p) { r, c -> count[r][c]++ }
             if (count.any { row -> row.any { it > 1 } }) out += "items overlap on page $page"
         }
         layout.dock.filterNotNull().forEach { if (!seen.add(it)) out += "$it is both placed and in the dock (or twice in it)" }
+        return out
+    }
+
+    /**
+     * Checks the invariants of a whole document: each layout's ([problems] of a layout), every id shown is an item, folders hold
+     * two apps or more, no widget is in a dock, and the inner screen has whole spreads. Empty when the document is consistent.
+     */
+    fun problems(doc: HomeDoc): List<String> {
+        val out = mutableListOf<String>()
+        for ((key, item) in doc.items) if (key != item.id) out += "item $key has the id ${item.id}"
+        for (item in doc.items.values) {
+            if (item is FolderItem && item.apps.distinct().size < 2) out += "folder ${item.id} holds ${item.apps.distinct().size} app(s)"
+        }
+        for (c in ScreenClass.entries) {
+            val layout = doc.screen(c)
+            problems(layout).mapTo(out) { "$c: $it" }
+            for (id in layout.itemIds()) if (id !in doc.items) out += "$c: $id is shown but is no item"
+            for (id in layout.dock.filterNotNull()) if (doc.items[id] is WidgetItem) out += "$c: widget $id is in the dock"
+            if (layout.pages % pagesPerSpread(c) != 0) out += "$c: ${layout.pages} pages do not make whole spreads"
+        }
         return out
     }
 }

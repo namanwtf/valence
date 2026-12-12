@@ -42,7 +42,9 @@ class HomeEditsTest {
     @Test fun unlinkingKeepsWhatIsShown() {
         val linked = edits.setLinked(docWith(5), true)
         val d = edits.setLinked(linked, false)
-        assertEquals(linked.screen(inner), d.screen(inner))
+        fun shown(doc: HomeDoc) = doc.screen(inner).placed.map { (doc.items[it.itemId] as AppItem).app to it.cell }
+        assertEquals(shown(linked), shown(d), "the same apps in the same places, as the inner screen's own items")
+        assertConsistent(d)
         val more = edits.addApp(d, cover, app(99))
         assertEquals(5, more.screen(inner).placed.size, "inner no longer follows")
     }
@@ -116,5 +118,153 @@ class HomeEditsTest {
         assertEquals(24, d.screen(cover).placed.size)
         assertEquals(3, d.screen(cover).pages)
         assertConsistent(d)
+    }
+
+    /** An inner layout of four pages with one app on each of [pages]. */
+    private fun innerDoc(vararg pages: Int): HomeDoc {
+        val items = pages.indices.associate { "a$it" to AppItem("a$it", app(it)) }
+        val placed = pages.mapIndexed { i, p -> Placed("a$i", Cell(p, 0, 0)) }
+        return HomeDoc(items = items).withScreen(inner, Defaults.screen(inner).copy(pages = 4, placed = placed))
+    }
+
+    private fun idOf(d: HomeDoc, screen: ScreenClass, key: AppKey): String =
+        d.screen(screen).itemIds().first { (d.items[it] as? AppItem)?.app == key }
+
+    @Test fun emptyingTheRightPaneKeepsLaterSpreadsInPlace() {
+        val d = edits.remove(innerDoc(0, 1, 2, 3), inner, "a1")
+        assertEquals(4, d.screen(inner).pages)
+        assertEquals(2, d.screen(inner).find("a2")!!.cell.page)
+        assertEquals(3, d.screen(inner).find("a3")!!.cell.page)
+        val both = edits.remove(d, inner, "a0")
+        assertEquals(0, both.screen(inner).find("a2")!!.cell.page, "an empty spread goes")
+        assertConsistent(both)
+    }
+
+    @Test fun unlinkedScreensDoNotShareItems() {
+        var d = docWith(3)
+        val (a, b) = d.screen(cover).placed.take(2).map { it.itemId }
+        d = edits.dropOnto(d, cover, b, a)!!
+        d = edits.setLinked(edits.setLinked(d, true), false)
+        assertEquals(emptySet(), d.screen(cover).itemIds() intersect d.screen(inner).itemIds())
+        assertConsistent(d)
+        val coverFolder = d.screen(cover).itemIds().first { d.items[it] is FolderItem }
+        val innerFolder = d.screen(inner).itemIds().first { d.items[it] is FolderItem }
+
+        val taken = edits.takeOutOfFolder(d, cover, coverFolder, app(1))!!
+        assertEquals(d.screen(inner), taken.screen(inner))
+        assertEquals(listOf(app(0), app(1)), (taken.items[innerFolder] as FolderItem).apps)
+        assertConsistent(taken)
+
+        val dropped = edits.dropOnto(d, cover, idOf(d, cover, app(2)), coverFolder)!!
+        assertEquals(d.screen(inner), dropped.screen(inner))
+        assertEquals(listOf(app(0), app(1)), (dropped.items[innerFolder] as FolderItem).apps)
+        assertEquals(listOf(app(0), app(1), app(2)), (dropped.items[coverFolder] as FolderItem).apps)
+        assertConsistent(dropped)
+    }
+
+    @Test fun droppingAnAppOntoItsDuplicateRemovesTheDuplicate() {
+        var d = edits.addApp(edits.addApp(HomeDoc(), cover, app(0)), cover, app(0))
+        val (a, b) = d.screen(cover).placed.map { it.itemId }
+        d = edits.dropOnto(d, cover, b, a)!!
+        assertEquals(listOf(a), d.items.keys.toList())
+        assertIs<AppItem>(d.items[a])
+        assertConsistent(d)
+    }
+
+    @Test fun takingTheOnlyAppOutOfAFolderOfOneLeavesTheApp() {
+        val folder = FolderItem("f", "", listOf(app(0)))
+        val d0 = HomeDoc(items = mapOf("f" to folder)).withScreen(cover, Defaults.screen(cover).copy(placed = listOf(Placed("f", Cell(0, 1, 0)))))
+        val d = edits.takeOutOfFolder(d0, cover, "f", app(0))!!
+        assertTrue(d.items.values.none { it is FolderItem })
+        assertEquals(Cell(0, 1, 0), d.screen(cover).find(idOf(d, cover, app(0)))!!.cell, "the app takes the folder's place")
+        assertConsistent(d)
+    }
+
+    @Test fun takenOutAppStaysOnTheFoldersPage() {
+        var d = docWith(3)
+        val (a, b) = d.screen(cover).placed.take(2).map { it.itemId }
+        d = edits.move(d, cover, a, Cell(1, 0, 0))!!
+        d = edits.move(d, cover, b, Cell(1, 1, 0))!!
+        d = edits.dropOnto(d, cover, b, a)!!
+        val folder = d.items.values.single { it is FolderItem }.id
+        assertEquals(1, d.screen(cover).find(folder)!!.cell.page)
+        d = edits.takeOutOfFolder(d, cover, folder, app(1))!!
+        assertEquals(1, d.screen(cover).find(idOf(d, cover, app(1)))!!.cell.page)
+        assertEquals(1, d.screen(cover).find(idOf(d, cover, app(0)))!!.cell.page)
+        assertConsistent(d)
+    }
+
+    @Test fun largerGridKeepsPlacesAndDockSlots() {
+        var d = docWith(3)
+        val (a, b, c) = d.screen(cover).placed.map { it.itemId }
+        d = edits.move(d, cover, a, Cell(0, 3, 5))!!
+        d = edits.toDock(d, cover, b, 1)!!
+        d = edits.toDock(d, cover, c, 3)!!
+        d = edits.resizeGrid(d, cover, Grid(5, 7), 5)
+        assertEquals(Cell(0, 3, 5), d.screen(cover).find(a)!!.cell)
+        assertEquals(listOf(null, b, null, c, null), d.screen(cover).dock)
+        // a smaller grid moves only what no longer fits
+        d = edits.resizeGrid(d, cover, Grid(3, 3), 2)
+        assertEquals(listOf(c, b), d.screen(cover).dock, "slot 3 is gone: its app takes the free slot 0")
+        assertEquals(Cell(0, 0, 0), d.screen(cover).find(a)!!.cell)
+        assertConsistent(d)
+    }
+
+    @Test fun uninstallRemovesShortcutsAndWidgetsAndClosesPages() {
+        var d = docWith(23)
+        d = edits.addShortcut(d, cover, ShortcutItem("", "com.example.app0", "s2", user = 10)) // fills page 0
+        d = edits.addShortcut(d, cover, ShortcutItem("", "com.example.app0", "s1"))
+        d = edits.addWidget(d, cover, 7, "com.example.app0/.Clock", 0, Span(2, 2), null)
+        assertEquals(2, d.screen(cover).pages)
+        d = edits.removeApp(d) { it.packageName == "com.example.app0" && it.user == 0L }
+        assertEquals(1, d.screen(cover).pages, "page 1 held only the package's shortcut and widget")
+        assertEquals(listOf("s2"), d.items.values.filterIsInstance<ShortcutItem>().map { it.shortcutId }, "another profile's shortcut stays")
+        assertTrue(d.items.values.none { it is WidgetItem })
+        assertTrue(d.items.values.none { it is AppItem && it.app == app(0) })
+        assertConsistent(d)
+    }
+
+    @Test fun linkedDockKeepsSlotPositions() {
+        var d = docWith(2, linked = true)
+        val (a, b) = d.screen(cover).placed.map { it.itemId }
+        d = edits.toDock(d, cover, a, 1)!!
+        d = edits.toDock(d, cover, b, 3)!!
+        assertEquals(listOf(null, a, null, b, null, null), d.screen(inner).dock)
+        assertConsistent(d)
+    }
+
+    @Test fun editsOfUnknownOrUnshownItemsChangeNothing() {
+        var d = edits.addApp(docWith(2), inner, app(9))
+        val a = d.screen(cover).placed.first().itemId
+        val innerOnly = idOf(d, inner, app(9))
+        assertNull(edits.move(d, cover, "nope", Cell(0, 3, 3)))
+        assertNull(edits.move(d, cover, innerOnly, Cell(0, 3, 3)), "shown on the other screen only")
+        assertNull(edits.toDock(d, cover, "nope", 0))
+        assertNull(edits.toDock(d, cover, innerOnly, 0))
+        assertNull(edits.dropOnto(d, cover, "nope", a))
+        assertNull(edits.dropOnto(d, cover, innerOnly, a))
+        assertNull(edits.dropOnto(d, cover, a, innerOnly))
+        assertNull(edits.takeOutOfFolder(d, cover, "nope", app(0)))
+        assertNull(edits.resizeWidget(d, cover, "nope", Span(2, 2)))
+        assertEquals(d, edits.remove(d, cover, "nope"))
+        assertEquals(d, edits.remove(d, cover, innerOnly))
+        assertEquals(d, edits.removeApp(d) { it == app(42) })
+    }
+
+    @Test fun widgetsThatGoAreReported() {
+        val d = edits.addApp(edits.addWidget(HomeDoc(), inner, 7, "com.w/.P", 0, Span(2, 2), null), cover, app(1))
+        val linked = edits.setLinked(d, true)
+        assertEquals(listOf(7), HomeEdits.removedWidgets(d, linked).map { it.appWidgetId }, "only the inner screen had it")
+        assertConsistent(linked)
+
+        val both = edits.setLinked(edits.setLinked(edits.addWidget(HomeDoc(), cover, 8, "com.w/.P", 0, Span(2, 2), null), true), false)
+        val w = both.items.keys.single()
+        val offCover = edits.remove(both, cover, w)
+        assertEquals(emptyList(), HomeEdits.removedWidgets(both, offCover), "the inner screen still shows it")
+        val offBoth = edits.remove(offCover, inner, w)
+        assertEquals(listOf(8), HomeEdits.removedWidgets(offCover, offBoth).map { it.appWidgetId })
+
+        val uninstalled = edits.removeApp(both, "com.w", 0)
+        assertEquals(listOf(8), HomeEdits.removedWidgets(both, uninstalled).map { it.appWidgetId })
     }
 }

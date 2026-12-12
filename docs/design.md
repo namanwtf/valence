@@ -40,7 +40,7 @@ comes from the window size (Jetpack WindowManager), so it also works on phones a
 **Linking.** By default the two layouts are separate. "Link layouts" makes the inner screen follow the cover screen: the cover
 layout's items are reflowed in reading order into the inner grid (widgets keep a size per screen). In linked mode the layout
 is packed (no holes); an edit on either screen changes the shared order. Turning linking off keeps what is on screen as the
-inner screen's own layout.
+inner screen's own layout, with its own copies of the items, so a folder changed on one screen stays as it was on the other.
 
 **Postures** (from `FoldingFeature`): flat, book (vertical hinge, half open) and tabletop (horizontal hinge, half open). The
 inner screen shows two panes (two home pages side by side, the drawer as search on one side and apps on the other) with the

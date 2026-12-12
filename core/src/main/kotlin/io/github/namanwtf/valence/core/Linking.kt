@@ -3,7 +3,8 @@ package io.github.namanwtf.valence.core
 /**
  * Linked layouts: the screen that was not edited follows the one that was. The edited screen's items, in reading order, are
  * flowed into the other screen's grid (packed, page after page), with each widget at its size for that screen; its dock gets
- * the same dock items in the same order. Dock items that do not fit a smaller dock go onto the pages, so nothing is lost.
+ * the same dock items in the same slots where it has them (see [GridEngine.fitDock]). Dock items that do not fit a smaller dock
+ * go onto the pages, so nothing is lost.
  */
 object Linking {
 
@@ -49,15 +50,8 @@ object Linking {
     }
 
     private fun follow(from: ScreenLayout, items: Map<String, Item>, screen: ScreenClass, target: ScreenLayout): ScreenLayout {
-        val dockItems = from.dock.filterNotNull()
-        val keptInDock = dockItems.take(target.dockSlots)
-        val spill = dockItems.drop(target.dockSlots)
+        val (dock, spill) = GridEngine.fitDock(from.dock, target.dockSlots)
         val order = GridEngine.readingOrder(from).map { it.itemId } + spill
-        var layout = reflow(order, items, screen, target)
-        val dock = MutableList<String?>(target.dockSlots) { null }
-        keptInDock.forEachIndexed { i, id -> dock[i] = id }
-        layout = layout.copy(dock = dock)
-        val minPages = if (screen == ScreenClass.INNER) 2 else 1
-        return GridEngine.compact(layout, minPages = minPages, multipleOf = minPages)
+        return GridEngine.compact(reflow(order, items, screen, target).copy(dock = dock), screen)
     }
 }
