@@ -1,5 +1,6 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.semantics.onLongClick
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -62,6 +63,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -143,10 +145,13 @@ fun HomeScreen(
     val total = pagerPages + off
     fun pagerIndex() = if (ui.onNow && off == 1) 0 else (ui.page() / perView).coerceIn(0, pagerPages - 1) + off
     val pageCount by rememberUpdatedState(total)
-    val pager = remember(ui.screen, perView, off) { PagerState(currentPage = pagerIndex()) { pageCount } }
+    // The pager belongs to one screen class. In the frame a fold or unfold lands, a pager can still be made for the screen
+    // that was: what it reports is for that screen, and the view model ignores it once the new screen is set.
+    val pagerScreen = ui.screen
+    val pager = remember(pagerScreen, perView, off) { PagerState(currentPage = pagerIndex()) { pageCount } }
     LaunchedEffect(pager, pager.settledPage) {
         val i = pager.settledPage
-        if (off == 1 && i == 0) vm.showNow() else vm.setPage((i - off) * perView)
+        if (off == 1 && i == 0) vm.showNow(pagerScreen) else vm.setPage(pagerScreen, (i - off) * perView)
     }
     LaunchedEffect(pager, ui.page(), ui.onNow) {
         val want = pagerIndex()
@@ -157,7 +162,8 @@ fun HomeScreen(
         val edgeBand = with(LocalDensity.current) { 28.dp.toPx() }
         val width = LocalWindowInfo.current.containerSize.width.toFloat()
         LaunchedEffect(pager, drag, width) {
-            snapshotFlow { drag.edge(width, edgeBand) }.collectLatest { side ->
+            // only over the pages: not along the dock or the remove zone
+            snapshotFlow { if (drag.hovering is Hover.OnDock || drag.hovering == Hover.OnRemove) 0 else drag.edge(width, edgeBand) }.collectLatest { side ->
                 while (side != 0) {
                     delay(EDGE_DWELL_MS)
                     val to = (pager.currentPage + side).coerceIn(off, pageCount - 1)
@@ -184,6 +190,8 @@ fun HomeScreen(
             onSwipeDown = if (look.swipeDownForNotifications) ({ SystemActions.expandNotifications(context) }) else null,
         )
         .semantics { contentDescription = "Valence home" }
+        // under the open drawer the home screen is not read out
+        .then(if (ui.drawerOpen && drawerProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
 
     val glance = @Composable { m: Modifier -> Glance(m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), onTap = { SystemActions.openCalendar(context) }) }
     val pages = @Composable { m: Modifier ->
@@ -288,7 +296,6 @@ private fun HomePage(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     var menuAt by remember { mutableStateOf<androidx.compose.ui.unit.DpOffset?>(null) }
     val drag = LocalDrag.current
     val grid = layout.grid
@@ -302,8 +309,15 @@ private fun HomePage(
                 val col = (at.x / (size.width.toFloat() / l.grid.columns)).toInt().coerceIn(0, l.grid.columns - 1)
                 val row = (at.y / (size.height.toFloat() / l.grid.rows)).toInt().coerceIn(0, l.grid.rows - 1)
                 val empty = page >= l.pages || io.github.namanwtf.valence.core.GridEngine.occupancy(l, page)[row][col] == null
-                if (empty) menuAt = with(density) { androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp()) }
+                // this handler's own density: a fold can move to a screen of another density without a new handler
+                if (empty) menuAt = androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp())
             })
+        }.semantics {
+            // the same menu for TalkBack and Switch Access, which cannot long-press empty space
+            onLongClick(label = "Home screen menu") {
+                menuAt = androidx.compose.ui.unit.DpOffset(24.dp, 24.dp)
+                true
+            }
         },
     ) {
         val pageWidth = maxWidth
@@ -332,21 +346,7 @@ private fun HomePage(
         val ch = maxHeight / layout.grid.rows
         LaunchedEffect(screen, cw, ch) { vm.setCellSize(screen, cw.value, ch.value) }
         val carried = (drag?.source as? DragSource.HomeItem)?.itemId
-        // where the carried icon or widget would land: its whole span, clipped to the page
-        val over = (drag?.hovering as? Hover.OnPage)?.cell?.takeIf { it.page == page }
-        if (over != null) {
-            val span = carried?.let { layout.find(it)?.span } ?: io.github.namanwtf.valence.core.Span()
-            val cols = span.cols.coerceAtMost(layout.grid.columns - over.col)
-            val rows = span.rows.coerceAtMost(layout.grid.rows - over.row)
-            Box(
-                Modifier
-                    .offset(cw * over.col, ch * over.row)
-                    .size(cw * cols, ch * rows)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.White.copy(alpha = 0.18f)),
-            )
-        }
+        if (carried != null || drag?.fromDrawer == true) LandingCell(drag, layout, page, carried, cw, ch)
         for (p in layout.placedOn(page)) {
             val item = doc.items[p.itemId] ?: continue
             Box(
@@ -370,6 +370,26 @@ private fun HomePage(
             ResizeFrame(vm, widget, resizing, layout.grid, cw, ch)
         }
     }
+}
+
+/**
+ * Where the carried icon or widget would land on [page]: its whole span, clipped to the page. Its own composable, so a move
+ * to another cell redraws this and not the page's icons.
+ */
+@Composable
+private fun LandingCell(drag: DragController?, layout: ScreenLayout, page: Int, carried: String?, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp) {
+    val over = (drag?.hovering as? Hover.OnPage)?.cell?.takeIf { it.page == page } ?: return
+    val span = carried?.let { layout.find(it)?.span } ?: io.github.namanwtf.valence.core.Span()
+    val cols = span.cols.coerceAtMost(layout.grid.columns - over.col)
+    val rows = span.rows.coerceAtMost(layout.grid.rows - over.row)
+    Box(
+        Modifier
+            .offset(cw * over.col, ch * over.row)
+            .size(cw * cols, ch * rows)
+            .padding(4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.18f)),
+    )
 }
 
 @Composable

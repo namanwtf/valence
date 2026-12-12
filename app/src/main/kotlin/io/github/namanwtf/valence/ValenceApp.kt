@@ -20,7 +20,9 @@ class Graph(context: Context) {
     val catalog = AppCatalog(context)
     val prefs = Prefs(context)
     val iconPacks = IconPacks(context)
-    val icons = IconCache(context, catalog, iconPacks, onPackUnavailable = ::dropIconPack)
+    val icons = IconCache(context, catalog, iconPacks, onPackUnavailable = ::dropIconPack).also { cache ->
+        catalog.onPackageUpdated = { cache.forget(it) }
+    }
     val widgets by lazy { Widgets(context, catalog) }
     val home by lazy {
         HomeRepository(LayoutStore(context)).also { repo ->
@@ -29,7 +31,11 @@ class Graph(context: Context) {
     }
 
     /** The chosen icon pack was uninstalled or cannot be read: back to Valence's own icons, quietly. */
-    fun dropIconPack(packageName: String) = prefs.update { if (it.iconPack == packageName) it.copy(iconPack = null) else it }
+    fun dropIconPack(packageName: String) {
+        // a pack still installed but unreadable this once (storage not mounted yet, mid-update) keeps the choice
+        if (iconPacks.isInstalled(packageName)) return
+        prefs.update { if (it.iconPack == packageName) it.copy(iconPack = null) else it }
+    }
 }
 
 val Context.graph: Graph get() = (applicationContext as ValenceApp).graph

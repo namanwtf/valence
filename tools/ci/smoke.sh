@@ -206,30 +206,33 @@ carry() { # x1 y1 x2 y2
   adb shell input motionevent UP "$3" "$4"
   sleep 2
 }
-# the dock's first icon: the first labelled, clickable node below the search pill
+# the dock's first icon: the leftmost of the lowest row of labelled icons (the dock is the bottom row in every layout)
 dock_icon() { python3 - "$out/$1.xml" <<'PY'
 import re, sys
 xml = open(sys.argv[1], encoding="utf-8").read()
+skip = {"Valence home", "Open search", "App drawer"}
 nodes = []
 for node in re.findall(r"<node [^>]*>", xml):
     d = re.search(r'content-desc="([^"]+)"', node)
     b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
-    if d and b:
+    if d and b and d.group(1) not in skip:
         x1, y1, x2, y2 = map(int, b.groups())
-        nodes.append((d.group(1), (x1 + x2) // 2, (y1 + y2) // 2))
-pill = next((y for name, _, y in nodes if name == "Open search"), None)
-if pill is not None:
-    below = sorted((y, x, name) for name, x, y in nodes if y > pill + 20 and name not in ("Valence home", "Open search"))
-    if below:
-        y, x, name = below[0]
-        print(x, y, name)
+        if x2 > x1 and y2 > y1 and (x2 - x1) < 400 and (y2 - y1) < 400:
+            nodes.append(((y1 + y2) // 2, (x1 + x2) // 2, d.group(1)))
+if nodes:
+    bottom = max(y for y, _, _ in nodes)
+    y, x, name = min((n for n in nodes if n[0] > bottom - 40), key=lambda n: n[1])
+    print(x, y, name)
 PY
 }
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 dump_past_crashes edit0
 read -r ix iy iname <<< "$(dock_icon edit0)"
-[ -n "${iname:-}" ] || fail "no icon in the dock to carry"
+if [ -z "${iname:-}" ]; then
+  grep -o '<node [^>]*>' "$out/edit0.xml" | grep -o 'content-desc="[^"]*"\|bounds="[^"]*"' | paste - - | head -30
+  fail "no icon in the dock to carry"
+fi
 before="$(grep -o "content-desc=\"$iname\"" "$out/edit0.xml" | wc -l)"
 adb logcat -c
 carry "$ix" "$iy" $((w / 2)) $((h * 6 / 100))
@@ -249,7 +252,8 @@ dump_past_crashes edit2
 xy="$(center edit2 'Settings')"
 [ -n "$xy" ] || fail "searching for 'sett' did not show Settings"
 adb logcat -c
-carry ${xy% *} ${xy#* } $((w / 2)) $((h * 45 / 100))
+# a quarter across, not the middle: on a wide screen the middle is the gap at the hinge, between the two pages
+carry ${xy% *} ${xy#* } $((w / 4)) $((h * 45 / 100))
 dump_past_crashes edit3
 shot edit-added
 adb logcat -d -s ValenceUi | grep -q "drop NewApp on OnCell" || fail "carrying Settings out of the drawer did not drop it on the home screen"

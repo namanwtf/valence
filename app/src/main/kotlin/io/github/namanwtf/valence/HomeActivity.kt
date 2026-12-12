@@ -66,6 +66,12 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         isDefault.value = isDefaultHome()
+        val days = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        registerReceiver(newDay, days, RECEIVER_NOT_EXPORTED)
         vm.onStart()
     }
 
@@ -80,7 +86,13 @@ class HomeActivity : ComponentActivity() {
         window.decorView.post { PhoneCheck.read(this) }
     }
 
+    // midnight, or the clock or time zone changed, while the home screen is shown: an icon pack's calendar icon follows
+    private val newDay = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) = vm.icons.checkDay()
+    }
+
     override fun onStop() {
+        unregisterReceiver(newDay)
         vm.onStop()
         super.onStop()
     }
