@@ -42,8 +42,10 @@ if git rev-parse --verify -q "$base" > /dev/null && [ "$(git rev-parse "$base")"
     if [ "$parents" -ge 2 ] && [ "$cn" = "GitHub" ] && [ "$ce" = "noreply@github.com" ]; then
       # a merge GitHub made itself, when someone with write access merged a pull request on the website or through its
       # API: GitHub writes the merger's account email as the author, which is not the noreply address. Its message is
-      # still checked below.
-      :
+      # still checked below, and so are the author's name and email.
+      if grep -i -E "$names" <<< "$an $ae" > /dev/null; then
+        echo "::error::merge commit ${sha:0:10} names a tool as its author"; bad=1
+      fi
     elif [ "$an" != "namanwtf" ] || [ "$cn" != "namanwtf" ] || ! [[ "$ae" =~ $owner_re ]] || ! [[ "$ce" =~ $owner_re ]]; then
       echo "::error::commit ${sha:0:10} is not authored and committed as the repository owner ($an <$ae> / $cn <$ce>)"; bad=1
     fi

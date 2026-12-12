@@ -31,7 +31,7 @@ for try in 1 2 3 4; do
   sleep 4
   # the activity on top only: in split screen another one can be resumed as well
   acts="$(adb shell dumpsys activity activities | tr -d '\r')"
-  resumed="$(grep -E 'topResumedActivity' <<< "$acts" | head -n 1)"
+  resumed="$(grep 'topResumedActivity' <<< "$acts" | head -n 1)"
   [ -n "$resumed" ] || resumed="$(grep -E 'ResumedActivity:' <<< "$acts" | head -n 1)"
   grep -qF "$pkg/io.github.namanwtf.valence.HomeActivity" <<< "$resumed" || grep -qF "$pkg/.HomeActivity" <<< "$resumed" && break
   echo "::warning::something else is on screen (try $try): $resumed"
