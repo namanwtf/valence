@@ -8,11 +8,14 @@ object Continuity {
 
     /**
      * The page of [to] to show after switching from page [page] of [from]: the page of [to] that holds the first item (in
-     * reading order) of the page that was shown; else the same index clamped to [to]'s pages.
+     * reading order) of what was shown; else the same index clamped to [to]'s pages. On the inner screen what was shown is the
+     * spread holding [page], both its pages.
      */
     fun mapPage(doc: HomeDoc, from: ScreenClass, to: ScreenClass, page: Int): Int {
         val target = doc.screen(to)
-        val shown = GridEngine.readingOrder(doc.screen(from)).filter { it.cell.page == page }
+        val first = if (GridEngine.pagesPerSpread(from) > 1) spreadStart(page) else page
+        val pages = first until first + GridEngine.pagesPerSpread(from)
+        val shown = GridEngine.readingOrder(doc.screen(from)).filter { it.cell.page in pages }
         for (p in shown) {
             target.find(p.itemId)?.let { return it.cell.page }
         }

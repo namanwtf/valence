@@ -1,9 +1,9 @@
 package io.github.namanwtf.valence.core
 
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -62,7 +62,8 @@ data class FolderItem(override val id: String, val title: String, val apps: List
 
 /**
  * A widget. One app widget id serves both screens (only one is visible at a time); its size is kept per screen class, so
- * a widget resized on the inner screen keeps its own size on the cover screen.
+ * a widget resized on the inner screen keeps its own size on the cover screen. [unknownSpans]: the sizes a file has for screen
+ * classes this version does not know, kept as they were read and written back.
  */
 @Serializable
 @SerialName("widget")
@@ -73,6 +74,7 @@ data class WidgetItem(
     val user: Long = 0,
     @Serializable(with = ScreenSpansSerializer::class)
     val spans: Map<ScreenClass, Span> = emptyMap(),
+    @Transient val unknownSpans: Map<String, JsonElement> = emptyMap(), // read and written by ItemSerializer
 ) : Item
 
 /**
@@ -134,16 +136,16 @@ data class ScreenLayout(
  * Everything the home screen shows, for both screen classes: the persisted document (see LayoutStore in the app).
  *
  * [v] is the format version, always written. [linked]: when true, the screen that was not edited follows the one that was, in
- * reading order (see [Linking]). Read and write it with [HomeJson] ([decodeHomeDoc], [encodeHomeDoc]).
+ * reading order (see [Linking]). [unknownScreens]: the layouts a file has for screen classes this version does not know, kept
+ * as they were read and written back. Read it with [loadHomeDoc] and write it with [encodeHomeDoc] (see [HomeDocSerializer]).
  */
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
+@Serializable(with = HomeDocSerializer::class)
 data class HomeDoc(
-    @EncodeDefault val v: Int = 1,
+    val v: Int = 1,
     val linked: Boolean = false,
     val items: Map<String, Item> = emptyMap(),
-    @Serializable(with = ScreenLayoutsSerializer::class)
     val screens: Map<ScreenClass, ScreenLayout> = Defaults.screens(),
+    val unknownScreens: Map<String, JsonElement> = emptyMap(),
 ) {
     fun screen(c: ScreenClass): ScreenLayout = screens[c] ?: Defaults.screen(c)
 

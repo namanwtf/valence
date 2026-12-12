@@ -179,7 +179,8 @@ object GridEngine {
             if (p.cell.page !in 0 until layout.pages) out += "${p.itemId} is on page ${p.cell.page} of ${layout.pages}"
             if (!inBounds(layout.grid, p.cell, p.span)) out += "${p.itemId} is outside the ${layout.grid.columns}x${layout.grid.rows} grid"
         }
-        for (page in 0 until layout.pages) {
+        for (page in layout.placed.mapTo(sortedSetOf()) { it.cell.page }) { // the pages with items, however many pages there are
+            if (page !in 0 until layout.pages) continue
             val count = Array(layout.grid.rows) { IntArray(layout.grid.columns) }
             for (p in layout.placedOn(page)) forEachCellInGrid(layout.grid, p) { r, c -> count[r][c]++ }
             if (count.any { row -> row.any { it > 1 } }) out += "items overlap on page $page"
