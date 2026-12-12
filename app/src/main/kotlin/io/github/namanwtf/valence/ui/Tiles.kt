@@ -1,9 +1,17 @@
 package io.github.namanwtf.valence.ui
 
 import android.graphics.Rect
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +64,12 @@ class BoundsHolder {
     var rect: Rect? = null
 }
 
+/** Where a tile and its icon were last laid out. Not state: only a starting drag reads it. */
+private class Placed {
+    var tile: LayoutCoordinates? = null
+    var icon: LayoutCoordinates? = null
+}
+
 /** How labels look over the wallpaper: light text with a soft shadow, readable on light and dark wallpapers. */
 val wallpaperLabel = TextStyle(
     color = Color.White,
@@ -68,8 +82,11 @@ val wallpaperLabel = TextStyle(
 /**
  * A pressable tile: an icon with its label below, a tap to open and a long press for its menu. Used for apps, folders and
  * shortcuts, on the home screen, in the dock and in the drawer.
+ *
+ * With a [dragSource], moving the finger after the long press closes the menu and picks the tile up: it follows the finger
+ * until it is let go over a place on the home screen (see [DragController]). A move before the long press is not the
+ * tile's: it belongs to the pager, the drawer's list or the swipe that opens the drawer.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Tile(
     label: String,
@@ -81,30 +98,86 @@ fun Tile(
     iconSize: Dp = LocalIcons.current.baseSize,
     /** Characters of [label] a search matched, shown bold. */
     highlight: List<IntRange> = emptyList(),
+    dragSource: DragSource? = null,
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    val drag = LocalDrag.current
+    val interaction = remember { MutableInteractionSource() }
+    val open by rememberUpdatedState(onOpen)
+    val source by rememberUpdatedState(dragSource)
+    val drawIcon by rememberUpdatedState(icon)
+    // where the tile and its icon are, read when a drag starts
+    val placed = remember { Placed() }
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(),
-                    onClick = { onOpen(bounds.rect) },
-                    onLongClick = {
+                .onGloballyPositioned { placed.tile = it }
+                .indication(interaction, ripple())
+                .pointerInput(drag) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val press = PressInteraction.Press(down.position)
+                        interaction.tryEmit(press)
+                        val slop = viewConfiguration.touchSlop
+                        // a tap, a long press, or a move that belongs to someone else
+                        val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                                if (!c.pressed) {
+                                    c.consume()
+                                    interaction.tryEmit(PressInteraction.Release(press))
+                                    open(bounds.rect)
+                                    return@withTimeoutOrNull false
+                                }
+                                if (c.isConsumed || (c.position - down.position).getDistance() > slop) {
+                                    interaction.tryEmit(PressInteraction.Cancel(press))
+                                    return@withTimeoutOrNull false
+                                }
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            false
+                        } ?: true // the time ran out with the finger still down: a long press
+                        if (!held) return@awaitEachGesture
+                        // the long press: the menu opens; a move from here picks the tile up
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        interaction.tryEmit(PressInteraction.Release(press))
                         menuOpen = true
-                    },
-                )
-                .semantics { contentDescription = label }
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                            val what = source
+                            val coords = placed.tile
+                            if (what != null && drag != null && coords != null && coords.isAttached &&
+                                (c.position - down.position).getDistance() > slop
+                            ) {
+                                // picked up: the menu closes, and the home screen's root follows the finger from here
+                                c.consume()
+                                menuOpen = false
+                                val iconAt = placed.icon?.takeIf { it.isAttached }?.positionInRoot() ?: coords.positionInRoot()
+                                drag.start(what, c.id, coords.localToRoot(c.position), iconAt, iconSize.toPx()) { drawIcon() }
+                                if (!c.pressed) drag.drop()
+                                break
+                            }
+                            if (!c.pressed) break
+                        }
+                    }
+                }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = label
+                    onClick { open(bounds.rect); true }
+                    onLongClick { menuOpen = true; true }
+                }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 Modifier.size(iconSize).onGloballyPositioned {
+                    placed.icon = it
                     val r = it.boundsInWindow()
                     bounds.rect = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
                 },
