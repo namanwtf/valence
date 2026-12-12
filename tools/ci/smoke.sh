@@ -47,7 +47,8 @@ grep -q "$pkg/io.github.namanwtf.valence.HomeActivity\|$pkg/.HomeActivity" <<< "
 
 # the home screen is drawn (Compose semantics reach the accessibility tree)
 adb shell uiautomator dump /sdcard/home.xml > /dev/null 2>&1 && adb pull /sdcard/home.xml "$out/home.xml" > /dev/null 2>&1
-grep -q 'content-desc="Valence home"' "$out/home.xml" 2>/dev/null || fail "the home screen was not drawn (no 'Valence home' node)"
+# (the first time, the compatibility report covers it as a dialog: that counts as drawn, and it is dismissed further down)
+grep -q 'content-desc="Valence home"\|text="Got it"' "$out/home.xml" 2>/dev/null || fail "the home screen was not drawn (no 'Valence home' node)"
 adb shell screencap -p /sdcard/home.png && adb pull /sdcard/home.png "$out/home.png" > /dev/null 2>&1 || true
 
 # Cold starts: bring another app to the front (so the system does not restart home by itself), kill Valence, start its home
