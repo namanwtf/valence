@@ -1,0 +1,189 @@
+package io.github.namanwtf.valence.home
+
+import android.app.ActivityOptions
+import android.app.Application
+import android.content.pm.LauncherApps
+import android.graphics.Rect
+import android.util.Log
+import android.view.View
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.namanwtf.valence.core.AppItem
+import io.github.namanwtf.valence.core.Continuity
+import io.github.namanwtf.valence.core.HomeDoc
+import io.github.namanwtf.valence.core.HomeEdits
+import io.github.namanwtf.valence.core.ScreenClass
+import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.graph
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+/**
+ * What the home screen shows, kept by identity so a fold or unfold changes only the layout, never the state: the page of each
+ * screen class, whether the drawer is open, its search text and scroll position, and the open folder.
+ */
+data class HomeUi(
+    val screen: ScreenClass = ScreenClass.COVER,
+    val pages: Map<ScreenClass, Int> = emptyMap(),
+    val drawerOpen: Boolean = false,
+    val query: String = "",
+    /** The drawer was opened to type: its search field takes the focus and the keyboard shows. */
+    val focusSearch: Boolean = false,
+    val openFolder: String? = null,
+) {
+    fun page(c: ScreenClass = screen): Int = pages[c] ?: 0
+}
+
+@OptIn(FlowPreview::class)
+class HomeViewModel(app: Application) : AndroidViewModel(app) {
+    private val graph = app.graph
+    val catalog = graph.catalog
+    val icons = graph.icons
+    val prefs = graph.prefs
+    val edits = HomeEdits { UUID.randomUUID().toString().substring(0, 12) }
+
+    private val saved = graph.store.load()
+    private val _doc = MutableStateFlow(saved ?: HomeDoc())
+    val doc: StateFlow<HomeDoc> = _doc
+    private val firstRun = java.util.concurrent.atomic.AtomicBoolean(saved == null)
+
+    private val _ui = MutableStateFlow(HomeUi())
+    val ui: StateFlow<HomeUi> = _ui
+
+    /** Apps for the drawer: hidden apps left out. */
+    val drawerApps: StateFlow<List<AppInfo>> = combine(catalog.apps, prefs.look) { apps, look ->
+        if (look.hiddenApps.isEmpty()) apps else apps.filter { it.key.toString() !in look.hiddenApps }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        catalog.onChanged = { refreshApps() }
+        viewModelScope.launch {
+            // saved in the background, half a second after the last edit
+            _doc.drop(1).debounce(500).collect { d -> launch(Dispatchers.IO) { graph.store.save(d) } }
+        }
+        viewModelScope.launch {
+            catalog.gone.collect { gone ->
+                // an app that is updated is removed and added again: only drop it when it is really gone
+                val stillThere = runCatching { catalog.mainActivityOf(gone.packageName, catalog.userOf(gone.user) ?: return@collect) }.getOrNull()
+                if (stillThere == null) {
+                    _doc.update { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
+                }
+            }
+        }
+        // the apps are read in onStart, which follows at once
+    }
+
+    private val loading = kotlinx.coroutines.sync.Mutex()
+
+    /** Reads the apps again off the main thread. One read at a time, so an older list never replaces a newer one. */
+    private fun refreshApps() {
+        viewModelScope.launch(Dispatchers.Default) {
+            loading.withLock { catalog.load() }
+            if (firstRun.compareAndSet(true, false)) {
+                val fresh = DefaultLayout.build(getApplication(), catalog, edits)
+                _doc.update { if (it.items.isEmpty()) fresh else it }
+            }
+        }
+    }
+
+    fun onStart() {
+        catalog.start()
+        refreshApps()
+    }
+
+    fun onStop() {
+        catalog.stop()
+        graph.store.save(_doc.value)
+    }
+
+    /** The window became another screen class (fold, unfold, a resize): keep showing the same items. */
+    fun setScreen(screen: ScreenClass) {
+        _ui.update { ui ->
+            if (ui.screen == screen) return@update ui
+            val mapped = Continuity.mapPage(_doc.value, ui.screen, screen, ui.page())
+            ui.copy(screen = screen, pages = ui.pages + (screen to mapped))
+        }
+    }
+
+    fun setPage(page: Int) = _ui.update { it.copy(pages = it.pages + (it.screen to page)) }
+
+    fun openDrawer(focusSearch: Boolean = false) = _ui.update { it.copy(drawerOpen = true, focusSearch = focusSearch, openFolder = null) }
+
+    fun closeDrawer() = _ui.update { it.copy(drawerOpen = false, focusSearch = false, query = "") }
+
+    fun setQuery(q: String) = _ui.update { it.copy(query = q) }
+
+    fun openFolder(id: String?) = _ui.update { it.copy(openFolder = id) }
+
+    /**
+     * The home button. Pressed while the home screen was already in front, it closes what is open, else goes back to the
+     * first page; pressed from another app, it only closes the drawer and the folder, keeping the page.
+     */
+    fun onHomeIntent(alreadyOnHome: Boolean) = _ui.update {
+        when {
+            !alreadyOnHome -> it.copy(openFolder = null, drawerOpen = false, focusSearch = false, query = "")
+            it.openFolder != null -> it.copy(openFolder = null)
+            it.drawerOpen -> it.copy(drawerOpen = false, focusSearch = false, query = "")
+            else -> it.copy(pages = it.pages + (it.screen to 0))
+        }
+    }
+
+    /** Back: close the folder or the drawer. Returns false when there was nothing to close. */
+    fun onBack(): Boolean {
+        val ui = _ui.value
+        if (ui.openFolder == null && !ui.drawerOpen) return false
+        onHomeIntent(alreadyOnHome = true)
+        return true
+    }
+
+    /** Apps whose name matches [query]: names that start with it first, then words that start with it, then the rest. */
+    fun search(apps: List<AppInfo>, query: String): List<AppInfo> {
+        val q = query.trim()
+        if (q.isEmpty()) return apps
+        fun rank(label: String): Int = when {
+            label.startsWith(q, ignoreCase = true) -> 0
+            label.split(' ', '-', '.', '_').any { it.startsWith(q, ignoreCase = true) } -> 1
+            label.contains(q, ignoreCase = true) -> 2
+            else -> -1
+        }
+        return apps.map { it to rank(it.label) }.filter { it.second >= 0 }.sortedBy { it.second }.map { it.first }
+    }
+
+    fun setHidden(app: AppInfo, hidden: Boolean) = prefs.update { look ->
+        val key = app.key.toString()
+        look.copy(hiddenApps = if (hidden) look.hiddenApps + key else look.hiddenApps - key)
+    }
+
+    fun addToHome(app: AppInfo) = edit { d -> edits.addApp(d, _ui.value.screen, app.key, _ui.value.page()) }
+
+    fun removeFromHome(itemId: String) = edit { d -> edits.remove(d, _ui.value.screen, itemId) }
+
+    fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
+
+    fun launch(app: AppInfo, view: View?, bounds: Rect?) {
+        val launcher = getApplication<Application>().getSystemService(LauncherApps::class.java)
+        val opts = if (view != null && bounds != null) {
+            ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
+        } else null
+        try {
+            launcher.startMainActivity(app.component, app.user, bounds, opts)
+        } catch (e: Exception) {
+            Log.w("Valence", "could not start ${app.key}", e)
+        }
+    }
+
+    fun edit(change: (HomeDoc) -> HomeDoc?) {
+        _doc.update { change(it) ?: it }
+    }
+}

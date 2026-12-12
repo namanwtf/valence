@@ -57,3 +57,18 @@ a foreground-service type, references network classes, or contains an analytics,
 
 `tools/ci/repo_guard.sh` (shared with Engram) checks every pull request: no tool or assistant names in files, paths, branch
 names or commits, no co-author or "generated with" trailers, and every commit authored and committed by the owner.
+
+## D9. Home screen behaviour (first version)
+
+- Apps come from LauncherApps, read again each time the home screen starts and on package changes while it is started;
+  nothing listens while it is stopped. No QUERY_ALL_PACKAGES.
+- Icons are drawn off the main thread (two worker threads at most) into a memory cache sized to the device, never to disk.
+- The layout is one JSON file in the app's private storage, written half a second after the last change and when the home
+  screen stops. It is not part of Android backups (backup is off); export and import will be explicit.
+- Uninstall opens the system's own confirmation (normal permission REQUEST_DELETE_PACKAGES); Valence never removes an app.
+- A swipe down pulls the notification shade with the status bar service's `expandNotificationsPanel`, the method home apps
+  have used since Android 4.2 (normal permission EXPAND_STATUS_BAR). If a phone blocks it, the swipe does nothing.
+- The first home screen puts the phone's default dialer, messages, browser, camera, gallery and mail in the dock, found by
+  intent (so the `<queries>` for those intents), and leaves the pages empty: the person chooses what goes there.
+- Home pressed on the home screen closes the folder, then the drawer, then goes to the first page; pressed from another app
+  it closes the drawer and folder but keeps the page.
