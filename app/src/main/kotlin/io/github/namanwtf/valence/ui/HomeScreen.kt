@@ -6,6 +6,10 @@ import android.content.IntentFilter
 import android.content.BroadcastReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -227,7 +232,29 @@ private fun Panes(ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modif
 
 @Composable
 private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page: Int, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
-    BoxWithConstraints(modifier) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    var menuAt by remember { mutableStateOf<androidx.compose.ui.unit.DpOffset?>(null) }
+    BoxWithConstraints(
+        modifier.pointerInput(Unit) {
+            // a long press on empty space: the home screen's own menu
+            detectTapGestures(onLongPress = { at -> menuAt = with(density) { androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp()) } })
+        },
+    ) {
+        menuAt?.let { at ->
+            Box(Modifier.offset(at.x, at.y)) {
+                DropdownMenu(expanded = true, onDismissRequest = { menuAt = null }, shape = RoundedCornerShape(20.dp)) {
+                    DropdownMenuItem(text = { Text("Wallpaper") }, onClick = {
+                        menuAt = null
+                        SystemActions.openWallpaperPicker(context)
+                    })
+                    DropdownMenuItem(text = { Text("Home settings") }, onClick = {
+                        menuAt = null
+                        SystemActions.openSettings(context)
+                    })
+                }
+            }
+        }
         val cw = maxWidth / layout.grid.columns
         val ch = maxHeight / layout.grid.rows
         for (p in layout.placedOn(page)) {

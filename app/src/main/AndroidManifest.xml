@@ -89,5 +89,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Settings: opened from a long press on the home screen; not a separate app icon. -->
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:label="Home settings"
+            android:theme="@style/Theme.Valence.Settings" />
     </application>
 </manifest>

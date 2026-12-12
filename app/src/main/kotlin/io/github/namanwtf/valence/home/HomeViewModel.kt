@@ -11,23 +11,18 @@ import androidx.lifecycle.viewModelScope
 import io.github.namanwtf.valence.core.AppItem
 import io.github.namanwtf.valence.core.Continuity
 import io.github.namanwtf.valence.core.HomeDoc
-import io.github.namanwtf.valence.core.HomeEdits
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.graph
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
-import io.github.namanwtf.valence.data.LayoutStore
 
 /**
  * What the home screen shows, kept by identity so a fold or unfold changes only the layout, never the state: the page of each
@@ -45,18 +40,15 @@ data class HomeUi(
     fun page(c: ScreenClass = screen): Int = pages[c] ?: 0
 }
 
-@OptIn(FlowPreview::class)
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = app.graph
     val catalog = graph.catalog
     val icons = graph.icons
     val prefs = graph.prefs
-    val edits = HomeEdits { LayoutStore.newId() }
-
-    private val saved = graph.store.load()
-    private val _doc = MutableStateFlow(saved ?: HomeDoc())
-    val doc: StateFlow<HomeDoc> = _doc
-    private val firstRun = java.util.concurrent.atomic.AtomicBoolean(saved == null)
+    private val home = graph.home
+    val edits = home.edits
+    val doc: StateFlow<HomeDoc> = home.doc
+    private val firstRun = java.util.concurrent.atomic.AtomicBoolean(home.isFirstRun)
 
     private val _ui = MutableStateFlow(HomeUi())
     val ui: StateFlow<HomeUi> = _ui
@@ -69,15 +61,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     init {
         catalog.onChanged = { refreshApps() }
         viewModelScope.launch {
-            // saved in the background, half a second after the last edit
-            _doc.drop(1).debounce(500).collect { d -> launch(Dispatchers.IO) { graph.store.save(d) } }
-        }
-        viewModelScope.launch {
             catalog.gone.collect { gone ->
                 // an app that is updated is removed and added again: only drop it when it is really gone
                 val stillThere = runCatching { catalog.mainActivityOf(gone.packageName, catalog.userOf(gone.user) ?: return@collect) }.getOrNull()
                 if (stillThere == null) {
-                    _doc.update { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
+                    home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
                 }
             }
         }
@@ -92,7 +80,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             loading.withLock { catalog.load() }
             if (firstRun.compareAndSet(true, false)) {
                 val fresh = DefaultLayout.build(getApplication(), catalog, edits)
-                _doc.update { if (it.items.isEmpty()) fresh else it }
+                home.edit { if (it.items.isEmpty()) fresh else it }
             }
         }
     }
@@ -104,7 +92,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onStop() {
         catalog.stop()
-        graph.store.save(_doc.value)
+        home.saveNow()
     }
 
     /** The window became another screen class (fold, unfold, a resize): keep showing the same items. */
@@ -112,7 +100,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         trace("screen $screen")
         _ui.update { ui ->
             if (ui.screen == screen) return@update ui
-            val mapped = Continuity.mapPage(_doc.value, ui.screen, screen, ui.page())
+            val mapped = Continuity.mapPage(home.doc.value, ui.screen, screen, ui.page())
             ui.copy(screen = screen, pages = ui.pages + (screen to mapped))
         }
     }
@@ -196,7 +184,5 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun edit(change: (HomeDoc) -> HomeDoc?) {
-        _doc.update { change(it) ?: it }
-    }
+    fun edit(change: (HomeDoc) -> HomeDoc?) = home.edit(change)
 }

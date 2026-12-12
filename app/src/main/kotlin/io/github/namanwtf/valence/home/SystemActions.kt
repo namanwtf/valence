@@ -53,6 +53,10 @@ object SystemActions {
     fun openWallpaperPicker(context: Context) =
         start(context, Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+    /** Valence's settings, in a task of their own so the home task only ever holds the home screen. */
+    fun openSettings(context: Context) =
+        start(context, Intent(context, io.github.namanwtf.valence.settings.SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
     private fun start(context: Context, intent: Intent) {
         try {
             context.startActivity(intent)

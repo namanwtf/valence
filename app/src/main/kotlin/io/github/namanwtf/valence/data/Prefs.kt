@@ -14,6 +14,10 @@ data class Look(
     val hiddenApps: Set<String> = emptySet(),
     val swipeDownForNotifications: Boolean = true,
     val searchAtBottom: Boolean = false,
+    /** The Now page, left of the first home page. Shows nothing until a Cosmos memory app (Engram) provides cards. */
+    val nowPage: Boolean = true,
+    /** Sample cards on the Now page, to try it without Engram. Offered only in test builds. */
+    val demoCards: Boolean = false,
 )
 
 /** Settings, in one small SharedPreferences file; observed as a flow by the UI. */
@@ -30,6 +34,8 @@ class Prefs(context: Context) {
         hiddenApps = sp.getStringSet("hiddenApps", emptySet())!!.toSet(),
         swipeDownForNotifications = sp.getBoolean("swipeDownForNotifications", true),
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
+        nowPage = sp.getBoolean("nowPage", true),
+        demoCards = sp.getBoolean("demoCards", false),
     )
 
     fun update(change: (Look) -> Look) {
@@ -42,6 +48,8 @@ class Prefs(context: Context) {
             .putStringSet("hiddenApps", next.hiddenApps)
             .putBoolean("swipeDownForNotifications", next.swipeDownForNotifications)
             .putBoolean("searchAtBottom", next.searchAtBottom)
+            .putBoolean("nowPage", next.nowPage)
+            .putBoolean("demoCards", next.demoCards)
             .apply()
         _look.value = next
     }
