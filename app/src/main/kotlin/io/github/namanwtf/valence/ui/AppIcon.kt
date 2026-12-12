@@ -40,7 +40,7 @@ class IconEnv(
     /** Changes when an app's icon changed (an update): icons on screen read theirs again. */
     val version: Int = 0,
 ) {
-    fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground, look.iconPack)
+    fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground, look.iconPack, look.iconChoices)
 }
 
 val LocalIcons = staticCompositionLocalOf<IconEnv> { error("no icons") }

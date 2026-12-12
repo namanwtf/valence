@@ -180,6 +180,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
             val renaming by vm.renaming.collectAsStateWithLifecycle()
             renaming?.let { RenameAppDialog(vm, it) }
+            val choosingIcon by vm.choosingIcon.collectAsStateWithLifecycle()
+            choosingIcon?.let { IconChooser(vm, it) }
 
             // the first time Valence is the home app: what works on this phone, once
             val facts by PhoneCheck.facts.collectAsStateWithLifecycle()

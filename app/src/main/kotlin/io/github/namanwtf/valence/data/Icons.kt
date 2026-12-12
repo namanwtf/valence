@@ -196,14 +196,25 @@ class IconCache(
     @Volatile private var active = Active(null, null)
     private val switching = Mutex()
 
-    /** [pack]: the icon pack's package, or null for Valence's own icons. */
-    data class IconLook(val sizePx: Int, val shape: IconShape, val themed: ThemedColors?, val legacyBackground: Int, val pack: String? = null)
+    /**
+     * [pack]: the icon pack's package, or null for Valence's own icons. [choices]: icons the person chose for single apps
+     * (app key to `pack/drawable`, see [IconChoice]), which win over everything else.
+     */
+    data class IconLook(
+        val sizePx: Int,
+        val shape: IconShape,
+        val themed: ThemedColors?,
+        val legacyBackground: Int,
+        val pack: String? = null,
+        val choices: Map<String, String> = emptyMap(),
+    )
 
     // Starts with the app's package and "/" (see forget). The installed build is part of it, so an app read again after an
     // update misses the cache and draws its new icon; with a pack the day is too: calendar icons show the date.
     private fun keyOf(app: AppInfo, look: IconLook) =
         "${app.key}|${app.build}|${look.sizePx}|${look.shape}|${look.themed}|${look.legacyBackground}" +
-            (look.pack?.let { "|$it|${LocalDate.now().dayOfMonth}" } ?: "")
+            (look.pack?.let { "|$it|${LocalDate.now().dayOfMonth}" } ?: "") +
+            (look.choices[app.key.toString()]?.let { "|chosen:$it" } ?: "")
 
     fun peek(app: AppInfo, look: IconLook): ImageBitmap? = cache.get(keyOf(app, look))
 
@@ -211,11 +222,15 @@ class IconCache(
         val key = keyOf(app, look)
         cache.get(key)?.let { return it }
         val pack = packFor(look.pack)
+        val choice = look.choices[app.key.toString()]?.let(IconChoice::parse)
+        val chosenPack = choice?.let { packOf(it.pack) }
         return withContext(worker) {
             cache.get(key) ?: run {
                 val density = context.resources.displayMetrics.densityDpi
                 val drawable = app.activity.getIcon(density) ?: context.packageManager.defaultActivityIcon
-                var bmp = pack?.let { fromPack(it, app, drawable, look, density) }
+                // the person's choice for this app first; a choice whose pack or drawable is gone falls back quietly
+                var bmp = choice?.let { c -> chosenPack?.let { fromChoice(it, c.drawable, look, density) } }
+                    ?: pack?.let { fromPack(it, app, drawable, look, density) }
                     ?: renderer.render(drawable, look.sizePx, look.shape, look.themed, look.legacyBackground)
                 if (app.isWork) bmp = renderer.badged(bmp, app.user)
                 bmp.asImageBitmap().also { cache.put(key, it) }
@@ -243,6 +258,35 @@ class IconCache(
         null
     } catch (e: OutOfMemoryError) {
         null
+    }
+
+    private fun fromChoice(pack: LoadedPack, drawable: String, look: IconLook, density: Int): Bitmap? = try {
+        pack.drawable(drawable, density)?.let { renderer.renderPackIcon(it, look.sizePx, look.shape, look.legacyBackground) }
+    } catch (e: RuntimeException) {
+        null
+    } catch (e: OutOfMemoryError) {
+        null
+    }
+
+    // packs icons were chosen from, read once each (null: gone or unreadable); the active pack is shared
+    private val chosenPacks = HashMap<String, LoadedPack?>()
+    private val choosing = Mutex()
+
+    /** The pack [packageName] for a chosen icon, read on first use. */
+    suspend fun packOf(packageName: String): LoadedPack? {
+        active.let { if (it.packageName == packageName && it.pack != null) return it.pack }
+        return choosing.withLock {
+            synchronized(chosenPacks) { if (packageName in chosenPacks) return@withLock chosenPacks[packageName] }
+            val loaded = withContext(Dispatchers.IO) { packs.load(packageName) }
+            synchronized(chosenPacks) { chosenPacks[packageName] = loaded }
+            loaded
+        }
+    }
+
+    /** The icon [drawable] of [pack] as the picker shows it, in the icons' shape; null when it cannot be drawn. */
+    suspend fun preview(pack: LoadedPack, drawable: String, look: IconLook): ImageBitmap? = withContext(worker) {
+        val density = context.resources.displayMetrics.densityDpi
+        fromChoice(pack, drawable, look, density)?.asImageBitmap()
     }
 
     /** The loaded pack for [packageName], reading it on first use; changing pack empties the cache. */
@@ -304,6 +348,8 @@ class IconCache(
     fun forget(packageName: String) {
         // the chosen icon pack itself was updated: read it again, for every icon
         if (active.packageName == packageName) clear()
+        // a pack icons were chosen from was updated or removed: read it again (or fall back) for those icons
+        if (forgetChosen(packageName)) cache.evictAll()
         val prefix = "$packageName/"
         for (key in cache.snapshot().keys) if (key.startsWith(prefix)) cache.remove(key)
         _version.update { it + 1 }
@@ -313,6 +359,13 @@ class IconCache(
     fun clear() {
         cache.evictAll()
         active = Active(null, null)
+        synchronized(chosenPacks) { chosenPacks.clear() }
+    }
+
+    private fun forgetChosen(packageName: String): Boolean = synchronized(chosenPacks) {
+        val had = packageName in chosenPacks
+        chosenPacks.remove(packageName)
+        had
     }
 
     private companion object {

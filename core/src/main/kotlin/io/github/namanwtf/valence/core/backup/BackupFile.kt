@@ -42,6 +42,8 @@ data class BackupSettings(
     val wallpaperScroll: Boolean? = null,
     val addNewApps: Boolean? = null,
     val appNames: Map<String, String>? = null,
+    /** App key to `pack/drawable`, the icons chosen for single apps; checked by the app as it is restored. */
+    val iconChoices: Map<String, String>? = null,
 )
 
 /** A backup as read: the home layout (already repaired) and the settings, and the day it was made when the file says. */
@@ -153,11 +155,14 @@ object BackupFile {
             lockLayout = bool("lockLayout"),
             wallpaperScroll = bool("wallpaperScroll"),
             addNewApps = bool("addNewApps"),
-            appNames = field("appNames") { el ->
-                (el as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it } }?.toMap()
-            },
+            appNames = field("appNames") { el -> stringMap(el) },
+            iconChoices = field("iconChoices") { el -> stringMap(el) },
         )
     }
+
+    // a JSON object of strings; entries of any other type are left out
+    private fun stringMap(el: kotlinx.serialization.json.JsonElement): Map<String, String>? =
+        (el as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it } }?.toMap()
 
     /** All of [stream] when it holds at most [cap] bytes, else null (having read only [cap] + 1 bytes). */
     fun readCapped(stream: InputStream, cap: Int): ByteArray? {

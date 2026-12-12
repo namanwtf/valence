@@ -25,6 +25,12 @@ data class IconPackInfo(val packageName: String, val label: String)
 class LoadedPack(val packageName: String, private val res: Resources, val filter: AppFilter) {
     private val ids = HashMap<String, Int>()
 
+    /**
+     * The icons the pack offers to choose from, by drawable name, in the pack's own order: its `drawable.xml` list (packs
+     * keep alternatives there), else every icon its appfilter names. Read once; blocking.
+     */
+    val iconNames: List<String> by lazy { IconPacks.iconList(res, packageName) ?: filter.drawables.values.distinct().take(IconPacks.MAX_ICONS) }
+
     /** Whether the pack has a drawable called [name]. */
     fun has(name: String): Boolean = idOf(name) != 0
 
@@ -132,6 +138,35 @@ class IconPacks(private val context: Context) {
         /** More than any real pack's appfilter (the largest are a few megabytes as text). */
         private const val MAX_ASSET_BYTES = 8 * 1024 * 1024
         private const val MAX_ELEMENTS = 200_000
+
+        /** More icons than any pack offers; the picker shows at most these. */
+        const val MAX_ICONS = 20_000
+
+        private val ITEM_DRAWABLE = Regex("""<item[^>]*\sdrawable\s*=\s*"([^"]+)"""")
+
+        /** The pack's `drawable.xml` list (compiled, or as a plain asset), or null when it has none or it cannot be read. */
+        @SuppressLint("DiscouragedApi") // found by name, as every launcher does
+        internal fun iconList(res: Resources, packageName: String): List<String>? = try {
+            val id = res.getIdentifier("drawable", "xml", packageName)
+            val names = if (id != 0) {
+                val parser = res.getXml(id)
+                try {
+                    elements(parser).filter { it.first == "item" }.mapNotNull { it.second["drawable"] }
+                } finally {
+                    parser.close()
+                }
+            } else {
+                val bytes = try {
+                    res.assets.open("drawable.xml").use { readAtMost(it, MAX_ASSET_BYTES) }
+                } catch (e: java.io.FileNotFoundException) {
+                    null
+                }
+                bytes?.decodeToString()?.let { text -> ITEM_DRAWABLE.findAll(text).map { it.groupValues[1] }.toList() }
+            }
+            names?.map { it.removePrefix("@drawable/").trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_ICONS)?.takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            null
+        }
 
         /** The start tags of a compiled XML file with their attributes, at most [MAX_ELEMENTS]. */
         private fun elements(parser: XmlResourceParser): List<Pair<String, Map<String, String>>> {

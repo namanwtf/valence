@@ -16,6 +16,8 @@ data class Look(
     val hiddenApps: Set<String> = emptySet(),
     /** Apps the person renamed: [io.github.namanwtf.valence.core.AppKey] as text to the name they chose. */
     val appNames: Map<String, String> = emptyMap(),
+    /** Icons the person chose for single apps: app key as text to `pack/drawable` ([IconChoice]). */
+    val iconChoices: Map<String, String> = emptyMap(),
     /** What a swipe down on the home screen does. */
     val swipeDown: SwipeDown = SwipeDown.NOTIFICATIONS,
     val searchAtBottom: Boolean = false,
@@ -54,10 +56,8 @@ class Prefs(context: Context) {
         iconSizePercent = sp.getInt("iconSizePercent", 100).coerceIn(70, 130),
         iconPack = sp.getString("iconPack", null)?.takeIf { it.isNotEmpty() },
         hiddenApps = sp.getStringSet("hiddenApps", emptySet())!!.toSet(),
-        appNames = sp.getStringSet("appNames", emptySet())!!.mapNotNull { e ->
-            val at = e.indexOf(NAME_SEPARATOR)
-            if (at <= 0 || at == e.length - 1) null else e.substring(0, at) to e.substring(at + 1)
-        }.toMap(),
+        appNames = pairs(sp.getStringSet("appNames", emptySet())!!),
+        iconChoices = pairs(sp.getStringSet("iconChoices", emptySet())!!).filterValues { IconChoice.parse(it) != null },
         // before there was a choice it was on or off: that setting still counts until a choice is made
         swipeDown = sp.getString("swipeDown", null)?.let { n -> SwipeDown.entries.firstOrNull { it.name == n } }
             ?: if (sp.getBoolean("swipeDownForNotifications", true)) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING,
@@ -86,6 +86,7 @@ class Prefs(context: Context) {
             .putString("iconPack", next.iconPack)
             .putStringSet("hiddenApps", next.hiddenApps)
             .putStringSet("appNames", next.appNames.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
+            .putStringSet("iconChoices", next.iconChoices.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
             .putString("swipeDown", next.swipeDown.name)
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
@@ -123,3 +124,9 @@ fun cleanAppName(name: String): String {
 
 /** What a swipe down on the home screen does (D29). */
 enum class SwipeDown { NOTIFICATIONS, QUICK_SETTINGS, SEARCH, NOTHING }
+
+// app key and value, kept as one string each in a string set
+private fun pairs(entries: Set<String>): Map<String, String> = entries.mapNotNull { e ->
+    val at = e.indexOf(NAME_SEPARATOR)
+    if (at <= 0 || at == e.length - 1) null else e.substring(0, at) to e.substring(at + 1)
+}.toMap()

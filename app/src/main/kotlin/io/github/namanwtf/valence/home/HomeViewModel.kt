@@ -104,6 +104,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** The app whose name is being changed (its dialog is open), or null. */
     private val _renaming = MutableStateFlow<AppInfo?>(null)
     val renaming: StateFlow<AppInfo?> = _renaming
+
+    /** The app whose icon is being chosen (its picker is open), or null. */
+    private val _choosingIcon = MutableStateFlow<AppInfo?>(null)
+    val choosingIcon: StateFlow<AppInfo?> = _choosingIcon
     val ui: StateFlow<HomeUi> = _ui
 
     /** Apps for the drawer: hidden apps left out. */
@@ -138,11 +142,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 // an app that is updated is removed and added again: only drop it when it is really gone
                 val stillThere = runCatching { catalog.mainActivityOf(gone.packageName, catalog.userOf(gone.user) ?: return@collect) }.getOrNull()
                 if (stillThere == null) {
-                    if (_renaming.value?.key?.let { it.packageName == gone.packageName && it.user == gone.user } == true) _renaming.value = null
-                    // after any read under way: an app that read found and placed is taken off again, and forgotten
-                    loading.withLock {
-                        installs.forget(gone.packageName, gone.user)
-                        home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
+                    fun isGone(a: AppInfo?) = a?.key?.let { it.packageName == gone.packageName && it.user == gone.user } == true
+                    if (isGone(_renaming.value)) _renaming.value = null
+                    if (isGone(_choosingIcon.value)) _choosingIcon.value = null
+                    // after any read under way: an app that read found and placed is taken off again, and forgotten.
+                    // In a coroutine of its own, so this collector never waits and no uninstall is dropped from its queue.
+                    viewModelScope.launch {
+                        loading.withLock {
+                            installs.forget(gone.packageName, gone.user)
+                            home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
+                        }
                     }
                 }
                 if (gone.packageName == prefs.look.value.iconPack) checkIconPack()
@@ -153,6 +162,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             prefs.look.map { it.lockLayout }.distinctUntilChanged().filter { it }.collect {
                 _ui.update { it.copy(resizing = null, widgetPick = null) }
                 _renaming.value = null
+                _choosingIcon.value = null
             }
         }
         // a rename, a reset or a restore: every list of apps shows the new names
@@ -328,6 +338,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         trace("home intent, already on home: $alreadyOnHome")
         cancelPair()
         _renaming.value = null
+        _choosingIcon.value = null
         val wasOnNow = _ui.value.onNow
         _ui.update {
             when {
@@ -563,6 +574,35 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             look.copy(appNames = names)
         }
         _renaming.value = null
+    }
+
+    /** The installed icon packs, for the icon picker; read off the main thread. */
+    suspend fun installedIconPacks(): List<io.github.namanwtf.valence.data.IconPackInfo> =
+        withContext(Dispatchers.IO) { graph.iconPacks.installed() }
+
+    /** [pack]'s icons by name, for the icon picker; null when the pack cannot be read. */
+    suspend fun iconNamesOf(pack: String): Pair<io.github.namanwtf.valence.data.LoadedPack, List<String>>? {
+        val loaded = icons.packOf(pack) ?: return null
+        return loaded to withContext(Dispatchers.IO) { loaded.iconNames }
+    }
+
+    fun startIconChoice(app: AppInfo) {
+        if (locked) return
+        _choosingIcon.value = app
+    }
+
+    fun endIconChoice() {
+        _choosingIcon.value = null
+    }
+
+    /** Gives [app] the icon [choice], or its normal icon again when null (D31). */
+    fun setIcon(app: AppInfo, choice: io.github.namanwtf.valence.data.IconChoice?) {
+        if (locked) return endIconChoice()
+        val key = app.key.toString()
+        prefs.update { look ->
+            look.copy(iconChoices = if (choice == null) look.iconChoices - key else look.iconChoices + (key to choice.toString()))
+        }
+        _choosingIcon.value = null
     }
 
     /** The name Android gives [app], shown when renaming it. */

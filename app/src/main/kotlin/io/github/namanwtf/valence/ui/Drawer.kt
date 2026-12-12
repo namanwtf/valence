@@ -236,6 +236,7 @@ fun Drawer(
                 buildList {
                     if (!look.lockLayout) add(MenuAction("Add to home") { vm.addToHome(app) })
                     if (!look.lockLayout) add(MenuAction("Rename") { vm.startRename(app) })
+                    if (!look.lockLayout) add(MenuAction("Change icon") { vm.startIconChoice(app) })
                     add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
                     add(MenuAction("Hide") { vm.setHidden(app, true) })
                     if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })

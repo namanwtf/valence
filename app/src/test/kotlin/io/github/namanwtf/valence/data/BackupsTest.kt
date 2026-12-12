@@ -27,6 +27,7 @@ class BackupsTest {
         wallpaperScroll = false,
         addNewApps = false,
         appNames = mapOf("com.a/.Main#0" to "Mail", "com.b/.Main#10" to "Work chat"),
+        iconChoices = mapOf("com.a/.Main#0" to "com.example.pack/mail_alt"),
         demoCards = true,
         compatSeen = true,
     )
@@ -93,5 +94,19 @@ class BackupsTest {
         // older versions read the old switch: on when the shade comes down
         assertEquals(false, Backups.settingsOf(Look(swipeDown = SwipeDown.SEARCH)).swipeDownForNotifications)
         assertEquals(true, Backups.settingsOf(Look(swipeDown = SwipeDown.QUICK_SETTINGS)).swipeDownForNotifications)
+    }
+
+    @Test
+    fun restoredIconChoicesAreCheckedAndAlwaysWritten() {
+        val choices = mapOf(
+            "a/.A#0" to "com.example.pack/maps_alt",
+            "b/.B#0" to "com.example.pack/../../etc",
+            "c/.C#0" to "not a package/icon",
+            "d/.D#0" to "com.example.pack/",
+        )
+        val restored = Backups.applyTo(Look(), BackupSettings(iconChoices = choices)).iconChoices
+        assertEquals(mapOf("a/.A#0" to "com.example.pack/maps_alt"), restored)
+        assertEquals(emptyMap(), Backups.settingsOf(Look()).iconChoices)
+        assertEquals(emptyMap(), Backups.applyTo(Look(iconChoices = restored), Backups.settingsOf(Look())).iconChoices)
     }
 }

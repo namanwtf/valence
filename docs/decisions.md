@@ -502,3 +502,19 @@ before), quick settings, search (the drawer opens with the keyboard up, as on La
   memories have no Share (the feed shows none, but a provider could mark one later). Valence still sends nothing itself.
 - Not done, on purpose: a separate search box on the Now page. The search pill under the pages is on screen there
   already, and it searches memories too (D21).
+
+## D31. Choosing one app's icon
+
+Long-press an app (home screen, folder or drawer) and choose Change icon: a sheet lists the installed icon packs and
+the chosen pack's icons, the ones that look like the app first (its name and package words in the icon's name), with a
+search over the rest. Tapping one uses it for that app everywhere; "Use app's own" goes back.
+
+- What is kept: app key to `pack/drawable`, in settings and in backups. Both parts are checked as they are read back
+  (package and resource-name characters only), so a hand-edited backup cannot point at anything else.
+- A choice wins over the home screen's icon pack and over themed icons for that app. It is drawn like a pack icon, in
+  the chosen shape. A pack that is uninstalled, or a drawable it no longer has, falls back to the normal icon quietly; the
+  choice stays and comes back if the pack does.
+- Which icons a pack offers: its `drawable.xml` list, where packs keep alternatives, else every icon its appfilter names
+  (at most 20,000). Icons are drawn as they come into view, two at a time off the main thread, and kept in the icon cache.
+- Packs are found as before (D9), through the intents in the manifest's `<queries>`: no new permission.
+- Not offered while the home screen is locked (D26).

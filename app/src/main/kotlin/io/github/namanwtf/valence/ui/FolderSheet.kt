@@ -106,6 +106,7 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
                                 buildList {
                                     if (!locked) add(MenuAction("Take out of folder") { vm.takeOutOfFolder(screen, folder.id, app.key) })
                                     if (!locked) add(MenuAction("Rename") { vm.startRename(app) })
+                                    if (!locked) add(MenuAction("Change icon") { vm.startIconChoice(app) })
                                     add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
                                 }
                             },
