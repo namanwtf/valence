@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (in development)
+
+**Now page: Engram's Discover**
+- The page left of the home screen is now a feed from Engram: a greeting and the date, the cards that need you, then your memories (saved pages, screenshots, photos, notes, voice notes, events) by day, with what is coming up first.
+- Pictures from your memories show in the feed. They are read from Engram only while the page is open and kept in memory, never written to storage.
+- More memories are read as you scroll, and the feed ends ("You're all caught up") instead of going on forever. Pull down to read it again. Hide a memory from the feed with its ⋮ menu; tap one to open Engram.
+- Unfolded, the cards sit on one side of the hinge and the feed on the other.
+
 ## 0.1.0
 
 The first release. Valence is a home app written from scratch for foldables first. Nothing is sent over the network, and nothing runs in the background unless you turn on notification dots.

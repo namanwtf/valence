@@ -29,7 +29,10 @@ class ModelsTest {
 
     @Test fun itemWithOnlyAnIdGetsDefaults() {
         assertEquals(
-            Item(id = "x", kind = ItemKind.OTHER, sensitivity = Sensitivity.SENSITIVE, people = emptyList()),
+            Item(
+                id = "x", kind = ItemKind.OTHER, sensitivity = Sensitivity.SENSITIVE, people = emptyList(),
+                attachments = listOf(Attachment("engram://file/1")),
+            ),
             CosmosJson.decodeFromString(Item.serializer(), """{"id":"x","attachments":[{"uri":"engram://file/1"}],"people":null}"""),
         )
     }

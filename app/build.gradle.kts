@@ -5,7 +5,7 @@ plugins {
 }
 
 // Versioning: a versionName ending in "-dev" is built and verified by CI but never published as a release.
-val valenceVersionName = "0.1.0"
+val valenceVersionName = "0.2.0-dev"
 val valenceVersionCode = 1
 
 // Cosmos Link trust (spec section 4): the providers Valence binds to, pinned by package and signing certificate. The release

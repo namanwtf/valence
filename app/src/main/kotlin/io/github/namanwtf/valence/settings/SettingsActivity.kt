@@ -266,12 +266,12 @@ private fun SettingsScreen(onBack: () -> Unit) {
             item {
                 Toggle(
                     "Now page",
-                    "A page left of home with what needs you: replies owed, follow-ups, travel. It needs Engram, the Cosmos memory app; Valence reads none of your messages for it.",
+                    "A page left of home with what needs you and the things you saved, like a Discover feed. It needs Engram, the Cosmos memory app; Valence reads none of your messages for it.",
                     look.nowPage,
                 ) { v -> update { it.copy(nowPage = v) } }
             }
             if (BuildConfig.BUILD_TYPE != "release") {
-                item { Toggle("Sample cards (test build)", "Shows made-up cards, to try the Now page without Engram", look.demoCards) { v -> update { it.copy(demoCards = v) } } }
+                item { Toggle("Sample cards and memories (test build)", "Shows made-up cards and memories, to try the Now page without Engram", look.demoCards) { v -> update { it.copy(demoCards = v) } } }
             }
 
             val hidden = apps.filter { it.key.toString() in look.hiddenApps }

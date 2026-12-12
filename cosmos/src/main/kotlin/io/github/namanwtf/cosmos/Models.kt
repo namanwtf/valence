@@ -76,8 +76,15 @@ data class Card(
 )
 
 /**
+ * A file that belongs to an [Item] (a photo, a screenshot): read with the provider's `open(uri)`. [size] is in bytes, 0 when
+ * the provider did not say.
+ */
+@Serializable
+data class Attachment(val uri: String, val mime: String = "", val size: Long = 0)
+
+/**
  * A memory entry (`memory.search`, `memory.get`). Times are Unix epoch milliseconds; [snippet] and [score] are only set in
- * search results. Attachments are not modelled yet and are ignored.
+ * search results. An attachment that does not decode or has a blank uri is dropped; the item is kept.
  */
 @Serializable
 data class Item(
@@ -92,6 +99,7 @@ data class Item(
     val sensitivity: Sensitivity = Sensitivity.SENSITIVE,
     val snippet: String? = null,
     val score: Double? = null,
+    @Serializable(with = AttachmentsSerializer::class) val attachments: List<Attachment> = emptyList(),
 )
 
 /** A tool a provider offers (`tools/list`). Its input schema is not kept: this client knows the tools it calls. */
@@ -147,6 +155,24 @@ internal object ActionsSerializer : KSerializer<List<CardAction>> {
         return array.mapNotNull { entry ->
             try {
                 decoder.json.decodeFromJsonElement(CardAction.serializer(), entry).takeIf { it.id.isNotBlank() }
+            } catch (_: IllegalArgumentException) { // includes SerializationException
+                null
+            }
+        }
+    }
+}
+
+/** Reads a list of [Attachment]s entry by entry, dropping entries that do not decode or have a blank uri; a non-array is empty. */
+internal object AttachmentsSerializer : KSerializer<List<Attachment>> {
+    private val list = ListSerializer(Attachment.serializer())
+    override val descriptor = list.descriptor
+    override fun serialize(encoder: Encoder, value: List<Attachment>) = list.serialize(encoder, value)
+    override fun deserialize(decoder: Decoder): List<Attachment> {
+        if (decoder !is JsonDecoder) return list.deserialize(decoder)
+        val array = decoder.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return array.mapNotNull { entry ->
+            try {
+                decoder.json.decodeFromJsonElement(Attachment.serializer(), entry).takeIf { it.uri.isNotBlank() }
             } catch (_: IllegalArgumentException) { // includes SerializationException
                 null
             }

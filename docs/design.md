@@ -69,9 +69,10 @@ flickers.
 
 ## Now screen
 
-The left-most page. At most five cards (replies owed, follow-ups, travel; later meetings, bills, parcels), each with the reason
-it appeared, dismiss and snooze, sensitive cards blurred until tapped, two columns on the inner screen. Data comes only through
-Cosmos Link from Engram (`cards.list`, `cards.act`); Valence reads no notifications for it. Without Engram the page explains
+The left-most page, Engram's Discover (D19): a greeting and the date, then at most five cards (replies owed, follow-ups, travel; later meetings, bills, parcels), each with the reason
+it appeared, dismiss and snooze, sensitive cards blurred until tapped, then Engram's memories by day with their pictures, read page
+by page as you scroll until the feed ends; the cards and the feed sit either side of the hinge on the inner screen. Data
+comes only through Cosmos Link from Engram (`cards.list`, `cards.act`, `memory.search`, `open`); Valence reads no notifications for it. Without Engram the page explains
 what it would show; test builds have clearly labelled sample cards for trying it out. Search asking Engram
 (`memory.search`) is planned. A long press on the search bar opens Atom as the assistant; "Ask Atom about…" in the results
 hands the typed words to Atom's composer with a plain intent.

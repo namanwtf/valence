@@ -174,6 +174,20 @@ case "$report" in
   shown) fail "the compatibility report did not go away when 'Got it' was tapped" ;;
   absent) [ "$expect_report" = 0 ] || fail "the compatibility report was on screen earlier but could not be found to dismiss" ;;
 esac
+# The Now page, left of the first page: a swipe right shows it (its header greets by the time of day), a swipe left goes back.
+adb shell input swipe $((w * 2 / 10)) $((h / 2)) $((w * 9 / 10)) $((h / 2)) 300
+sleep 2
+for n in 1 2 3; do
+  dump_past_crashes now
+  has now "Now" && grep -q 'text="Good [a-z]*' "$out/now.xml" && break
+  [ "$n" = 3 ] || sleep 2
+done
+has now "Now" || fail "a swipe right did not show the Now page"
+grep -q 'text="Good [a-z]*' "$out/now.xml" || fail "the Now page shows no header"
+shot now
+adb shell input swipe $((w * 8 / 10)) $((h / 2)) $((w / 10)) $((h / 2)) 300
+sleep 2
+echo "now page shown"
 adb shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 250
 sleep 2
 dump drawer

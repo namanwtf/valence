@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,67 +53,75 @@ import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.now.NowModel
 import io.github.namanwtf.valence.now.NowResult
 import io.github.namanwtf.valence.now.NowUi
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.namanwtf.cosmos.FeedRules
+import io.github.namanwtf.cosmos.Item
+import io.github.namanwtf.cosmos.ItemKind
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * The Now page, left of the first home page: at most five cards from Engram, each saying why it is here. Sensitive ones stay
- * blurred until tapped. Quiet when there is nothing: no filler, no feed. Two columns when the screen is unfolded.
+ * The Now page, left of the first home page: Engram's Discover. A header with the day, at most five cards that need you
+ * (each saying why it is here; sensitive ones blurred until tapped), then your memories by day, with what is coming up
+ * first, read page by page as you scroll, until the feed ends. Nothing is shown that Engram did not send; pull down to read
+ * it again. Unfolded, the cards sit on one side of the hinge and the feed on the other.
  */
 @Composable
 fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modifier = Modifier) {
     var confirm by remember { mutableStateOf<Pair<Card, CardAction>?>(null) }
     val approve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refresh(force = true) }
+    val context = LocalContext.current
     LaunchedEffect(ui.note) {
         if (ui.note != null) {
             delay(4000)
             model.clearNote()
         }
     }
-    Column(modifier.fillMaxSize().semantics { contentDescription = "Now" }) {
-        Text("Now", style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize, textAlign = androidx.compose.ui.text.style.TextAlign.Start), modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp))
-        val empty: String? = when (val r = ui.result) {
-            null -> if (ui.loading) null else ""
-            NowResult.NoProvider -> "Replies you owe, things you promised and trips coming up will appear here from Engram, the Cosmos memory app, once it offers them to Valence. Valence reads none of your messages for this."
-            NowResult.Locked -> "Engram is locked. Open it to see your cards here."
-            is NowResult.NeedsApproval -> "Engram is waiting for you to let Valence show its cards."
-            NowResult.NotAllowed -> "Engram does not let Valence show its cards. You can change that in Engram's privacy settings."
-            is NowResult.Failed -> "Engram did not answer this time."
-            is NowResult.Cards -> if (ui.cards.isEmpty()) "Nothing needs you right now." else null
-        }
-        if (empty != null) {
-            if (empty.isNotEmpty()) Quiet(empty)
-            // the last card acted on may have been the only one: what happened still shows
-            if (ui.note != null) Quiet(ui.note)
-            val r = ui.result
-            if (r is NowResult.NeedsApproval && r.approve != null) {
-                FilledTonalButton(
-                    onClick = { runCatching { approve.launch(r.approve) } },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                ) { Text("Allow in Engram") }
+    val openProvider: () -> Unit = {
+        ui.provider?.let { pkg -> context.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { context.startActivity(it) } } }
+    }
+    val top: LazyListScope.() -> Unit = {
+        item(key = "header") { Header() }
+        forYou(ui, model, onApprove = { runCatching { approve.launch(it) } }, onConfirm = { confirm = it })
+    }
+    val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider) }
+    PullToRefreshBox(
+        isRefreshing = ui.loading,
+        onRefresh = { model.refresh(force = true) },
+        modifier = modifier.fillMaxSize().semantics { contentDescription = "Now" },
+    ) {
+        if (ranges.size >= 2) {
+            // unfolded: what needs you on one side of the hinge, the feed on the other
+            Panes(ranges, Modifier.fillMaxSize()) { col ->
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
+                    if (col == 0) top() else {
+                        item(key = "feed-top") { Spacer(Modifier.height(72.dp)) }
+                        feed()
+                    }
+                }
             }
         } else {
-            // at most five cards: plain columns, one per pane (two either side of the hinge when unfolded)
-            Panes(ranges, Modifier.weight(1f).fillMaxWidth()) { col ->
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ui.cards.filterIndexed { i, _ -> i % ranges.size == col }.forEach { card ->
-                        key(card.id) {
-                            NowCard(
-                                card = card,
-                                hidden = CardRules.isBlurredUntilTapped(card) && card.id !in ui.revealed,
-                                onReveal = { model.reveal(card.id) },
-                                onAction = { a -> if (a.needsConfirm) confirm = card to a else model.act(card, a) },
-                                onDismiss = { model.dismiss(card) },
-                                onSnooze = { until -> model.snooze(card, until) },
-                                modifier = Modifier,
-                            )
-                        }
-                    }
-                    if (col == 0 && ui.note != null) Quiet(ui.note)
-                    Spacer(Modifier.height(16.dp))
-                }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
+                top()
+                feed()
             }
         }
     }
@@ -127,12 +136,165 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     }
 }
 
+/** The day, large, and a greeting for the time of day. Read again each minute while shown. */
+@Composable
+private fun Header() {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L - now % 60_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val date = remember(now / 60_000L) { DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString() }
+    val hour = remember(now / 60_000L) { java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        in 17..21 -> "Good evening"
+        else -> "Good night"
+    }
+    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp).semantics(mergeDescendants = true) {}) {
+        Text(greeting, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize, textAlign = TextAlign.Start))
+        Text(date, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize, lineHeight = MaterialTheme.typography.headlineMedium.lineHeight, textAlign = TextAlign.Start))
+    }
+}
+
+/** The cards that need you, or a quiet line saying why there are none. */
+private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android.content.Intent) -> Unit, onConfirm: (Pair<Card, CardAction>) -> Unit) {
+    val empty: String? = when (ui.result) {
+        null -> if (ui.loading) null else ""
+        NowResult.NoProvider -> "Replies you owe, things you promised, trips coming up and the things you saved will appear here from Engram, the Cosmos memory app, once it offers them to Valence. Valence reads none of your messages for this."
+        NowResult.Locked -> "Engram is locked. Open it to see your cards and memories here."
+        is NowResult.NeedsApproval -> "Engram is waiting for you to let Valence show its cards and memories."
+        NowResult.NotAllowed -> "Engram does not let Valence show its cards. You can change that in Engram's privacy settings."
+        is NowResult.Failed -> "Engram did not answer this time. Pull down to try again."
+        is NowResult.Cards -> null
+    }
+    if (empty != null) {
+        if (empty.isNotEmpty()) item(key = "quiet") { Quiet(empty) }
+        val r = ui.result
+        if (r is NowResult.NeedsApproval && r.approve != null) {
+            item(key = "approve") {
+                FilledTonalButton(onClick = { onApprove(r.approve) }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Allow in Engram") }
+            }
+        }
+    } else if (ui.cards.isNotEmpty()) {
+        item(key = "for-you") { SectionTitle("For you") }
+        items(ui.cards, key = { "card:" + it.id }) { card ->
+            NowCard(
+                card = card,
+                hidden = CardRules.isBlurredUntilTapped(card) && card.id !in ui.revealed,
+                onReveal = { model.reveal(card.id) },
+                onAction = { a -> if (a.needsConfirm) onConfirm(card to a) else model.act(card, a) },
+                onDismiss = { model.dismiss(card) },
+                onSnooze = { until -> model.snooze(card, until) },
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+    }
+    if (ui.note != null) item(key = "note") { Quiet(ui.note) }
+}
+
+/** The memories, by section, then the feed's end: the next page is read when the end comes into view. */
+private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit) {
+    if (ui.result !is NowResult.Cards) return
+    for (section in ui.sections) {
+        item(key = "section:" + section.title) { SectionTitle(section.title) }
+        items(section.items, key = { "item:" + it.id }) { item ->
+            MemoryCard(item, model, onOpen = openProvider, modifier = Modifier.padding(bottom = 12.dp))
+        }
+    }
+    item(key = "feed-end") {
+        when {
+            ui.feedMore -> {
+                LaunchedEffect(ui.sections) { model.loadMore() }
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    if (ui.feedLoading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                }
+            }
+            ui.feedLoading -> Unit
+            ui.sections.isEmpty() && ui.cards.isEmpty() -> Quiet("Nothing needs you right now, and Engram has nothing to show yet.")
+            ui.sections.isNotEmpty() -> Quiet("You're all caught up.")
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize, fontWeight = FontWeight.Medium, textAlign = TextAlign.Start),
+        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 8.dp).semantics { heading() },
+    )
+}
+
+private fun kindLabel(kind: ItemKind) = when (kind) {
+    ItemKind.NOTE -> "Note"
+    ItemKind.MESSAGE -> "Message"
+    ItemKind.SCREENSHOT -> "Screenshot"
+    ItemKind.PHOTO -> "Photo"
+    ItemKind.VOICE -> "Voice note"
+    ItemKind.WEB -> "Saved page"
+    ItemKind.EVENT -> "Event"
+    ItemKind.OTHER -> "Memory"
+}
+
+/** One memory: its picture if it has one, what it is and when, its title and a few lines of it. */
+@Composable
+private fun MemoryCard(item: Item, model: NowModel, onOpen: () -> Unit, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    val widthPx = with(LocalDensity.current) { 360.dp.roundToPx() }
+    val picture by produceState<ImageBitmap?>(null, item.id) { value = model.picture(item, widthPx) }
+    val now = remember { System.currentTimeMillis() }
+    val due = item.dueAt
+    val meta = buildList {
+        add(FeedRules.site(item) ?: kindLabel(item.kind))
+        add(if (due != null && due > now) "due " + DateUtils.getRelativeTimeSpanString(due, now, DateUtils.MINUTE_IN_MILLIS) else DateUtils.getRelativeTimeSpanString(item.createdAt, now, DateUtils.MINUTE_IN_MILLIS).toString())
+    }.joinToString(" · ")
+    val body = item.snippet?.takeIf { it.isNotBlank() } ?: item.text
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(scheme.surfaceContainer.copy(alpha = 0.92f))
+            .clickable(enabled = model.canOpen, onClickLabel = "Open in Engram", onClick = onOpen),
+    ) {
+        if (FeedRules.picture(item) != null) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(scheme.surfaceContainerHighest)) {
+                picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+        }
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(meta, style = MaterialTheme.typography.labelLarge, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More for this memory", tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                    if (model.canOpen) DropdownMenuItem(text = { Text("Open in Engram") }, onClick = { menu = false; onOpen() })
+                    DropdownMenuItem(text = { Text("Hide from Now") }, onClick = { menu = false; model.hide(item) })
+                }
+            }
+        }
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+            if (item.title.isNotBlank()) Text(item.title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (item.people.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("With " + item.people.take(3).joinToString(", "), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Quiet(text: String) {
     Text(text, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight, textAlign = androidx.compose.ui.text.style.TextAlign.Start), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
-private fun kindLabel(kind: CardKind) = when (kind) {
+private fun cardKindLabel(kind: CardKind) = when (kind) {
     CardKind.REPLY_OWED -> "Reply owed"
     CardKind.FOLLOW_UP -> "Follow-up"
     CardKind.TRAVEL -> "Travel"
@@ -160,7 +322,7 @@ private fun NowCard(
             .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(kindLabel(card.kind), style = MaterialTheme.typography.labelLarge, color = scheme.primary, modifier = Modifier.weight(1f))
+            Text(cardKindLabel(card.kind), style = MaterialTheme.typography.labelLarge, color = scheme.primary, modifier = Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) {
                     Icon(painterResource(R.drawable.ic_more), contentDescription = "Snooze or dismiss", tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))

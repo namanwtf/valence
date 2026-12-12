@@ -286,3 +286,19 @@ released now, so it can be tried on a real foldable. These come in a later versi
 Until Engram ships its Link service, a release's Now page shows its one quiet sentence. Versions after 0.1.0 are named
 `x.y.z-dev` while in development; the release workflow publishes only versions without `-dev`, and never one whose tag
 already exists. Each release also raises `valenceVersionCode`, or Android and Obtainium will not update.
+
+## D19. The Now page becomes Engram's Discover (owner's request)
+
+The owner asked for a page like Google Discover, filled by Engram. It keeps the brief's attention rules:
+- The cards that need you stay at most five, first, as in D10.
+- Below them, Engram's memories (`memory.search` with an empty query: its newest items, the same reads Engram already
+  grants Valence) in sections: Coming up (due in the next 14 days), Today, Yesterday, This week, Earlier. Sensitive items
+  are left out (Valence is not granted them, and a feed shows nothing that would need blurring).
+- The feed has an end: pages of 20 are read only when the end of what is shown comes into view, up to 200 items, then
+  "You're all caught up". Nothing is read in the background or ahead of time; pulling down reads it again.
+- Pictures come over Cosmos Link `open(uri)`, at most two at a time (Engram serves four), 8 MB at most each, read wholly
+  into memory and decoded scaled down. Engram sends them decrypted, so they are never written to disk; the cache is
+  emptied when Engram is locked, not allowed or gone.
+- A tap opens Engram (it has no link to one memory yet). "Hide from Now" hides a memory on this phone for 30 days, like
+  dismissing a card; it stays in Engram.
+- Unfolded, the cards are on one side of the hinge and the feed on the other.

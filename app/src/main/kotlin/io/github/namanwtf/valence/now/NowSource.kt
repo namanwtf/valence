@@ -3,6 +3,7 @@ package io.github.namanwtf.valence.now
 import android.content.Intent
 import io.github.namanwtf.cosmos.Card
 import io.github.namanwtf.cosmos.CardAction
+import io.github.namanwtf.cosmos.Item
 
 /** What the Now page can show, from whichever source provides cards. */
 sealed interface NowResult {
@@ -24,6 +25,13 @@ sealed interface NowResult {
     data class Failed(val message: String) : NowResult
 }
 
+/** One page of the Discover feed, or why there is none ([reason] is never [NowResult.Cards]). */
+sealed interface FeedResult {
+    data class Page(val items: List<Item>, val nextCursor: String?) : FeedResult
+
+    data class Unavailable(val reason: NowResult) : FeedResult
+}
+
 /** What acting on a card did. */
 sealed interface ActOutcome {
     data object Done : ActOutcome
@@ -40,7 +48,16 @@ sealed interface ActOutcome {
  * in the background.
  */
 interface NowSource {
+    /** The provider's package, opened when the person taps a memory; null for made-up samples. */
+    val packageName: String?
+
     suspend fun cards(): NowResult
 
     suspend fun act(card: Card, action: CardAction): ActOutcome
+
+    /** A page of memories for the Discover feed, newest first, from [cursor] (null for the first page). */
+    suspend fun feed(cursor: String?): FeedResult
+
+    /** The bytes of an item's picture ([uri] of one of its attachments), at most [maxBytes]; null if it cannot be read now. */
+    suspend fun picture(uri: String, maxBytes: Long): ByteArray?
 }

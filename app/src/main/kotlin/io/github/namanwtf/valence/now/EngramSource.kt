@@ -5,6 +5,7 @@ import io.github.namanwtf.cosmos.ActResult
 import io.github.namanwtf.cosmos.Card
 import io.github.namanwtf.cosmos.CardAction
 import io.github.namanwtf.cosmos.CardRules
+import io.github.namanwtf.cosmos.FeedRules
 import io.github.namanwtf.cosmos.LinkClient
 import io.github.namanwtf.cosmos.LinkError
 import io.github.namanwtf.cosmos.LinkResult
@@ -22,8 +23,13 @@ import kotlinx.coroutines.withContext
  * minute later; Engram decides what is a card, Valence only shows them.
  */
 class EngramSource(private val connection: LinkConnection, private val providerPackage: String) : NowSource {
+    override val packageName: String get() = providerPackage
+
     /** One Link session per binding: a new binding (after the idle minute, or after Engram restarted) starts with `initialize`. */
     private class Session(val generation: Long, val client: LinkClient)
+
+    /** The binding the current session runs on, for reading files on it. */
+    private val generation: Long? get() = session?.generation
 
     private val sessionLock = Mutex()
     private var session: Session? = null
@@ -69,6 +75,25 @@ class EngramSource(private val connection: LinkConnection, private val providerP
             }
             is LinkResult.Err -> ActOutcome.Failed(if (r.error is LinkError.Locked) "Engram is locked" else "Engram could not do it")
         }
+    }
+
+    override suspend fun feed(cursor: String?): FeedResult = withContext(Dispatchers.IO) {
+        val client = when (val s = session()) {
+            is LinkResult.Err -> return@withContext FeedResult.Unavailable(failure(s.error))
+            is LinkResult.Ok -> s.value
+        }
+        // an empty query is Engram's newest memories, page by page
+        when (val r = client.memorySearch("", limit = FeedRules.PAGE, cursor = cursor)) {
+            is LinkResult.Ok -> FeedResult.Page(r.value.items, r.value.nextCursor)
+            is LinkResult.Err -> FeedResult.Unavailable(failure(r.error))
+        }
+    }
+
+    override suspend fun picture(uri: String, maxBytes: Long): ByteArray? {
+        // files are read on the binding the session runs on; with none, there is nothing to read them from yet
+        if (session() is LinkResult.Err) return null
+        val gen = sessionLock.withLock { generation } ?: return null
+        return connection.readFile(uri, gen, maxBytes)
     }
 
     private fun failure(e: LinkError): NowResult = when (e) {
