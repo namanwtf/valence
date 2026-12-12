@@ -45,8 +45,8 @@ data class NowUi(
     /** Counts the pages read, so the end of the feed asks for the next one even when a page added nothing to show. */
     val feedPages: Int = 0,
     /**
-     * Changes each time the page is shown and when the screen goes off: pictures are asked for again (from memory when they
-     * are still there), and pictures on screen let go when the screen goes off, so nothing decrypted is held while it is off.
+     * Changes each time the page comes back on screen, and when the screen goes off: pictures are asked for again (from
+     * memory when they are still there), and the next drawing after the screen comes back drops the ones read before.
      */
     val round: Int = 0,
     /** The provider's package, opened when a memory is tapped; null for samples. */
@@ -97,8 +97,9 @@ class NowModel(
      */
     fun refresh(force: Boolean = false) {
         active = true
+        // back from another page or a stopped screen: a new round (not on a pull while shown, which would only churn reads)
+        if (!shown.value) _ui.update { it.copy(round = it.round + 1) }
         shown.value = true
-        _ui.update { it.copy(round = it.round + 1) }
         val now = clock()
         if (!force && now - lastLoad < FRESH_FOR && _ui.value.result is NowResult.Cards) {
             applyRules()
@@ -138,7 +139,12 @@ class NowModel(
         if (!FeedRules.mayLoadMore(feedItems.size, feedCursor)) return
         val src = lastSource ?: return
         val epoch = feedEpoch
-        feedJob = scope.launch { loadFeed(src, first = false, epoch) }
+        val earlier = draining
+        draining = emptyList()
+        feedJob = scope.launch {
+            earlier.forEach { it.cancelAndJoin() } // a load a stop gave up on may still be running in the provider
+            loadFeed(src, first = false, epoch)
+        }
     }
 
     /** "Try again" at the end of the feed: the page that failed, or the whole page if the first one did. */
@@ -245,7 +251,7 @@ class NowModel(
         active = false
         shown.value = false
         feedEpoch += 1
-        draining = draining + listOfNotNull(job, feedJob)
+        draining = draining.filter { it.isActive } + listOfNotNull(job, feedJob)
         draining.forEach { it.cancel() }
         job = null
         feedJob = null

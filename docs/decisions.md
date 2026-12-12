@@ -303,9 +303,10 @@ The owner asked for a page like Google Discover, filled by Engram. It keeps the 
 - Pictures come over Cosmos Link `open(uri)`, at most two at a time (Engram serves four), 8 MB at most each, read wholly
   into memory and decoded scaled down to fill their box, at most twice its pixels. A read given up on (scrolled away, or
   too slow) closes its pipe at once, so it does not hold one of Engram's file slots. Engram sends them decrypted, so they
-  are never written to disk. When the screen goes off they are let go of, by the cache and by the cards on screen, and read
-  again when the page is next shown; also when Engram is locked, not allowed or gone. A refresh waits for any request
-  still running in Engram, including one given up on when the screen went off.
+  are never written to disk. When the screen goes off the cache is emptied (the cards drawn on screen keep theirs until the
+  page is next drawn, when they are read again), and so is everything when Engram is locked, not allowed or gone. A
+  refresh, and the next page, wait for any request still running in Engram, including one given up on when the screen
+  went off.
 - A tap opens Engram (it has no link to one memory yet). "Hide from Now" hides a memory on this phone for 30 days, like
   dismissing a card; it stays in Engram.
 - Unfolded, the cards are on one side of the hinge and the feed on the other.
