@@ -67,12 +67,15 @@ fun DragLayer(drag: DragController) {
             }
         }
         val icon = drag.icon ?: return@Box
-        val lift by animateFloatAsState(if (drag.hovering == Hover.OnRemove) 0.85f else 1.12f, label = "lift")
-        val size = with(LocalDensity.current) { drag.iconSizePx.toDp() }
+        // an icon is lifted a little larger; a widget, already large, only a little
+        val up = if (drag.iconHeightPx > drag.iconSizePx * 1.2f || drag.iconSizePx > drag.iconHeightPx * 1.2f) 1.03f else 1.12f
+        val lift by animateFloatAsState(if (drag.hovering == Hover.OnRemove) 0.85f else up, label = "lift")
+        val width = with(LocalDensity.current) { drag.iconSizePx.toDp() }
+        val height = with(LocalDensity.current) { drag.iconHeightPx.toDp() }
         Box(
             Modifier
                 .offset { (drag.pointer + drag.grab).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
-                .size(size)
+                .size(width, height)
                 .graphicsLayer {
                     scaleX = lift
                     scaleY = lift

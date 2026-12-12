@@ -2,6 +2,7 @@ package io.github.namanwtf.valence.data
 
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.HomeEdits
+import io.github.namanwtf.valence.core.WidgetItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -38,13 +40,28 @@ class HomeRepository(private val store: LayoutStore) {
         scope.launch { _doc.drop(1).debounce(500).collect { write(it) } }
     }
 
+    /** Told of the widgets an edit took off every screen, so their app widget ids are freed. */
+    var onWidgetsGone: ((List<WidgetItem>) -> Unit)? = null
+
     /** Applies [change]; a null result (an edit that does not apply) leaves the layout as it was. */
-    fun edit(change: (HomeDoc) -> HomeDoc?) = _doc.update { change(it) ?: it }
+    fun edit(change: (HomeDoc) -> HomeDoc?) {
+        var before: HomeDoc? = null
+        var after: HomeDoc? = null
+        _doc.update { d -> (change(d) ?: d).also { before = d; after = it } }
+        gone(before, after)
+    }
 
     /** Replaces the whole layout (a restored backup): the home screen shows it at once, and it is written at once. */
     fun replace(doc: HomeDoc) {
-        _doc.value = doc
+        val before = _doc.getAndUpdate { doc }
+        gone(before, doc)
         scope.launch { write(doc) }
+    }
+
+    private fun gone(before: HomeDoc?, after: HomeDoc?) {
+        if (before == null || after == null || before === after) return
+        val removed = HomeEdits.removedWidgets(before, after)
+        if (removed.isNotEmpty()) onWidgetsGone?.invoke(removed)
     }
 
     /** Writes the layout now (when the home screen stops); blocks for the few milliseconds a write takes. */

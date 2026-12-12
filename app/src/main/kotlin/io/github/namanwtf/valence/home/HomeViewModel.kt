@@ -8,7 +8,15 @@ import android.util.Log
 import android.view.View
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Intent
 import io.github.namanwtf.valence.core.AppItem
+import io.github.namanwtf.valence.core.Cell
+import io.github.namanwtf.valence.core.Span
+import io.github.namanwtf.valence.core.WidgetItem
+import io.github.namanwtf.valence.data.WidgetChoice
+import io.github.namanwtf.valence.data.Widgets
 import io.github.namanwtf.valence.core.Continuity
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.ScreenClass
@@ -27,7 +35,9 @@ import kotlinx.coroutines.withContext
 import io.github.namanwtf.valence.now.NowMemory
 import io.github.namanwtf.valence.now.NowModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -52,8 +62,23 @@ data class HomeUi(
     val openFolder: String? = null,
     /** The Now page is showing (left of the first home page). */
     val onNow: Boolean = false,
+    /** The widget list is open; a widget chosen goes to [WidgetPick.cell] when it fits there. */
+    val widgetPick: WidgetPick? = null,
+    /** The widget whose size is being changed (its frame and handles are shown). */
+    val resizing: String? = null,
 ) {
     fun page(c: ScreenClass = screen): Int = pages[c] ?: 0
+}
+
+data class WidgetPick(val cell: Cell?)
+
+/** The next step of adding a widget, for the home activity to take. */
+sealed interface WidgetStep {
+    /** The user is asked once to let Valence add widgets (the system's own dialog). */
+    data class AskToBind(val intent: Intent) : WidgetStep
+    /** The widget's own setup screen, when it is added ([again] false) or from its menu later ([again] true). */
+    data class Configure(val appWidgetId: Int, val again: Boolean = false) : WidgetStep
+    data object Done : WidgetStep
 }
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -116,6 +141,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onStart() {
+        widgets.startListening()
+        // ids left from a setup that never finished (the process was stopped half way) are given back
+        viewModelScope.launch(Dispatchers.Default) {
+            val used = home.doc.value.items.values.mapNotNullTo(HashSet()) { (it as? WidgetItem)?.appWidgetId }
+            widgets.deleteUnused(used, keep = setup?.appWidgetId)
+        }
         catalog.start()
         refreshApps()
         checkAtom()
@@ -139,6 +170,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onStop() {
+        widgets.stopListening()
         now.onHidden()
         link?.close()
         catalog.stop()
@@ -209,6 +241,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         trace("home intent, already on home: $alreadyOnHome")
         _ui.update {
             when {
+                it.resizing != null || it.widgetPick != null -> it.copy(resizing = null, widgetPick = null)
                 !alreadyOnHome -> it.copy(openFolder = null, drawerOpen = false, focusSearch = false, query = "")
                 it.openFolder != null -> it.copy(openFolder = null)
                 it.drawerOpen -> it.copy(drawerOpen = false, focusSearch = false, query = "")
@@ -220,6 +253,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Back: close the folder or the drawer. Returns false when there was nothing to close. */
     fun onBack(): Boolean {
         val ui = _ui.value
+        if (ui.resizing != null || ui.widgetPick != null) {
+            _ui.update { it.copy(resizing = null, widgetPick = null) }
+            return true
+        }
         if (ui.openFolder == null && !ui.drawerOpen) return false
         onHomeIntent(alreadyOnHome = true)
         return true
@@ -239,6 +276,96 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         trace("drop ${what::class.simpleName} on ${where::class.simpleName}")
         edit { d -> Drops.apply(edits, d, _ui.value.screen, what, where) }
     }
+
+    val widgets = graph.widgets
+
+    /** A widget being added: its id is allocated, it is not on the home screen yet. */
+    private class Setup(val appWidgetId: Int, val choice: WidgetChoice, val cell: Cell?, val screen: ScreenClass)
+    private var setup: Setup? = null
+
+    /** The size of a cell of each screen class as last laid out, in dp: a new widget asks for a number of dp. */
+    private val cellDp = HashMap<ScreenClass, Pair<Float, Float>>()
+
+    fun setCellSize(screen: ScreenClass, widthDp: Float, heightDp: Float) {
+        cellDp[screen] = widthDp to heightDp
+    }
+
+    fun cellSize(screen: ScreenClass = _ui.value.screen): Pair<Float, Float> = cellDp[screen] ?: (80f to 100f)
+
+    fun openWidgetPicker(cell: Cell?) = _ui.update { it.copy(widgetPick = WidgetPick(cell), openFolder = null) }
+
+    fun closeWidgetPicker() = _ui.update { it.copy(widgetPick = null) }
+
+    /** Steps of adding a widget that need the activity (the system's dialog, the widget's setup screen). */
+    private val _widgetSteps = Channel<WidgetStep>(Channel.BUFFERED)
+    val widgetSteps = _widgetSteps.receiveAsFlow()
+
+    /** The user chose [choice] in the widget list. */
+    fun pickWidget(choice: WidgetChoice) = next(beginWidget(choice))
+
+    fun reconfigure(appWidgetId: Int) = next(WidgetStep.Configure(appWidgetId, again = true))
+
+    private fun next(step: WidgetStep) {
+        if (step != WidgetStep.Done) _widgetSteps.trySend(step)
+    }
+
+    /** Widgets the apps offer, read off the main thread. */
+    suspend fun widgetChoices(): List<WidgetChoice> = withContext(Dispatchers.Default) { widgets.choices() }
+
+    /** The user chose [choice]: bind it (asking first if needed), then its setup screen, then onto the home screen. */
+    fun beginWidget(choice: WidgetChoice): WidgetStep {
+        val pick = _ui.value.widgetPick
+        closeWidgetPicker()
+        setup?.let { widgets.delete(it.appWidgetId) }
+        val id = widgets.allocate()
+        setup = Setup(id, choice, pick?.cell, _ui.value.screen)
+        trace("widget: allocated")
+        if (widgets.bindIfAllowed(id, choice)) return afterBind()
+        return WidgetStep.AskToBind(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, choice.provider)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, choice.user),
+        )
+    }
+
+    fun widgetBound(allowed: Boolean): WidgetStep = if (allowed) afterBind() else abandonWidget()
+
+    fun widgetConfigured(done: Boolean): WidgetStep = if (done) placeWidget() else abandonWidget()
+
+    private fun afterBind(): WidgetStep {
+        val s = setup ?: return WidgetStep.Done
+        val info = widgets.info(s.appWidgetId) ?: s.choice.info
+        val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        return if (info.configure != null && !optional) WidgetStep.Configure(s.appWidgetId) else placeWidget()
+    }
+
+    private fun placeWidget(): WidgetStep {
+        val s = setup ?: return WidgetStep.Done
+        setup = null
+        val info = widgets.info(s.appWidgetId) ?: s.choice.info
+        val (w, h) = cellSize(s.screen)
+        val span = Widgets.spanFor(info, w, h, getApplication<Application>().resources.displayMetrics.density)
+        trace("widget: placed ${span.cols}x${span.rows}")
+        edit { d ->
+            edits.addWidget(d, s.screen, s.appWidgetId, info.provider.flattenToShortString(), catalog.serialOf(info.profile), span, s.cell)
+        }
+        return WidgetStep.Done
+    }
+
+    private fun abandonWidget(): WidgetStep {
+        setup?.let { widgets.delete(it.appWidgetId) }
+        setup = null
+        trace("widget: abandoned")
+        return WidgetStep.Done
+    }
+
+    fun startResize(itemId: String) = _ui.update { it.copy(resizing = itemId) }
+
+    fun endResize() = _ui.update { it.copy(resizing = null) }
+
+    /** A widget let go at a new size; one that would cover something else keeps its size. */
+    fun resizeWidget(itemId: String, span: Span) = edit { d -> edits.resizeWidget(d, _ui.value.screen, itemId, span) }
 
     fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
 
