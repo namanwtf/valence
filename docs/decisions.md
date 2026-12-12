@@ -549,4 +549,7 @@ dots and the drop highlight.
 
 - Android works out the hint from the wallpaper and tells listeners when it changes. Valence reads no pixels of the
   wallpaper, needs no permission, and polls nothing; the listener is held only while the home screen is composed.
-- While the drawer is open (it has its own surface), the bar icons follow the light or dark theme instead.
+- Once the drawer all but covers the wallpaper (90% open, as Launcher3's scrim switches), the bar icons follow the light
+  or dark theme instead; an app carried out of the drawer is over the wallpaper again. Until the hint is first read, the
+  bars are left as Android set them, so they do not flip twice on a cold start.
+- Three-button navigation gets no contrast scrim: its icons follow the wallpaper as the status bar's do.

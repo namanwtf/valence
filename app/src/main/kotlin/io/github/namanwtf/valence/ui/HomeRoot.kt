@@ -123,11 +123,16 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     // the state, not its value: HomeRoot does not read the set, so a new dot recomposes only the icons it changes
     val dots = io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
     // dark text and dark status bar icons on a light wallpaper, as on Pixel phones (D33); the drawer follows the theme
-    val darkText = rememberWallpaperWantsDarkText()
-    val overWallpaper by remember { derivedStateOf { progress.value < 0.5f } }
+    val wallpaperDark = rememberWallpaperWantsDarkText()
+    val darkText = wallpaperDark == true
+    // the drawer takes the bars only once it all but covers the wallpaper (as Launcher3's scrim does), and never while an
+    // app carried out of it is over the bare wallpaper
+    val overWallpaper by remember { derivedStateOf { pick.fromDrawer || carriedOut || progress.value < 0.9f } }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(darkText, overWallpaper, systemDark) {
+    LaunchedEffect(wallpaperDark, overWallpaper, systemDark) {
+        // not known yet: left as Android set them, so the icons do not flip twice on a cold start
+        if (wallpaperDark == null && overWallpaper) return@LaunchedEffect
         val window = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
         val lightBars = if (overWallpaper) darkText else !systemDark
         androidx.core.view.WindowCompat.getInsetsController(window, view).apply {

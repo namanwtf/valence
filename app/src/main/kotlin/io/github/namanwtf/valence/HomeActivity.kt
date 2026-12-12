@@ -52,6 +52,8 @@ class HomeActivity : ComponentActivity() {
         // the CI fold test counts this line: a fold or unfold must never create the activity again
         Log.i("Valence", "home screen created")
         enableEdgeToEdge()
+        // no scrim behind three-button navigation: its icons follow the wallpaper instead (D33), as on Pixel phones
+        window.isNavigationBarContrastEnforced = false
         // the hinge and posture, pushed by the window manager while the home screen is started
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { FoldWatcher.folds(this@HomeActivity).collect { fold.value = it } }

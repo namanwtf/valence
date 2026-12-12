@@ -54,25 +54,31 @@ val wallpaperContent: Color
     @Composable @ReadOnlyComposable get() = LocalOnWallpaper.current.color
 
 /**
- * Whether the home screen's wallpaper wants dark text. Android works the wallpaper's colours out and says when they change;
- * nothing is read from the picture itself, and nothing is polled.
+ * Whether the home screen's wallpaper wants dark text; null until it is known. Android works the wallpaper's colours out
+ * and says when they change; nothing is read from the picture itself, and nothing is polled.
  */
 @Composable
-fun rememberWallpaperWantsDarkText(): Boolean {
+fun rememberWallpaperWantsDarkText(): Boolean? {
     val context = LocalContext.current
-    var dark by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf<Boolean?>(null) }
+    // a change Android reported wins over the first read, if that read comes back later
+    var told by remember { mutableStateOf(false) }
     val manager = remember(context) { runCatching { WallpaperManager.getInstance(context) }.getOrNull() }
     DisposableEffect(manager) {
         if (manager == null) return@DisposableEffect onDispose { }
         val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
-            if (which and WallpaperManager.FLAG_SYSTEM != 0) dark = wantsDarkText(colors)
+            if (which and WallpaperManager.FLAG_SYSTEM != 0) {
+                told = true
+                dark = wantsDarkText(colors)
+            }
         }
         runCatching { manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper())) }
         onDispose { runCatching { manager.removeOnColorsChangedListener(listener) } }
     }
     androidx.compose.runtime.LaunchedEffect(manager) {
         // a call into the system: off the main thread
-        if (manager != null) dark = withContext(Dispatchers.IO) { wantsDarkText(runCatching { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()) }
+        val read = if (manager == null) false else withContext(Dispatchers.IO) { wantsDarkText(runCatching { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()) }
+        if (!told) dark = read
     }
     return dark
 }
