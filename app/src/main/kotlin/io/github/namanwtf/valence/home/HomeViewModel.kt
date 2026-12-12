@@ -84,6 +84,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _atom = MutableStateFlow<String?>(null)
     val atom: StateFlow<String?> = _atom
 
+    /** Whether something on the phone takes a web search, checked with Atom. */
+    private val _webSearch = MutableStateFlow(false)
+    val webSearch: StateFlow<Boolean> = _webSearch
+
     init {
         catalog.onChanged = {
             refreshApps()
@@ -122,7 +126,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun checkAtom() {
-        viewModelScope.launch(Dispatchers.Default) { _atom.value = Atom.installed(getApplication()) }
+        viewModelScope.launch(Dispatchers.Default) {
+            _atom.value = Atom.installed(getApplication())
+            _webSearch.value = SystemActions.canWebSearch(getApplication())
+        }
     }
 
     fun onStop() {

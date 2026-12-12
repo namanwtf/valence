@@ -101,6 +101,7 @@ fun Drawer(
     val browsing = remember(apps, work, hasWork) { if (hasWork) apps.filter { it.isWork == work } else apps }
     val index by vm.searchIndex.collectAsStateWithLifecycle()
     val atom by vm.atom.collectAsStateWithLifecycle()
+    val webSearch by vm.webSearch.collectAsStateWithLifecycle()
     val results = remember(index, query) { index.find(query) }
     val searching = query.isNotBlank()
 
@@ -138,14 +139,12 @@ fun Drawer(
             focus = focusSearch,
             onChange = vm::setQuery,
             onGo = {
-                // the keyboard's Go opens the best match, or hands the words on when nothing here matches
-                val pkg = atom
+                // the keyboard's Go opens the best app, else the best settings page; the words never leave the phone on Go
+                // alone, only with a tap on Atom or the web search below
                 when {
                     !searching -> Unit
                     results.apps.isNotEmpty() -> vm.launch(results.apps.first().value, view, null)
                     results.settings.isNotEmpty() -> SystemActions.openSettingsPage(context, results.settings.first().value)
-                    pkg != null -> Atom.ask(context, pkg, query.trim())
-                    else -> SystemActions.webSearch(context, query.trim())
                 }
             },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth(),
@@ -198,15 +197,17 @@ fun Drawer(
                         }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Elsewhere") }
                 val pkg = atom
+                if (pkg != null || webSearch) item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Elsewhere") }
                 if (pkg != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "atom", contentType = 3) {
                         ResultRow(R.drawable.ic_sparkle, AnnotatedString("Ask Atom about “${query.trim()}”")) { Atom.ask(context, pkg, query.trim()) }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "web", contentType = 3) {
-                    ResultRow(R.drawable.ic_search, AnnotatedString("Search the web for “${query.trim()}”")) { SystemActions.webSearch(context, query.trim()) }
+                if (webSearch) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "web", contentType = 3) {
+                        ResultRow(R.drawable.ic_search, AnnotatedString("Search the web for “${query.trim()}”")) { SystemActions.webSearch(context, query.trim()) }
+                    }
                 }
             }
         }

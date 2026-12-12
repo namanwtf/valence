@@ -69,6 +69,10 @@ object SystemActions {
         }
     }
 
+    /** Whether something on the phone takes a web search (seen through the manifest's `<queries>`). Off the main thread. */
+    fun canWebSearch(context: Context): Boolean =
+        context.packageManager.resolveActivity(Intent(Intent.ACTION_WEB_SEARCH), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
+
     /** Hands [query] to the phone's web search (the browser or search app the user has). Only when the user taps. */
     fun webSearch(context: Context, query: String) = start(
         context,

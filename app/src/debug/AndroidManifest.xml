@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: they may also hand off to a debug build of Atom. Release and qa builds see only Atom itself. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <queries>
+        <package android:name="io.github.namanwtf.atom.debug" />
+    </queries>
+</manifest>

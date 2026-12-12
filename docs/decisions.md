@@ -118,7 +118,10 @@ need a permission and memory search needs Engram's Link service.
 
 Under the results, two hand-offs, only on a tap: "Ask Atom about …" opens Atom with the words in its composer, not sent
 (Atom's existing share target, `ACTION_SEND` text/plain), and "Search the web for …" hands them to the phone's web search
-(`ACTION_WEB_SEARCH`). Go on the keyboard opens the best app, else the best settings page, else Atom, else the web search.
+(`ACTION_WEB_SEARCH`, offered only when something on the phone takes it). Go on the keyboard opens the best app, else the
+best settings page; when nothing matches it does nothing, since the words leave the phone only on a tap that says where they
+go (owner's decision: privacy first). Atom is looked for as `io.github.namanwtf.atom`; debug builds also look for its debug
+build, `io.github.namanwtf.atom.debug`, which release and qa builds can neither see nor start.
 A long press on the home screen's search pill opens Atom as the assistant (`ACTION_ASSIST` to Atom's package). Atom is
 found by package name only; these intents carry only what the user typed and chose to send, so they do not need the
 certificate check Cosmos Link uses for data that flows back.

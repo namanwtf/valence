@@ -51,9 +51,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_EMAIL" />
         </intent>
-        <!-- Atom, the Cosmos assistant: a search can be handed to it with a plain intent. -->
+        <!-- Atom, the Cosmos assistant: a search can be handed to it with a plain intent (debug builds add its debug build). -->
         <package android:name="io.github.namanwtf.atom" />
-        <package android:name="io.github.namanwtf.atom.debug" />
+        <!-- The drawer offers "Search the web for …" only when something on the phone takes a web search. -->
+        <intent>
+            <action android:name="android.intent.action.WEB_SEARCH" />
+        </intent>
     </queries>
 
     <application
