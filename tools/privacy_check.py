@@ -33,6 +33,8 @@ ALLOWED_PERMISSIONS = {
     "android.permission.REQUEST_DELETE_PACKAGES",
     # At a Glance's next calendar event: a runtime permission asked for only when the user turns that setting on.
     "android.permission.READ_CALENDAR",
+    # Contacts in drawer search: a runtime permission asked for only when the user turns that setting on.
+    "android.permission.READ_CONTACTS",
 }
 NEVER_ALLOWED = {
     "android.permission.INTERNET",

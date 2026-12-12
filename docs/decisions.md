@@ -345,3 +345,18 @@ does both its own way:
   unless Engram is installed. If Engram refuses (Valence not allowed yet), search stops asking until the home screen
   next starts.
 - Both settings are carried in backups; the count itself is not.
+
+## D22. Folder names, grid sizes, sums and people in search
+
+- An open folder's name can be tapped and edited in place (up to 40 characters); Done or leaving the field keeps it, and an
+  empty name shows as "Folder".
+- Settings, Layout: the grid of each screen (folded and unfolded) can be 3 to 7 columns by 3 to 9 rows, with 0 to 7
+  places in the dock. Shrinking never removes anything: what no longer fits moves to the next free place, on a new page if
+  need be (`HomeEdits.resizeGrid`). Grid sizes are part of the home layout, so backups carry them.
+- A sum typed into drawer search ("12*7", "1,200 / 3", "15% of 80", "(4+5)^2") is worked out on the phone and shown first;
+  a tap copies the result. Only plain arithmetic, with whole powers, and only when the words are clearly a sum (an
+  operator between two numbers), so an app's name never shows one.
+- "Contacts in search" (off until turned on) also finds up to four people whose name matches, from the phone's contacts
+  (READ_CONTACTS, asked for only when the setting is turned on; refused, it stays off and says how to allow it). A tap
+  opens the person in the contacts app. Nothing is kept or logged, and the setting is not carried in backups, since it
+  needs a permission given on the phone.

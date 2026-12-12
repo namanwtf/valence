@@ -29,6 +29,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -127,6 +131,12 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     // kept across a rotation or a fold, so the question is still there
     var linking by rememberSaveable { mutableStateOf(false) }
+    var sizing by rememberSaveable { mutableStateOf<ScreenClass?>(null) }
+    var contactsRefused by remember { mutableStateOf(false) }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        contactsRefused = !granted
+        if (granted) update { it.copy(contactSearch = true) }
+    }
     var calendarRefused by remember { mutableStateOf(false) }
     val askCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         calendarRefused = !granted
@@ -223,10 +233,36 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            for (screen in listOf(ScreenClass.COVER, ScreenClass.INNER)) {
+                item {
+                    val layout = doc.screen(screen)
+                    Action(
+                        if (screen == ScreenClass.COVER) "Grid when folded" else "Grid when unfolded",
+                        "${layout.grid.columns} × ${layout.grid.rows}, ${layout.dockSlots} in the dock",
+                    ) { sizing = screen }
+                }
+            }
+
             item { Section("App drawer") }
             item {
                 Toggle("Suggested apps", "A row of the apps you open most, counted on this phone only. Off, the count is forgotten.", look.suggestions) { v ->
                     update { it.copy(suggestions = v) }
+                }
+            }
+            item {
+                Column {
+                    Toggle(
+                        "Contacts in search",
+                        "Drawer search also finds people in your contacts. Valence asks for contacts access when you turn this on; names stay on this phone.",
+                        look.contactSearch && io.github.namanwtf.valence.search.Contacts.allowed(context),
+                    ) { v ->
+                        if (!v) update { it.copy(contactSearch = false) }
+                        else if (io.github.namanwtf.valence.search.Contacts.allowed(context)) {
+                            contactsRefused = false
+                            update { it.copy(contactSearch = true) }
+                        } else askContacts.launch(android.Manifest.permission.READ_CONTACTS)
+                    }
+                    if (contactsRefused) Note("Contacts access was not given, so no people are found. You can allow it in Valence's App info.")
                 }
             }
             item {
@@ -393,6 +429,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
         )
     }
 
+    sizing?.let { screen ->
+        GridDialog(
+            screen,
+            doc.screen(screen).grid,
+            doc.screen(screen).dockSlots,
+            onDismiss = { sizing = null },
+        ) { grid, dock ->
+            sizing = null
+            graph.home.edit { d -> graph.home.edits.resizeGrid(d, screen, grid, dock) }
+        }
+    }
+
     if (linking) {
         val coverOnly = onlyOn(doc, ScreenClass.COVER)
         val innerOnly = onlyOn(doc, ScreenClass.INNER)
@@ -475,6 +523,50 @@ private fun IconPackDialog(packs: List<PackChoice>?, selected: String?, onDismis
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
+
+/** Columns, rows and dock places for one screen; shrinking moves what no longer fits to the next free place. */
+@Composable
+private fun GridDialog(
+    screen: ScreenClass,
+    grid: io.github.namanwtf.valence.core.Grid,
+    dock: Int,
+    onDismiss: () -> Unit,
+    onApply: (io.github.namanwtf.valence.core.Grid, Int) -> Unit,
+) {
+    var columns by rememberSaveable { mutableIntStateOf(grid.columns) }
+    var rows by rememberSaveable { mutableIntStateOf(grid.rows) }
+    var slots by rememberSaveable { mutableIntStateOf(dock) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (screen == ScreenClass.COVER) "Grid when folded" else "Grid when unfolded") },
+        text = {
+            Column {
+                Stepper("Columns", columns, GRID_COLUMNS) { columns = it }
+                Stepper("Rows", rows, GRID_ROWS) { rows = it }
+                Stepper("In the dock", slots, DOCK_PLACES) { slots = it }
+                DialogNote("What no longer fits moves to the next free place, on a new page if need be. Nothing is removed.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(io.github.namanwtf.valence.core.Grid(columns, rows), slots) }) { Text("Apply") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onChange(value - 1) }, enabled = value > range.first, modifier = Modifier.semantics { contentDescription = "Fewer $label".lowercase().replaceFirstChar { it.uppercase() } }) { Text("−") }
+        Text(value.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(32.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        TextButton(onClick = { onChange(value + 1) }, enabled = value < range.last, modifier = Modifier.semantics { contentDescription = "More $label".lowercase().replaceFirstChar { it.uppercase() } }) { Text("+") }
+    }
+}
+
+private val GRID_COLUMNS = 3..7
+private val GRID_ROWS = 3..9
+private val DOCK_PLACES = 0..7
 
 @Composable
 private fun DialogNote(text: String) {

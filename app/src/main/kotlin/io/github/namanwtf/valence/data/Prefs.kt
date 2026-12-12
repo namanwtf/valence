@@ -24,6 +24,8 @@ data class Look(
     val suggestions: Boolean = true,
     /** The drawer's search also looks in Engram's memories (asked over Cosmos Link, only while searching). */
     val memorySearch: Boolean = true,
+    /** The drawer's search also finds people in the phone's contacts (asks for contacts access when turned on). */
+    val contactSearch: Boolean = false,
     /** At a Glance shows the next calendar event (asks for calendar access when turned on). */
     val glanceCalendar: Boolean = false,
     /** The first-run compatibility report was shown. */
@@ -50,6 +52,7 @@ class Prefs(context: Context) {
         suggestions = sp.getBoolean("suggestions", true),
         memorySearch = sp.getBoolean("memorySearch", true),
         glanceCalendar = sp.getBoolean("glanceCalendar", false),
+        contactSearch = sp.getBoolean("contactSearch", false),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
@@ -71,6 +74,7 @@ class Prefs(context: Context) {
             .putBoolean("suggestions", next.suggestions)
             .putBoolean("memorySearch", next.memorySearch)
             .putBoolean("glanceCalendar", next.glanceCalendar)
+            .putBoolean("contactSearch", next.contactSearch)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next

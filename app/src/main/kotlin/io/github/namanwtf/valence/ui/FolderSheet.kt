@@ -22,13 +22,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import io.github.namanwtf.valence.core.FolderItem
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
 
-/** An open folder: a card over a dimmed home screen. A tap outside closes it. It stays open across a fold or unfold. */
+/**
+ * An open folder: a card over a dimmed home screen, its name at the top (tap it to rename). A tap outside closes it. It
+ * stays open across a fold or unfold.
+ */
 @Composable
 fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>) {
     val context = LocalContext.current
@@ -51,11 +71,9 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(16.dp),
         ) {
-            Text(
-                folder.title.ifEmpty { "Folder" },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
+            FolderTitle(
+                title = folder.title,
+                onRename = { name -> vm.edit { d -> vm.edits.renameFolder(d, folder.id, name) } },
                 modifier = Modifier.padding(bottom = 12.dp).align(Alignment.CenterHorizontally),
             )
             val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
@@ -82,3 +100,49 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
         }
     }
 }
+
+/** The folder's name: tap to edit it in place; Done, or leaving the field, keeps it. An empty name shows as "Folder". */
+@Composable
+private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Modifier) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+    if (!editing) {
+        Text(
+            title.ifEmpty { "Folder" },
+            style = style,
+            modifier = modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = "Rename folder") { editing = true }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+        return
+    }
+    val state = rememberTextFieldState(title)
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    fun done() {
+        if (!editing) return
+        editing = false
+        val name = state.text.toString().trim().take(MAX_TITLE)
+        if (name != title) onRename(name)
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BasicTextField(
+        state = state,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        textStyle = style,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
+        onKeyboardAction = { done() },
+        modifier = modifier
+            .widthIn(min = 120.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .focusRequester(focus)
+            .onFocusChanged { if (it.isFocused) focused = true else if (focused) done() }
+            .semantics { contentDescription = "Folder name" },
+    )
+}
+
+private const val MAX_TITLE = 40

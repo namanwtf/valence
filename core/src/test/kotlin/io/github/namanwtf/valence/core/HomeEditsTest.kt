@@ -172,6 +172,15 @@ class HomeEditsTest {
         assertConsistent(d)
     }
 
+    @Test fun aFolderIsRenamedWithItsNameTrimmed() {
+        val folder = FolderItem("f", "", listOf(app(0), app(1)))
+        val d0 = HomeDoc(items = mapOf("f" to folder)).withScreen(cover, Defaults.screen(cover).copy(placed = listOf(Placed("f", Cell(0, 1, 0)))))
+        val d = edits.renameFolder(d0, "f", "  Games ")!!
+        assertEquals("Games", (d.items["f"] as FolderItem).title)
+        assertEquals(folder.apps, (d.items["f"] as FolderItem).apps)
+        assertEquals(null, edits.renameFolder(d0, "nope", "x"))
+    }
+
     @Test fun takingTheOnlyAppOutOfAFolderOfOneLeavesTheApp() {
         val folder = FolderItem("f", "", listOf(app(0)))
         val d0 = HomeDoc(items = mapOf("f" to folder)).withScreen(cover, Defaults.screen(cover).copy(placed = listOf(Placed("f", Cell(0, 1, 0)))))

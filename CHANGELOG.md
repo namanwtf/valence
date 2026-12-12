@@ -6,6 +6,12 @@
 - A row of suggested apps at the top: the ones you open most lately, counted on this phone only. Turn it off in Settings, and the count is forgotten.
 - A letter rail down the side of a long list: touch or slide to jump.
 - Search also finds your memories in Engram ("From Engram"), when Engram allows it. This is on by default; turn it off in Settings.
+- Type a sum ("12*7", "15% of 80") to see the result first; tap it to copy.
+- Turn on "Contacts in search" to find people too. Valence asks for contacts access only then.
+
+**Home screen**
+- Tap an open folder's name to rename it.
+- Choose the grid of each screen, folded and unfolded, and how many apps fit in the dock (Settings, Layout). Nothing is removed when the grid gets smaller.
 
 **At a Glance**
 - Under the date, at the top of the home screen and the Now page: your next alarm (within 12 hours) and the battery while charging. Each opens its app when tapped.

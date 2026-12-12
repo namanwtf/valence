@@ -84,6 +84,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import io.github.namanwtf.valence.search.Contacts
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import io.github.namanwtf.valence.now.MemoryHits
@@ -153,6 +157,19 @@ fun Drawer(
     val letters = remember(browsing) { DrawerRules.letters(browsing.map { it.label }) }
     val rail = !searching && DrawerRules.showRail(browsing.size, columns)
     val scope = rememberCoroutineScope()
+    // people, when turned on and allowed: read from the phone's contacts as the words change
+    val look by vm.prefs.look.collectAsStateWithLifecycle()
+    // the people found stay until the next answer, so the list does not jump with each letter typed
+    val people by produceState(emptyList<Contacts.Person>(), memoryQuery, look.contactSearch) {
+        if (!look.contactSearch || memoryQuery.length < 2) {
+            value = emptyList()
+            return@produceState
+        }
+        delay(CONTACTS_DEBOUNCE_MS)
+        value = withContext(Dispatchers.IO) { Contacts.find(context, memoryQuery) }
+    }
+    // a sum typed into search is worked out here, on the phone
+    val sum = remember(query) { if (searching) io.github.namanwtf.valence.core.search.Calculator.evaluate(query) else null }
 
     // a pull down at the top of the list moves the drawer instead of the list
     val latestPull by rememberUpdatedState(onPull)
@@ -234,6 +251,16 @@ fun Drawer(
             contentPadding = PaddingValues(start = 12.dp, end = if (rail) RAIL_WIDTH else 12.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (sum != null) {
+                item(key = "sum", span = { GridItemSpan(maxLineSpan) }, contentType = 6) {
+                    SumRow(query.trim(), sum) {
+                        val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                        clip?.setPrimaryClip(android.content.ClipData.newPlainText("Result", sum))
+                        // Android 13 and later say so themselves
+                        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied $sum", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             if (showSuggested) {
                 item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested") }
                 items(suggested, key = { "suggested:" + it.key }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
@@ -244,13 +271,23 @@ fun Drawer(
             val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
             items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found -> AppTile(found.value, found.ranges) }
             if (searching) {
-                if (results.apps.isEmpty()) {
+                if (results.apps.isEmpty() && sum == null) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = 1) {
                         Text(
                             "No apps match “${query.trim()}”",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
                         )
+                    }
+                }
+                if (people.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("People") }
+                    items(people, key = { "person:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { p ->
+                        ResultRow(
+                            leading = { PersonPhoto(p) },
+                            label = AnnotatedString(p.name),
+                            detail = "Contact",
+                        ) { SystemActions.start(context, Contacts.intent(p)) }
                     }
                 }
                 if (shortcutHits.isNotEmpty()) {
@@ -319,6 +356,24 @@ fun Drawer(
             )
         }
         }
+    }
+}
+
+/** A sum's result, large, with the sum under it; a tap copies the result. */
+@Composable
+private fun SumRow(sum: String, result: String, onCopy: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(onClickLabel = "Copy the result", onClick = onCopy)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text("= $result", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sum, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -399,8 +454,32 @@ private fun LetterRail(letters: List<Pair<String, Int>>, onLetter: (Int) -> Unit
     }
 }
 
+/** A contact's own small photo if it has one, else the first letter of the name in a circle. */
+@Composable
+private fun PersonPhoto(p: Contacts.Person) {
+    val context = LocalContext.current
+    val photo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, p.photo) {
+        value = p.photo?.let { uri ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+    Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        val image = photo
+        if (image != null) {
+            androidx.compose.foundation.Image(image, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(28.dp))
+        } else {
+            Text(p.name.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    }
+}
+
 private val RAIL_WIDTH = 28.dp
 private val LETTER_SLOT = 16.dp
+private const val CONTACTS_DEBOUNCE_MS = 150L
 private const val MEMORY_MIN_CHARS = 3
 private const val MEMORY_DEBOUNCE_MS = 350L
 
