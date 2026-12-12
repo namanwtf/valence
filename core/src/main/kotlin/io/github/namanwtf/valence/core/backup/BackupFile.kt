@@ -37,6 +37,7 @@ data class BackupSettings(
     val memorySearch: Boolean? = null,
     val lockLayout: Boolean? = null,
     val wallpaperScroll: Boolean? = null,
+    val appNames: Map<String, String>? = null,
 )
 
 /** A backup as read: the home layout (already repaired) and the settings, and the day it was made when the file says. */
@@ -146,6 +147,9 @@ object BackupFile {
             memorySearch = bool("memorySearch"),
             lockLayout = bool("lockLayout"),
             wallpaperScroll = bool("wallpaperScroll"),
+            appNames = field("appNames") { el ->
+                (el as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it } }?.toMap()
+            },
         )
     }
 

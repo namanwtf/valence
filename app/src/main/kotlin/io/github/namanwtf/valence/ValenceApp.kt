@@ -20,6 +20,11 @@ class ValenceApp : Application() {
 class Graph(context: Context) {
     val catalog = AppCatalog(context)
     val prefs = Prefs(context)
+
+    init {
+        // the person's own names for apps are on the very first list read, so no app shows its old name first
+        catalog.setNames(prefs.look.value.appNames)
+    }
     val iconPacks = IconPacks(context)
     val icons = IconCache(context, catalog, iconPacks, onPackUnavailable = ::dropIconPack).also { cache ->
         catalog.onPackageUpdated = { cache.forget(it) }

@@ -450,6 +450,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 hasNotifications = hasDot(app),
                 menu = {
                     buildList {
+                        if (!locked) add(MenuAction("Rename") { vm.startRename(app) })
                         add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
                         if (!locked) add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
                         if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })

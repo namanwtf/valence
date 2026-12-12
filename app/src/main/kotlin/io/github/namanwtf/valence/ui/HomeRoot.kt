@@ -178,6 +178,9 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
             if (ui.widgetPick != null) WidgetPicker(vm, onDismiss = vm::closeWidgetPicker)
 
+            val renaming by vm.renaming.collectAsStateWithLifecycle()
+            renaming?.let { RenameAppDialog(vm, it) }
+
             // the first time Valence is the home app: what works on this phone, once
             val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
             val f = facts

@@ -430,3 +430,17 @@ nothing.
   right; the Now page keeps it at the left. Android moves the wallpaper; Valence draws nothing and nothing runs while the
   pages are still. Off, it stays centred. Carried in backups. The empty page shown while an icon is carried is not
   counted, so picking an icon up does not move the wallpaper, and in right-to-left languages the direction is mirrored.
+
+## D27. Renaming apps
+
+Long-press an app (home screen, folder or drawer) and choose Rename. The name is the person's, kept in settings and in
+backups, and keyed by the app and its profile, so a work app and its personal twin can have different names.
+
+- One name everywhere: the catalog puts the names on its list, so the home screen, folders, the drawer (sorted by the
+  new name) and the suggested row all agree. Nothing else stores a copy.
+- Search matches both names: someone who renames "Chrome" to "Web" can still type "chrome".
+- An empty name, Reset, or typing Android's own name back removes the entry, so the list holds only real renames.
+- Names are at most 40 characters, the same as folder names. A restored backup drops entries that are blank, too long a
+  key or hold the separator character; it never fails because of them.
+- Not offered while the home screen is locked (D26): a locked phone handed to someone stays as it was.
+- An uninstalled app's name stays in settings (a few bytes) and comes back if the app is reinstalled.

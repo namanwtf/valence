@@ -11,6 +11,7 @@
 
 **Home screen**
 - Tap an open folder's name to rename it.
+- Rename any app: long-press it and choose Rename. The new name shows everywhere in Valence; search still finds the app by its old name too. Clear the name, or tap Reset, to go back.
 - Drag an app out of an open folder onto the home screen or the dock.
 - "Lock home screen" (Settings, Layout) keeps everything where it is: nothing can be moved, removed or added by accident.
 - The wallpaper moves a little as you swipe between home pages. Turn it off in Settings, Layout.

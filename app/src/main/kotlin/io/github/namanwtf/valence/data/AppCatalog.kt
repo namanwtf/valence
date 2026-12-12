@@ -28,6 +28,8 @@ data class AppInfo(
      * the home screen was stopped and not listening.
      */
     val build: String = activity.applicationInfo?.sourceDir.orEmpty(),
+    /** The name Android gives the app; [label] differs only when the person renamed it. Search finds the app by both. */
+    val androidLabel: String = label,
 ) {
     val component: ComponentName get() = activity.componentName
 }
@@ -71,7 +73,6 @@ class AppCatalog(context: Context) {
 
     /** Reads every profile's launchable activities. Blocking (binder calls and label loading): call off the main thread. */
     fun load(): List<AppInfo> {
-        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
         val out = ArrayList<AppInfo>()
         for (user in launcherApps.profiles) {
             val serial = serialOf(user)
@@ -85,9 +86,32 @@ class AppCatalog(context: Context) {
                 )
             }
         }
-        out.sortWith { x, y -> collator.compare(x.label, y.label).takeIf { it != 0 } ?: x.key.component.compareTo(y.key.component) }
+        return publish(out)
+    }
+
+    // the apps as Android names them, before the person's own names are put on
+    private var read: List<AppInfo> = emptyList()
+
+    @Volatile private var names: Map<String, String> = emptyMap()
+
+    /**
+     * The person's own names for apps ([AppKey] as text to name), put on every app list from now on: the drawer, search
+     * and the home screen show them, sorted by them.
+     */
+    fun setNames(names: Map<String, String>) {
+        if (names == this.names) return
+        this.names = names
+        synchronized(this) { publish(read) }
+    }
+
+    private fun publish(fromAndroid: List<AppInfo>): List<AppInfo> = synchronized(this) {
+        read = fromAndroid
+        val own = names
+        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+        val out = fromAndroid.map { a -> own[a.key.toString()]?.let { a.copy(label = it) } ?: a }
+            .sortedWith { x, y -> collator.compare(x.label, y.label).takeIf { it != 0 } ?: x.key.component.compareTo(y.key.component) }
         _apps.value = out
-        return out
+        out
     }
 
     fun find(key: AppKey): AppInfo? = _apps.value.firstOrNull { it.key == key }

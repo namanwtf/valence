@@ -97,6 +97,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val firstRun = java.util.concurrent.atomic.AtomicBoolean(home.isFirstRun)
 
     private val _ui = MutableStateFlow(HomeUi())
+
+    // declared before init, whose collectors may run at once
+    /** The app whose name is being changed (its dialog is open), or null. */
+    private val _renaming = MutableStateFlow<AppInfo?>(null)
+    val renaming: StateFlow<AppInfo?> = _renaming
     val ui: StateFlow<HomeUi> = _ui
 
     /** Apps for the drawer: hidden apps left out. */
@@ -140,7 +145,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             prefs.look.map { it.lockLayout }.distinctUntilChanged().filter { it }.collect {
                 _ui.update { it.copy(resizing = null, widgetPick = null) }
+                _renaming.value = null
             }
+        }
+        // a rename, a reset or a restore: every list of apps shows the new names
+        viewModelScope.launch {
+            prefs.look.map { it.appNames }.distinctUntilChanged().collect { catalog.setNames(it) }
         }
         // turning suggestions off forgets which apps were opened
         viewModelScope.launch {
@@ -367,6 +377,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return shortcuts.start(packageName, id, serial, bounds, opts)
     }
 
+    /** Takes [app] out of a folder onto the first free cell of [screen]. */
+    fun takeOutOfFolder(screen: ScreenClass, folderId: String, app: io.github.namanwtf.valence.core.AppKey) =
+        if (locked) Unit else edit { d -> edits.takeOutOfFolder(d, screen, folderId, app) }
+
     fun removeFromHome(itemId: String) = if (locked) Unit else edit { d -> edits.remove(d, _ui.value.screen, itemId) }
 
     /** An icon let go over the home screen: see [Drops] for what each drop does. */
@@ -499,6 +513,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun resizeWidget(itemId: String, span: Span) = if (locked) Unit else edit { d -> edits.resizeWidget(d, _ui.value.screen, itemId, span) }
 
     fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
+
+    fun startRename(app: AppInfo) {
+        if (locked) return
+        _renaming.value = app
+    }
+
+    fun endRename() {
+        _renaming.value = null
+    }
+
+    /** Gives [app] the person's own name; a blank name, or Android's own, goes back to Android's. */
+    fun rename(app: AppInfo, name: String) {
+        if (locked) return endRename()
+        val key = app.key.toString()
+        val clean = name.trim().take(io.github.namanwtf.valence.data.MAX_APP_NAME)
+        val system = app.androidLabel
+        prefs.update { look ->
+            val names = if (clean.isEmpty() || clean == system) look.appNames - key else look.appNames + (key to clean)
+            look.copy(appNames = names)
+        }
+        _renaming.value = null
+    }
+
+    /** The name Android gives [app], shown when renaming it. */
+    fun systemLabel(app: AppInfo): String = app.androidLabel
 
     /** Opens [app]; false when it could not be started. */
     fun launch(app: AppInfo, view: View?, bounds: Rect?): Boolean {

@@ -14,6 +14,8 @@ data class Look(
     /** The icon pack's package, or null for Valence's own icons. */
     val iconPack: String? = null,
     val hiddenApps: Set<String> = emptySet(),
+    /** Apps the person renamed: [io.github.namanwtf.valence.core.AppKey] as text to the name they chose. */
+    val appNames: Map<String, String> = emptyMap(),
     val swipeDownForNotifications: Boolean = true,
     val searchAtBottom: Boolean = false,
     /** The Now page, left of the first home page. Shows nothing until a Cosmos memory app (Engram) provides cards. */
@@ -49,6 +51,10 @@ class Prefs(context: Context) {
         iconSizePercent = sp.getInt("iconSizePercent", 100).coerceIn(70, 130),
         iconPack = sp.getString("iconPack", null)?.takeIf { it.isNotEmpty() },
         hiddenApps = sp.getStringSet("hiddenApps", emptySet())!!.toSet(),
+        appNames = sp.getStringSet("appNames", emptySet())!!.mapNotNull { e ->
+            val at = e.indexOf(NAME_SEPARATOR)
+            if (at <= 0 || at == e.length - 1) null else e.substring(0, at) to e.substring(at + 1)
+        }.toMap(),
         swipeDownForNotifications = sp.getBoolean("swipeDownForNotifications", true),
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         nowPage = sp.getBoolean("nowPage", true),
@@ -73,6 +79,7 @@ class Prefs(context: Context) {
             .putInt("iconSizePercent", next.iconSizePercent)
             .putString("iconPack", next.iconPack)
             .putStringSet("hiddenApps", next.hiddenApps)
+            .putStringSet("appNames", next.appNames.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
             .putBoolean("swipeDownForNotifications", next.swipeDownForNotifications)
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
@@ -88,3 +95,9 @@ class Prefs(context: Context) {
         _look.value = next
     }
 }
+
+// between an app and its name in the stored set: a character no app key or typed name holds
+private const val NAME_SEPARATOR = '\u001F'
+
+/** The longest name an app can be given. */
+const val MAX_APP_NAME = 40

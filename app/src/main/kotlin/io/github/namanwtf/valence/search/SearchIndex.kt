@@ -23,7 +23,7 @@ data class SearchResults(val apps: List<Found<AppInfo>>, val settings: List<Foun
  * app labelled differently), below every label match.
  */
 class SearchIndex(apps: List<AppInfo>) {
-    private val appSearch = AppSearch(apps.map { Candidate(it.label, listOf(it.key.packageName), it) })
+    private val appSearch = AppSearch(apps.map { Candidate(it.label, listOfNotNull(it.key.packageName, it.androidLabel.takeIf { a -> a != it.label }), it) })
 
     fun find(query: String): SearchResults {
         if (query.isBlank()) return SearchResults.NONE
