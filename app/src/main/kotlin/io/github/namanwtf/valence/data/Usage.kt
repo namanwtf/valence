@@ -2,8 +2,6 @@ package io.github.namanwtf.valence.data
 
 import android.content.Context
 import androidx.core.content.edit
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.pow
 
 /**
@@ -13,10 +11,6 @@ import kotlin.math.pow
  */
 class Usage(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
     private val sp = context.getSharedPreferences("usage", Context.MODE_PRIVATE)
-    private val _version = MutableStateFlow(0)
-
-    /** Changes after each launch and each [clear], so suggestions can be read again. */
-    val version: StateFlow<Int> = _version
 
     @Synchronized
     fun launched(key: String) {
@@ -33,7 +27,6 @@ class Usage(context: Context, private val clock: () -> Long = System::currentTim
                 }
             }
         }
-        _version.value++
     }
 
     /** The [n] apps among [among] (keys) with the highest score now, best first; only apps opened more than once lately. */
@@ -52,7 +45,6 @@ class Usage(context: Context, private val clock: () -> Long = System::currentTim
     @Synchronized
     fun clear() {
         sp.edit { clear() }
-        _version.value++
     }
 
     private fun decayed(score: Float, at: Long, now: Long): Float =

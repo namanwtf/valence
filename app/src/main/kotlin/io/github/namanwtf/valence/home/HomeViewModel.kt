@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -133,6 +135,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (gone.packageName == prefs.look.value.iconPack) checkIconPack()
             }
+        }
+        // turning suggestions off forgets which apps were opened
+        viewModelScope.launch {
+            prefs.look.map { it.suggestions }.distinctUntilChanged().filter { !it }.collect { usage.clear() }
         }
         // the apps are read in onStart, which follows at once
     }
@@ -316,7 +322,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** The shortcuts [app] offers in its menu (none when Valence is not the home app). */
     suspend fun shortcutsOf(app: AppInfo): List<io.github.namanwtf.valence.data.AppShortcut> = shortcuts.forActivity(app.component, app.user)
 
-    /** The shortcuts of the apps the drawer shows, for search: read once when a search starts. */
     /** The drawer's suggested apps: the [n] opened most often lately, among [apps] (never hidden ones). */
     fun suggestions(apps: List<AppInfo>, n: Int): List<AppInfo> {
         if (!prefs.look.value.suggestions) return emptyList()
@@ -328,6 +333,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun searchMemory(query: String): io.github.namanwtf.valence.now.MemoryHits =
         if (!prefs.look.value.memorySearch) io.github.namanwtf.valence.now.MemoryHits.NONE else now.search(query, MEMORY_RESULTS)
 
+    /** The shortcuts of the apps the drawer shows, for search: read once when a search starts. */
     suspend fun shortcutIndex(): io.github.namanwtf.valence.search.ShortcutIndex {
         val shown = drawerApps.value.associateBy { it.component.packageName to it.key.user }
         val hits = shortcuts.all().mapNotNull { s ->
@@ -487,13 +493,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens [app]; false when it could not be started. */
     fun launch(app: AppInfo, view: View?, bounds: Rect?): Boolean {
-        if (prefs.look.value.suggestions) usage.launched(app.key.toString())
         val launcher = getApplication<Application>().getSystemService(LauncherApps::class.java)
         val opts = if (view != null && bounds != null) {
             ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
         } else null
         return try {
             launcher.startMainActivity(app.component, app.user, bounds, opts)
+            if (prefs.look.value.suggestions) usage.launched(app.key.toString()) // only launches that happened count
             true
         } catch (e: Exception) {
             Log.w("Valence", "could not start an app: ${e.javaClass.simpleName}")

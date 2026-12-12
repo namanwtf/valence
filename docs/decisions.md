@@ -102,7 +102,8 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
   when the home screen stops, and when the provider dies (it is not restarted behind Valence's back); nothing binds while the
   home screen is stopped, and a call with no answer after 10 seconds is given up. Every new binding starts its own Link
   session with `initialize`. Nothing is polled. When another provider is chosen, or the home screen goes away, the old
-  connection is closed for good: a bind of it already under way does not complete.
+  connection is closed for good: a bind of it already under way does not complete. Drawer search (D21) asks only after
+  typing pauses, one search at a time, and uses the same binding.
 - Logs never carry the provider's package, its error text or anything from a card.
 - At most five cards. Sensitive cards, the reason they are there included, are blurred until tapped (TalkBack reads only
   "Sensitive card, tap to show"), and blurred again when the page is left, by a swipe, Home or the screen going off. Each
@@ -116,9 +117,8 @@ The drawer's search ranks apps with the core `AppSearch` (prefix, word starts, i
 the matched letters in bold, and also matches the words of an app's package name. Hidden apps stay out of search. From three
 characters on it also offers pages of the phone's own Settings (a fixed list of public Settings actions with the words
 people type for them: "brightness" finds Display); opening one is a plain intent, and a page the phone lacks opens the main
-Settings screen. App shortcuts were added later (D17). Contacts and Engram's `memory.search` come later, each behind its own
-switch, since contacts
-need a permission and memory search needs Engram's Link service.
+Settings screen. App shortcuts were added later (D17), Engram's `memory.search` in D21. Contacts come later, behind their own switch, since
+they need a permission.
 
 Under the results, two hand-offs, only on a tap: "Ask Atom about …" opens Atom with the words in its composer, not sent
 (Atom's existing share target, `ACTION_SEND` text/plain), and "Search the web for …" hands them to the phone's web search
@@ -276,7 +276,7 @@ Only the home app may read shortcuts: on a phone where Valence is not the home a
 The signing key and both certificate fingerprints are in place, and main passes CI and the emulator tests. 0.1.0 is
 released now, so it can be tried on a real foldable. These come in a later version, each behind its own switch:
 - contacts in search (asks for READ_CONTACTS only when turned on);
-- Engram's `memory.search` in search (needs Engram's Link service);
+- Engram's `memory.search` in search (needs Engram's Link service; added in D21);
 - the optional Valence dock (overlay or accessibility, off by default);
 - dragging an app out of a folder, and a "Move" action for people who cannot drag;
 - widget requests from other apps;
@@ -341,5 +341,6 @@ does both its own way:
 - A drawer search of three letters or more also asks Engram (`memory.search`), once typing pauses for 350 ms, for at most
   three memories, shown under "From Engram". The words go only to Engram, on the phone, and only while the home screen is
   started; sensitive memories and ones hidden from Now are left out. Engram must allow Valence its memories, as for the
-  Now page. "Search your memories" in Settings turns it off.
+  Now page. "Search your memories" in Settings turns it off; it is on by default, since nothing is sent unless Engram is
+  installed and allows Valence.
 - Both settings are carried in backups; the count itself is not.

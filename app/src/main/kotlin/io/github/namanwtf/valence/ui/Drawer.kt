@@ -80,6 +80,10 @@ import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.layout.requiredSize
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import io.github.namanwtf.valence.now.MemoryHits
@@ -130,15 +134,22 @@ fun Drawer(
     val shortcutHits = remember(shortcutIndex, query) { shortcutIndex.find(query) }
     // memories are asked for once the words stop changing, and only for three letters or more
     val memoryQuery = query.trim()
+    // the last answer stays until the next one comes, so the rows do not blink at each letter
     val memories by produceState(MemoryHits.NONE, memoryQuery) {
-        value = MemoryHits.NONE
-        if (memoryQuery.length >= MEMORY_MIN_CHARS) {
-            delay(MEMORY_DEBOUNCE_MS)
-            value = vm.searchMemory(memoryQuery)
+        if (memoryQuery.length < MEMORY_MIN_CHARS) {
+            value = MemoryHits.NONE
+            return@produceState
         }
+        delay(MEMORY_DEBOUNCE_MS)
+        value = vm.searchMemory(memoryQuery)
     }
-    // worked out when the drawer opens, so the row does not change under a finger
-    val suggested = remember(browsing, columns) { vm.suggestions(browsing, columns) }
+    // worked out once each time the drawer opens (it is composed only while open), per tab, so the row does not change
+    // under a finger when the app list is read again; an app removed meanwhile simply drops out
+    val suggestedKeys = remember(work, hasWork, columns) { vm.suggestions(browsing, columns).map { it.key } }
+    val suggested = remember(suggestedKeys, browsing) {
+        val byKey = browsing.associateBy { it.key }
+        suggestedKeys.mapNotNull { byKey[it] }
+    }
     val letters = remember(browsing) { DrawerRules.letters(browsing.map { it.label }) }
     val rail = !searching && DrawerRules.showRail(browsing.size, columns)
     val scope = rememberCoroutineScope()
@@ -224,6 +235,7 @@ fun Drawer(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (showSuggested) {
+                item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested", heading = true) }
                 items(suggested, key = { "suggested:" + it.key }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
                 item(key = "suggested-end", span = { GridItemSpan(maxLineSpan) }, contentType = 5) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -269,21 +281,6 @@ fun Drawer(
                         }
                     }
                 }
-                if (memories.items.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("From Engram") }
-                    items(memories.items, key = { "memory:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { item ->
-                        ResultRow(
-                            leading = {
-                                Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(3.dp).size(22.dp))
-                            },
-                            label = AnnotatedString(item.title.ifBlank { item.snippet ?: item.text }.trim()),
-                            detail = kindLabel(item.kind) + " · " + android.text.format.DateUtils.getRelativeTimeSpanString(item.createdAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
-                        ) {
-                            // Engram has no link to one memory yet: it opens where you can find it
-                            memories.provider?.let { pkg -> context.packageManager.getLaunchIntentForPackage(pkg)?.let { SystemActions.start(context, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-                        }
-                    }
-                }
                 val pkg = atom
                 if (pkg != null || webSearch) item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Elsewhere") }
                 if (pkg != null) {
@@ -294,6 +291,22 @@ fun Drawer(
                 if (webSearch) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "web", contentType = 3) {
                         ResultRow(R.drawable.ic_search, AnnotatedString("Search the web for “${query.trim()}”")) { SystemActions.webSearch(context, query.trim()) }
+                    }
+                }
+                // memories come last: they arrive a moment after typing stops, and must not push the rows above away
+                if (memories.items.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("From Engram") }
+                    items(memories.items, key = { "memory:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { item ->
+                        ResultRow(
+                            leading = {
+                                Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(3.dp).size(22.dp))
+                            },
+                            label = AnnotatedString(item.title.ifBlank { item.snippet ?: item.text }.trim().ifEmpty { "Memory" }),
+                            detail = kindLabel(item.kind) + " · " + android.text.format.DateUtils.getRelativeTimeSpanString(item.createdAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
+                        ) {
+                            // Engram has no link to one memory yet: it opens where you can find it
+                            memories.provider?.let { pkg -> context.packageManager.getLaunchIntentForPackage(pkg)?.let { SystemActions.start(context, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                        }
                     }
                 }
             }
@@ -310,8 +323,9 @@ fun Drawer(
 }
 
 /**
- * The letters down the side of a long list: touch or slide along it to jump, with the letter shown large beside the finger.
- * TalkBack users scroll the list itself, so the rail is not read out.
+ * The letters down the side of a long list: touch or slide along it to jump, with the letter shown large beside the rail.
+ * When there are more letters than fit (a large font, or many scripts), every few is shown, each at its place, and a touch
+ * still picks the letter under the finger. TalkBack users scroll the list itself, so the rail is not read out.
  */
 @Composable
 private fun LetterRail(letters: List<Pair<String, Int>>, onLetter: (Int) -> Unit, modifier: Modifier) {
@@ -328,13 +342,16 @@ private fun LetterRail(letters: List<Pair<String, Int>>, onLetter: (Int) -> Unit
             view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         }
     }
-    Box(modifier.width(RAIL_WIDTH)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .onSizeChanged { height = it.height.coerceAtLeast(1) }
-                .pointerInput(letters) {
-                    awaitEachGesture {
+    val density = LocalDensity.current
+    Box(
+        modifier
+            .width(RAIL_WIDTH)
+            .onSizeChanged { height = it.height.coerceAtLeast(1) }
+            // the rail sits where the back gesture starts: touches on it are the rail's
+            .systemGestureExclusion()
+            .pointerInput(letters) {
+                awaitEachGesture {
+                    try {
                         val down = awaitFirstDown()
                         down.consume()
                         pick(down.position.y)
@@ -344,40 +361,46 @@ private fun LetterRail(letters: List<Pair<String, Int>>, onLetter: (Int) -> Unit
                             change.consume()
                             pick(change.position.y)
                         }
+                    } finally {
                         current = null
                     }
                 }
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            for ((letter, _) in letters) {
-                Text(
-                    letter,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (letter == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
             }
+            .clearAndSetSemantics {},
+    ) {
+        val slot = with(density) { (LETTER_SLOT * density.fontScale).toPx() }
+        val fit = (height / slot).toInt().coerceAtLeast(1)
+        val every = (letters.size + fit - 1) / fit
+        letters.forEachIndexed { i, (letter, _) ->
+            if (i % every.coerceAtLeast(1) != 0) return@forEachIndexed
+            val y = with(density) { ((i + 0.5f) / letters.size * height - slot / 2).toDp() }
+            Text(
+                letter,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (letter == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().offset(y = y),
+            )
         }
         current?.let { letter ->
             Box(
                 Modifier
                     .align(Alignment.Center)
                     .offset(x = (-64).dp)
-                    .size(56.dp)
+                    .requiredSize(56.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clearAndSetSemantics {},
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(letter, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(letter, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
             }
         }
     }
 }
 
 private val RAIL_WIDTH = 28.dp
+private val LETTER_SLOT = 16.dp
 private const val MEMORY_MIN_CHARS = 3
 private const val MEMORY_DEBOUNCE_MS = 350L
 
@@ -420,12 +443,12 @@ private fun SearchField(query: String, focus: Boolean, onChange: (String) -> Uni
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, heading: Boolean = true) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp).then(if (heading) Modifier.semantics { heading() } else Modifier),
     )
 }
 

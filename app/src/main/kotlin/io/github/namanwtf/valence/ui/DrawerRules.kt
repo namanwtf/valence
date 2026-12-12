@@ -8,7 +8,7 @@ object DrawerRules {
     fun letter(label: String): String {
         val first = label.trim().firstOrNull() ?: return "#"
         val base = Normalizer.normalize(first.toString(), Normalizer.Form.NFD).first()
-        return if (base.isLetter()) base.uppercase() else "#"
+        return if (base.isLetter()) base.uppercaseChar().toString() else "#"
     }
 
     /** Each letter once, in the order the list shows them, with the index of its first label. */
@@ -19,6 +19,6 @@ object DrawerRules {
         return out
     }
 
-    /** The rail is shown only for a list long enough to need it: more than four screens' rows of [columns]. */
+    /** The rail is shown only for a list long enough to need it: more than eight rows of [columns]. */
     fun showRail(count: Int, columns: Int): Boolean = count > columns * 8
 }

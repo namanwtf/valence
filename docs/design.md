@@ -73,8 +73,8 @@ The left-most page, Engram's Discover (D19): a greeting under At a Glance, then 
 it appeared, dismiss and snooze, sensitive cards blurred until tapped, then Engram's memories by day with their pictures, read page
 by page as you scroll until the feed ends; the cards and the feed sit either side of the hinge on the inner screen. Data
 comes only through Cosmos Link from Engram (`cards.list`, `cards.act`, `memory.search`, `open`); Valence reads no notifications for it. Without Engram the page explains
-what it would show; test builds have clearly labelled sample cards for trying it out. Search asking Engram
-(`memory.search`) is planned. A long press on the search bar opens Atom as the assistant; "Ask Atom about…" in the results
+what it would show; test builds have clearly labelled sample cards for trying it out. Drawer search also asks
+Engram (`memory.search`) and shows a few memories under "From Engram" (D21). A long press on the search bar opens Atom as the assistant; "Ask Atom about…" in the results
 hands the typed words to Atom's composer with a plain intent.
 
 ## Performance budgets

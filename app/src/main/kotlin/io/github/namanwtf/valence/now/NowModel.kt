@@ -249,8 +249,8 @@ class NowModel(
     }
 
     /**
-     * Whether the page may reach its source: from [refresh] (the page shown on a started home screen) until [stop]. The
-     * provider is bound only while this is true.
+     * Whether the source may be reached: from [start] or [refresh] (a started home screen) until [stop]. The provider is
+     * bound only while this is true, and only when something asks it.
      */
     @Volatile
     var active = false
@@ -268,9 +268,12 @@ class NowModel(
      */
     suspend fun search(query: String, limit: Int): MemoryHits {
         if (!active || query.isBlank()) return MemoryHits.NONE
+        // Engram said no, or waits for the user to allow it: it is not woken for every search until that changes
+        val last = _ui.value.result
+        if (last is NowResult.NotAllowed || last is NowResult.NeedsApproval) return MemoryHits.NONE
         val src = source() ?: return MemoryHits.NONE
         val r = try {
-            src.search(query, limit)
+            src.search(query, limit * 3) // room for the ones left out below
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -279,11 +282,12 @@ class NowModel(
         val hidden = memory.hiddenUntil().keys
         val items = (r as? FeedResult.Page)?.items.orEmpty()
             .filter { it.sensitivity != io.github.namanwtf.cosmos.Sensitivity.SENSITIVE && ITEM + it.id !in hidden }
+            .distinctBy { it.id }
             .take(limit)
         return MemoryHits(items, src.packageName)
     }
 
-    /** The home screen stopped: a load still under way is cancelled, and nothing binds until the page is shown again. */
+    /** The home screen stopped: a load still under way is cancelled, and nothing binds until it starts again. */
     fun stop() {
         active = false
         shown.value = false

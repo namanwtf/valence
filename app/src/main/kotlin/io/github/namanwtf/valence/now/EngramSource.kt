@@ -108,14 +108,20 @@ class EngramSource(private val connection: LinkConnection, private val providerP
      * Engram answers one search or card list per app at a time; a request that was given up on here (the page was left)
      * can still be running there for a moment, so a `busy` answer is asked again twice, half a second apart.
      */
-    private suspend fun <T> unlessBusy(request: () -> LinkResult<T>): LinkResult<T> {
+    private suspend fun <T> unlessBusy(request: () -> LinkResult<T>): LinkResult<T> = lists.withLock {
         repeat(BUSY_RETRIES) {
             val r = request()
-            if (r !is LinkResult.Err || r.error != LinkError.Busy) return r
+            if (r !is LinkResult.Err || r.error != LinkError.Busy) return@withLock r
             delay(BUSY_WAIT_MS)
         }
-        return request()
+        request()
     }
+
+    /**
+     * One list or search at a time from this app (the Now page and the drawer's search share it): Engram answers one per
+     * caller. A request given up on still holds it until its call returns, so the next one does not meet it there.
+     */
+    private val lists = Mutex()
 
     private fun failure(e: LinkError): NowResult = when (e) {
         LinkError.Locked -> NowResult.Locked
