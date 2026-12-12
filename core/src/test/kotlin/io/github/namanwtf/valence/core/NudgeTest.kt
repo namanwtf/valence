@@ -64,13 +64,16 @@ class NudgeTest {
     fun aMoveToANewPageKeepsItUnfolded() {
         val edits = HomeEdits(counter())
         var doc = HomeDoc()
-        repeat(3) { doc = edits.addApp(doc, ScreenClass.INNER, AppKey("p$it/.Main")) }
+        // two apps on the last page of the only spread, so the next page is a new one
+        repeat(2) { doc = edits.addApp(doc, ScreenClass.INNER, AppKey("p$it/.Main"), fromPage = 1) }
         val inner = doc.screen(ScreenClass.INNER)
-        val id = inner.placedOn(0).first().itemId
+        assertEquals(2, inner.pages)
+        val id = inner.placedOn(1).first().itemId
         val to = assertNotNull(Nudge.target(inner, id, Way.NEXT_PAGE, perSpread = GridEngine.pagesPerSpread(ScreenClass.INNER)))
+        assertEquals(Cell(2, 0, 0), to)
         val moved = assertNotNull(edits.move(doc, ScreenClass.INNER, id, to)).screen(ScreenClass.INNER)
         // the new page stays, with its pair: a spread of two
         assertEquals(to, moved.find(id)?.cell)
-        assertEquals(0, moved.pages % 2)
+        assertEquals(4, moved.pages)
     }
 }

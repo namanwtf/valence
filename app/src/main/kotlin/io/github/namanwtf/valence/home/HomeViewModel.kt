@@ -445,12 +445,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val screen = _ui.value.screen
         val perSpread = io.github.namanwtf.valence.core.GridEngine.pagesPerSpread(screen)
         edit { d -> io.github.namanwtf.valence.core.Nudge.target(d.screen(screen), itemId, way, perSpread)?.let { edits.move(d, screen, itemId, it) } }
+        // the pager follows the item: how many pages it shows at once is the screen's to say, so any change of page is passed on
         val page = home.doc.value.screen(screen).find(itemId)?.cell?.page ?: return
-        if (page / perSpread != _ui.value.page() / perSpread) setPage(screen, page)
+        if (page != _ui.value.page()) setPage(screen, page)
     }
 
     /** An icon let go over the home screen: see [Drops] for what each drop does. */
-
     fun drop(what: Drops.What, where: Drops.Where) {
         trace("drop ${what::class.simpleName} on ${where::class.simpleName}")
         if (locked) return

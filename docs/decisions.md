@@ -533,7 +533,7 @@ whether to turn work apps on.
 
 - It is Android's quiet mode (`UserManager.requestQuietModeEnabled`), called off the main thread. Android allows it for
   the default home app while it is in front, without a permission. If it refuses (Valence is not the home app), a short
-  message says so. Turning the apps on may first ask for the work profile's lock.
+  message says so; if Android has no work profile it can pause (only app twins), it says that instead. Turning the apps on may first ask for the work profile's lock.
 - Android announces each change (`ACTION_MANAGED_PROFILE_AVAILABLE` and the like) to a receiver registered while Valence
   runs. Nothing is polled, and nothing wakes Valence for it.
 - Only work profiles are paused, and only their apps are greyed. From Android 15 a profile's type is known
@@ -560,8 +560,8 @@ Dragging is how icons are arranged, and TalkBack cannot drag. So each app, folde
 TalkBack actions: Move left, right, up and down by one cell, and Move to the previous or next page (its first free cell;
 past the last page a new page is made, unless the item is alone on its spread; a full page is not passed). An app,
 folder or shortcut one cell over swaps places with it, as a drop does; a widget in the way stops the move. Each item also
-tells TalkBack where it is (page, row, column), and a move to another page brings that page into view, so focus stays
-on the item. Only the moves that can be made are offered, and on
+tells TalkBack where it is (page, row, column). A move within a page keeps TalkBack's focus on the item; a move to
+another page brings that page into view, and TalkBack starts again from there. Only the moves that can be made are offered, and on
 a right-to-left screen left and right are as seen. None are offered while the home screen is locked (D26).
 
 - Widgets and the dock have no such actions yet: a widget can still be moved after a long press, and the dock's apps

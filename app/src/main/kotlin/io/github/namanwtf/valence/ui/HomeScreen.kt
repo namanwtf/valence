@@ -150,7 +150,8 @@ fun HomeScreen(
         val i = pager.settledPage
         if (off == 1 && i == 0) vm.showNow(pagerScreen) else vm.setPage(pagerScreen, (i - off) * perView)
     }
-    LaunchedEffect(pager, ui.page(), ui.onNow) {
+    // pagerPages too: a page a move adds can reach the pager a frame after the page it is asked to show
+    LaunchedEffect(pager, ui.page(), ui.onNow, pagerPages) {
         val want = pagerIndex()
         if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
     }
