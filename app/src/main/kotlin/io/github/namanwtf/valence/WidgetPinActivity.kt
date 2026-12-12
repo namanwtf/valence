@@ -21,6 +21,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,8 +48,12 @@ import kotlinx.coroutines.withContext
  * Unlike [PinActivity] this is not a no-history activity: Android's dialog covers it, and its answer must come back here.
  */
 class WidgetPinActivity : ComponentActivity() {
-    // the id being bound while Android's dialog is open, kept across a fold or a turn
-    private var pending: Int? = null
+    // the id being bound while Android's dialog is open, kept across a fold or a turn; while it is set the dialog here
+    // cannot be left, so the id is never left bound and unused
+    private var pending by mutableStateOf<Int?>(null)
+
+    // Add was tapped and the widget is being added: a second tap adds nothing
+    private var adding by mutableStateOf(false)
 
     private lateinit var request: LauncherApps.PinItemRequest
     private lateinit var info: AppWidgetProviderInfo
@@ -56,9 +62,7 @@ class WidgetPinActivity : ComponentActivity() {
         val id = pending ?: return@registerForActivityResult finish()
         pending = null
         val widgets = graph.widgets
-        // the request could not be read again (made again after Valence was stopped, and Android no longer holds it)
-        val known = ::request.isInitialized
-        if (known && result.resultCode == Activity.RESULT_OK && widgets.info(id) != null) {
+        if (result.resultCode == Activity.RESULT_OK && widgets.info(id) != null) {
             add(id)
         } else {
             widgets.delete(id)
@@ -68,6 +72,10 @@ class WidgetPinActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // read first: an id bound under Android's dialog is freed below if the request cannot be read again
+        pending = savedInstanceState?.getInt(PENDING, NONE)?.takeIf { it != NONE }
+        // made again in a new process (Valence was stopped under Android's dialog): the id is this dialog's, not a leftover
+        pending?.let { graph.widgets.adopt(it) }
         val apps = getSystemService(LauncherApps::class.java)
         val pin = runCatching { apps.getPinItemRequest(intent) }.getOrNull()
             ?.takeIf { it.isValid && it.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET }
@@ -75,37 +83,49 @@ class WidgetPinActivity : ComponentActivity() {
         // only a widget of a profile this phone has (Android's own requests always are)
         val known = widget != null && runCatching { widget.profile in apps.profiles }.getOrDefault(false)
         if (pin == null || widget == null || !known || !graph.widgets.available) {
+            pending?.let { graph.widgets.delete(it) }
+            pending = null
             finish()
             return
         }
         request = pin
         info = widget
-        pending = savedInstanceState?.getInt(PENDING, NONE)?.takeIf { it != NONE }
         // Android's dialog is open (this activity was made again under it): its answer comes to askToBind, nothing to show
         if (pending != null) return
 
-        val label = runCatching { widget.loadLabel(packageManager) }.getOrNull().orEmpty()
-        val appName = runCatching {
-            packageManager.getApplicationLabel(packageManager.getApplicationInfo(widget.provider.packageName, 0)).toString()
-        }.getOrNull()
 
         setContent {
             ValenceTheme {
                 val density = resources.displayMetrics.densityDpi
+                // the widget's name and its app's: another app's resources, read off the main thread
+                val names by produceState<Pair<String, String?>>("" to null) {
+                    value = withContext(Dispatchers.IO) {
+                        val label = runCatching { widget.loadLabel(packageManager) }.getOrNull().orEmpty()
+                        val appName = runCatching {
+                            packageManager.getApplicationLabel(packageManager.getApplicationInfo(widget.provider.packageName, 0)).toString()
+                        }.getOrNull()
+                        label to appName
+                    }
+                }
+                val (label, appName) = names
+                // a short window (a cover screen, a phone on its side, large text): a smaller preview, so the words and
+                // the buttons always fit
+                val previewHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / 5).coerceIn(48, 160).dp
+                val busy = pending != null || adding
                 val preview: ImageBitmap? by produceState<ImageBitmap?>(null) {
                     value = withContext(Dispatchers.Default) {
                         runCatching {
                             val d: Drawable? = widget.loadPreviewImage(this@WidgetPinActivity, density)
                                 ?: widget.loadIcon(this@WidgetPinActivity, density)
-                            d?.let { bitmapOf(it) }
+                            d?.let { bitmapOf(it, (240 * resources.displayMetrics.density).toInt()) }
                         }.getOrNull()
                     }
                 }
                 AlertDialog(
-                    onDismissRequest = ::finish,
+                    onDismissRequest = { if (!busy) finish() },
                     icon = {
                         preview?.let {
-                            Image(it, contentDescription = null, modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 160.dp))
+                            Image(it, contentDescription = null, modifier = Modifier.widthIn(max = 240.dp).heightIn(max = previewHeight))
                         }
                     },
                     title = { Text("Add this widget to the home screen?") },
@@ -118,8 +138,8 @@ class WidgetPinActivity : ComponentActivity() {
                             }
                         }
                     },
-                    confirmButton = { TextButton(onClick = ::bind) { Text("Add") } },
-                    dismissButton = { TextButton(onClick = ::finish) { Text("Cancel") } },
+                    confirmButton = { TextButton(enabled = !busy, onClick = ::bind) { Text("Add") } },
+                    dismissButton = { TextButton(enabled = !busy, onClick = ::finish) { Text("Cancel") } },
                 )
             }
         }
@@ -127,7 +147,7 @@ class WidgetPinActivity : ComponentActivity() {
 
     /** Add was tapped: an id for the widget, bound now if Valence may add widgets, else after Android's dialog says yes. */
     private fun bind() {
-        if (pending != null) return
+        if (pending != null || adding) return
         val widgets = graph.widgets
         val id = widgets.allocate() ?: return finish()
         if (widgets.bindIfAllowed(id, info)) {
@@ -152,10 +172,11 @@ class WidgetPinActivity : ComponentActivity() {
     // The widget is bound: Android is told the request is taken, then it goes on the home screen. Off the main thread and in a
     // scope of its own, so it is finished even if this dialog goes; the dialog goes at once, nothing more is asked.
     private fun add(appWidgetId: Int) {
+        adding = true
         val app = applicationContext
         val request = request
         val info = info
-        val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
+        val screen = screenOf(this)
         val density = resources.displayMetrics.density
         adds.launch {
             val graph = app.graph
@@ -189,23 +210,41 @@ class WidgetPinActivity : ComponentActivity() {
         finish()
     }
 
+    override fun onDestroy() {
+        // gone for good with Android's dialog still open (it cannot be left from here, but the system can end it): the id
+        // it was binding is freed, so no widget is left bound and unused
+        if (isFinishing && !isChangingConfigurations) pending?.let { graph.widgets.delete(it) }
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(PENDING, pending ?: NONE)
     }
 
-    private fun bitmapOf(d: Drawable): ImageBitmap {
-        // a preview drawn at most 480 px wide: enough for the dialog, never a full-size image held for it
-        val w = d.intrinsicWidth.takeIf { it > 0 } ?: 240
-        val h = d.intrinsicHeight.takeIf { it > 0 } ?: 160
-        val scale = minOf(1f, 480f / maxOf(w, h))
+    private fun bitmapOf(d: Drawable, maxPx: Int): ImageBitmap {
+        // a preview drawn at most as large as the dialog shows it: never a full-size image held for it
+        val w = d.intrinsicWidth.takeIf { it > 0 } ?: maxPx
+        val h = d.intrinsicHeight.takeIf { it > 0 } ?: (maxPx * 2 / 3)
+        val scale = minOf(1f, maxPx.toFloat() / maxOf(w, h))
         return d.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1)).asImageBitmap()
     }
 
-    private companion object {
-        const val PENDING = "pending"
-        const val NONE = AppWidgetManager.INVALID_APPWIDGET_ID
+    companion object {
+        /**
+         * The home screen a request goes to: worked out from the whole display, not this dialog's window, so a dialog shown
+         * over an app in split screen on the inner screen still adds to the inner layout.
+         */
+        fun screenOf(activity: Activity): io.github.namanwtf.valence.core.ScreenClass {
+            val bounds = activity.windowManager.maximumWindowMetrics.bounds
+            val density = activity.resources.displayMetrics.density
+            val smallest = (minOf(bounds.width(), bounds.height()) / density).toInt()
+            return FoldPolicy.screenClass(smallest)
+        }
 
-        val adds = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private const val PENDING = "pending"
+        private const val NONE = AppWidgetManager.INVALID_APPWIDGET_ID
+
+        private val adds = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

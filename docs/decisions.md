@@ -377,4 +377,9 @@ taps Add. Then:
   gets it as any new widget does.
 - Like Launcher3, Valence does not open the widget's setup screen for a pinned widget: the app that asked has already set it
   up. The widget's own settings stay one long press away.
-- A widget Android does not let Valence keep (the request was withdrawn) is freed, so no unused id is left bound.
+- A widget Android does not let Valence keep (the request was withdrawn) is freed. While Android's dialog is open the
+  dialog here cannot be left, and an id whose request cannot be read again (Valence was stopped under the dialog) is
+  freed, so no unused id is left bound. As in Launcher3, the app is told its widget was added once Android has it; if
+  placing it then fails, the widget is freed.
+- The screen it goes to is worked out from the whole display, not the dialog's window, so a request over an app in split
+  screen on the inner screen adds to the inner layout (shortcut requests too).

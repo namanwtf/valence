@@ -102,6 +102,11 @@ class Widgets(context: Context, private val catalog: AppCatalog) {
         }
     }
 
+    /** [appWidgetId] was allocated by an earlier process for a widget still being added: it is not freed as a leftover. */
+    fun adopt(appWidgetId: Int) {
+        synchronized(madeHere) { madeHere += appWidgetId }
+    }
+
     /** Binds [appWidgetId] to [choice] if the user already allowed Valence to add widgets; false means asking first. */
     fun bindIfAllowed(appWidgetId: Int, choice: WidgetChoice): Boolean = bindIfAllowed(appWidgetId, choice.info)
 

@@ -114,7 +114,7 @@ class PinActivity : ComponentActivity() {
     // pressed, or the activity made again on a fold or a turn), so a pin Android holds is never left out of the layout
     private fun add(request: LauncherApps.PinItemRequest, shortcut: ShortcutInfo, label: String, key: String) {
         val app = applicationContext
-        val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
+        val screen = WidgetPinActivity.screenOf(this)
         inFlight.update { it + (key to (it[key] ?: 0) + 1) }
         adds.launch {
             try {
