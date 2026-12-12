@@ -1,5 +1,9 @@
 package io.github.namanwtf.valence.settings
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.LocalLayoutDirection
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -116,6 +120,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     // backups: a file the person picks, written and read on IO
     var pending by remember { mutableStateOf<Backup?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var linking by remember { mutableStateOf(false) }
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val saved = Backups.save(context, graph, uri)
@@ -139,7 +144,17 @@ private fun SettingsScreen(onBack: () -> Unit) {
         topBar = { LargeTopAppBar(title = { Text("Home settings") }, scrollBehavior = scroll) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {
+        val dir = LocalLayoutDirection.current
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            // the side insets too: in landscape a navigation bar or a camera cutout can be at the side
+            contentPadding = PaddingValues(
+                start = padding.calculateStartPadding(dir),
+                end = padding.calculateEndPadding(dir),
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+        ) {
             item { Section("Icons") }
             item {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
@@ -186,7 +201,15 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     "Same layout on both screens",
                     "Folded and unfolded follow each other: what you change on one appears on the other. Off, each screen has its own.",
                     doc.linked,
-                ) { v -> graph.home.edit { d -> graph.home.edits.setLinked(d, v, source = ScreenClass.COVER) } }
+                ) { v ->
+                    when {
+                        !v -> graph.home.edit { d -> graph.home.edits.setLinked(d, false) }
+                        // linking makes one screen follow the other: say first what the other would lose, and let the user choose
+                        onlyOn(doc, ScreenClass.COVER) + onlyOn(doc, ScreenClass.INNER) == 0 ->
+                            graph.home.edit { d -> graph.home.edits.setLinked(d, true, source = ScreenClass.COVER) }
+                        else -> linking = true
+                    }
+                }
             }
 
             item { Section("Gestures") }
@@ -282,6 +305,35 @@ private fun SettingsScreen(onBack: () -> Unit) {
         )
     }
 
+    if (linking) {
+        val coverOnly = onlyOn(doc, ScreenClass.COVER)
+        val innerOnly = onlyOn(doc, ScreenClass.INNER)
+        AlertDialog(
+            onDismissRequest = { linking = false },
+            title = { Text("Use one layout on both screens?") },
+            text = {
+                Text(
+                    "The two screens will show the same layout from now on. Choose the one to keep. " +
+                        "Keeping the folded layout takes ${items(innerOnly)} off the unfolded screen; keeping the unfolded one takes " +
+                        "${items(coverOnly)} off the folded screen. Apps stay installed and stay in the drawer.",
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        linking = false
+                        graph.home.edit { d -> graph.home.edits.setLinked(d, true, source = ScreenClass.COVER) }
+                    }) { Text("Keep the folded layout") }
+                    TextButton(onClick = {
+                        linking = false
+                        graph.home.edit { d -> graph.home.edits.setLinked(d, true, source = ScreenClass.INNER) }
+                    }) { Text("Keep the unfolded layout") }
+                    TextButton(onClick = { linking = false }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+
     problem?.let { message ->
         AlertDialog(
             onDismissRequest = { problem = null },
@@ -372,10 +424,20 @@ private fun Note(text: String) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
 }
 
+/** How many items [screen] shows (on its pages and in its dock) that the other screen class does not. */
+private fun onlyOn(doc: io.github.namanwtf.valence.core.HomeDoc, screen: ScreenClass): Int {
+    val other = if (screen == ScreenClass.COVER) ScreenClass.INNER else ScreenClass.COVER
+    val theirs = doc.screen(other).itemIds().toSet()
+    return doc.screen(screen).itemIds().count { it !in theirs }
+}
+
+private fun items(n: Int) = if (n == 1) "1 item" else "$n items"
+
 @Composable
 private fun Toggle(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 24.dp, vertical = 12.dp),
+        // one control for TalkBack and Switch Access: the row is the switch
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -383,6 +445,6 @@ private fun Toggle(title: String, summary: String?, checked: Boolean, onChange: 
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.size(16.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

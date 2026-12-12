@@ -37,6 +37,8 @@ class LoadedPack(val packageName: String, private val res: Resources, val filter
             null
         } catch (e: RuntimeException) { // a broken image in the pack costs that icon only
             null
+        } catch (e: OutOfMemoryError) { // so does an image far too large to be an icon
+            null
         }
     }
 

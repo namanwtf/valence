@@ -168,7 +168,15 @@ belongs to the page swipe, the drawer's list or the swipe that opens the drawer,
 - What a drop does is pure code (`home/Drops.kt`) with unit tests. The emulator test carries a dock icon to Remove and an
   app out of the drawer.
 
-Taking apps out of folders by dragging, resizing widgets and placing shortcuts come with the widget work.
+- A touch the system cancels (a call, the screen turning off, palm rejection, a fold) never opens an app and never drops:
+  the icon goes back where it was. The home screen stopping ends a drag the same way.
+- Tiles take focus from a keyboard or a D-pad: Enter opens, the menu key opens the menu. TalkBack has the same open and
+  menu actions, and a long-press action on each page opens the home screen's menu (Widgets, Wallpaper, Home settings).
+
+Taking apps out of folders by dragging, and a "Move" action for people who cannot drag, come later.
+
+Turning on "Same layout on both screens" makes one screen follow the other. When the two differ, Valence first says how
+many items each choice would take off the other screen, and the user picks which layout to keep (or cancels).
 
 ## D14. Widgets
 

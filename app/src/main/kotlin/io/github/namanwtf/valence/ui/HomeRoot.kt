@@ -1,5 +1,9 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -63,6 +67,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     val drawerGrid = rememberLazyGridState()
     val progress = remember { Animatable(if (ui.drawerOpen) 1f else 0f) }
     val drag = remember { DragState() }
+    // an app was just carried out of the drawer: the drawer stays hidden until it is closed, so it does not flash back
+    var carriedOut by remember { mutableStateOf(false) }
     // edit mode: an icon picked up from the home screen, the dock or the drawer, and where it is let go
     val pick = remember(vm) {
         DragController { what, where ->
@@ -79,8 +85,12 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             if (to != null) vm.drop(from, to)
             // an app from the drawer: the drawer stays out of sight, closed
             if (what is DragSource.DrawerApp) {
-                scope.launch { progress.snapTo(0f) }
+                carriedOut = true
                 vm.closeDrawer()
+                scope.launch {
+                    progress.snapTo(0f)
+                    carriedOut = false
+                }
             }
         }
     }
@@ -96,6 +106,10 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
     // an app carried out of the drawer: the keyboard goes with the drawer, out of the way of the home screen
     LaunchedEffect(pick.fromDrawer) { if (pick.fromDrawer) keyboard?.hide() }
+    // a fold or unfold, or the home screen going away, ends a drag where it began: its targets belong to the screen that was
+    LaunchedEffect(screen) { pick.cancel() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { pick.cancel() }
+    val hideDrawer = pick.fromDrawer || carriedOut
 
     BackHandler(enabled = true) { vm.onBack() }
 
@@ -130,7 +144,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             HomeScreen(
                 vm, doc, ui, apps, panes,
                 // while an app from the drawer is carried to the home screen, the home screen is shown as it is
-                drawerProgress = if (pick.fromDrawer) 0f else progress.value,
+                drawerProgress = if (hideDrawer) 0f else progress.value,
                 onDrag = { dragBy(-it) },
                 onDragEnd = { settle(it) },
             )
@@ -148,7 +162,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                     onPullEnd = { settle(it) },
                     modifier = Modifier.graphicsLayer {
                         translationY = (1f - progress.value) * size.height * 0.35f
-                        alpha = if (pick.fromDrawer) 0f else progress.value
+                        alpha = if (hideDrawer) 0f else progress.value
                     },
                 )
             }

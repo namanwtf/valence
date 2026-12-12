@@ -77,7 +77,7 @@ object Backups {
         } catch (e: IOException) {
             Log.w(TAG, "backup could not be written (${e.javaClass.simpleName})")
             false
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) { // a document provider's own errors (security, state, unsupported mode)
             Log.w(TAG, "backup could not be written (${e.javaClass.simpleName})")
             false
         }
@@ -90,7 +90,7 @@ object Backups {
         } catch (e: IOException) {
             Log.w(TAG, "backup could not be read (${e.javaClass.simpleName})")
             null
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) { // a document provider's own errors (security, state, unsupported mode)
             Log.w(TAG, "backup could not be read (${e.javaClass.simpleName})")
             null
         }

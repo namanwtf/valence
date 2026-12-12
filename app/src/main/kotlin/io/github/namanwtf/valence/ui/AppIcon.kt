@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -23,7 +24,15 @@ import io.github.namanwtf.valence.data.ThemedColors
 
 /** The icon cache and how icons look, for every icon on screen. */
 @Immutable
-class IconEnv(val cache: IconCache, val look: Look, val baseSize: Dp, val themed: ThemedColors?, val legacyBackground: Int) {
+class IconEnv(
+    val cache: IconCache,
+    val look: Look,
+    val baseSize: Dp,
+    val themed: ThemedColors?,
+    val legacyBackground: Int,
+    /** Changes when an app's icon changed (an update): icons on screen read theirs again. */
+    val version: Int = 0,
+) {
     fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground, look.iconPack)
 }
 
@@ -35,7 +44,8 @@ fun rememberIconEnv(cache: IconCache, look: Look): IconEnv {
     val themed = if (look.themedIcons) ThemedColors(scheme.secondaryContainer.toArgb(), scheme.onSecondaryContainer.toArgb()) else null
     val legacy = scheme.surfaceContainerHighest.toArgb()
     val base = (54 * look.iconSizePercent / 100).dp
-    return remember(cache, look, themed, legacy) { IconEnv(cache, look, base, themed, legacy) }
+    val version by cache.version.collectAsState()
+    return remember(cache, look, themed, legacy, version) { IconEnv(cache, look, base, themed, legacy, version) }
 }
 
 /**
@@ -47,8 +57,9 @@ fun AppIcon(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.c
     val env = LocalIcons.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val look = env.lookFor(px)
-    val bitmap: ImageBitmap? by produceState(env.cache.peek(app, look), app.key, look) {
-        if (value == null) value = env.cache.icon(app, look)
+    // a new look (shape, size, colours, pack) or an updated app draws the icon again; the old one stays until the new is ready
+    val bitmap: ImageBitmap? by produceState(env.cache.peek(app, look), app.key, look, env.version) {
+        value = env.cache.peek(app, look) ?: env.cache.icon(app, look)
     }
     Box(modifier.size(size)) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size)) }

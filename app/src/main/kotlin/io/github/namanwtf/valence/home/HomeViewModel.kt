@@ -155,6 +155,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         refreshApps()
         checkAtom()
         checkIconPack()
+        icons.checkDay()
         if (_ui.value.onNow) now.refresh()
     }
 
@@ -200,13 +201,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setPage(page: Int) {
+    /** The pager of [screen] settled on [page]; a pager of a screen class no longer shown is not listened to. */
+    fun setPage(screen: ScreenClass, page: Int) {
+        if (_ui.value.screen != screen) return
         if (_ui.value.onNow) now.onHidden()
         _ui.update { it.copy(onNow = false, pages = it.pages + (it.screen to page)) }
     }
 
     /** The Now page came into view: ask for its cards (kept for a minute). */
-    fun showNow() {
+    fun showNow(screen: ScreenClass) {
+        if (_ui.value.screen != screen) return
         _ui.update { it.copy(onNow = true) }
         now.refresh()
     }

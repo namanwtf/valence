@@ -1,5 +1,8 @@
 package io.github.namanwtf.valence.data
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -237,6 +240,8 @@ class IconCache(
         }
     } catch (e: RuntimeException) { // one bad drawable in a pack costs that icon only
         null
+    } catch (e: OutOfMemoryError) {
+        null
     }
 
     /** The loaded pack for [packageName], reading it on first use; changing pack empties the cache. */
@@ -255,6 +260,29 @@ class IconCache(
     /** Renders a shortcut or other drawable with the same look (not cached by app). */
     fun renderDrawable(drawable: Drawable, look: IconLook): ImageBitmap =
         renderer.render(drawable, look.sizePx, look.shape, look.themed, look.legacyBackground).asImageBitmap()
+
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version
+
+    // the day the icons were drawn for: a pack's calendar icon shows the date
+    @Volatile private var day = LocalDate.now().dayOfMonth
+
+    /** A new day (midnight, or the home screen shown again on another day): with a pack, the calendar icons are drawn again. */
+    fun checkDay() {
+        val today = LocalDate.now().dayOfMonth
+        if (today == day) return
+        day = today
+        if (active.packageName != null) _version.update { it + 1 }
+    }
+
+    /** An app was installed again or updated: its icons are drawn again, from its new resources. */
+    fun forget(packageName: String) {
+        // the chosen icon pack itself was updated: read it again, for every icon
+        if (active.packageName == packageName) clear()
+        val prefix = "$packageName/"
+        for (key in cache.snapshot().keys) if (key.startsWith(prefix)) cache.remove(key)
+        _version.update { it + 1 }
+    }
 
     /** Empties the cache and forgets the pack, so the next icon reads it again (after a pack is chosen or a backup restored). */
     fun clear() {

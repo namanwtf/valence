@@ -1,5 +1,11 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.focusable
 import android.graphics.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -109,6 +115,7 @@ fun Tile(
     val open by rememberUpdatedState(onOpen)
     val source by rememberUpdatedState(dragSource)
     val drawIcon by rememberUpdatedState(icon)
+    val currentIconSize by rememberUpdatedState(iconSize)
     // where the tile and its icon are, read when a drag starts
     val placed = remember { Placed() }
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -128,13 +135,19 @@ fun Tile(
                             while (true) {
                                 val e = awaitPointerEvent()
                                 val c = e.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                                // a touch the system cancelled (a call, the screen off, palm rejection) arrives as an up
+                                // that is already consumed: it opens nothing
+                                if (c.isConsumed) {
+                                    interaction.tryEmit(PressInteraction.Cancel(press))
+                                    return@withTimeoutOrNull false
+                                }
                                 if (!c.pressed) {
                                     c.consume()
                                     interaction.tryEmit(PressInteraction.Release(press))
                                     open(bounds.rect)
                                     return@withTimeoutOrNull false
                                 }
-                                if (c.isConsumed || (c.position - down.position).getDistance() > slop) {
+                                if ((c.position - down.position).getDistance() > slop) {
                                     interaction.tryEmit(PressInteraction.Cancel(press))
                                     return@withTimeoutOrNull false
                                 }
@@ -159,12 +172,22 @@ fun Tile(
                                 c.consume()
                                 menuOpen = false
                                 val iconAt = placed.icon?.takeIf { it.isAttached }?.positionInRoot() ?: coords.positionInRoot()
-                                drag.start(what, c.id, coords.localToRoot(c.position), iconAt, iconSize.toPx()) { drawIcon() }
+                                drag.start(what, c.id, coords.localToRoot(c.position), iconAt, currentIconSize.toPx()) { drawIcon() }
                                 if (!c.pressed) drag.drop()
                                 break
                             }
                             if (!c.pressed) break
                         }
+                    }
+                }
+                // a hardware keyboard or a D-pad: focus moves to the tile, Enter opens it, the menu key opens its menu
+                .focusable(interactionSource = interaction)
+                .onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
+                    when (e.key) {
+                        Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar -> { open(bounds.rect); true }
+                        Key.Menu -> { menuOpen = true; true }
+                        else -> false
                     }
                 }
                 .semantics(mergeDescendants = true) {

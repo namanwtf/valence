@@ -1,5 +1,8 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -131,6 +134,8 @@ fun Drawer(
         modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+            // every touch on the drawer is the drawer's, its margins and bars included: none reaches the home screen below
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.ime))
             .semantics { contentDescription = "App drawer" },
     ) {

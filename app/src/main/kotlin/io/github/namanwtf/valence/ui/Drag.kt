@@ -184,6 +184,11 @@ fun Modifier.followDrags(drag: DragController): Modifier = pointerInput(drag) {
                 drag.cancel()
                 continue
             }
+            // a touch the system cancelled arrives as an up already consumed: the drag ends where it began, nothing moves
+            if (!c.pressed && c.isConsumed) {
+                drag.cancel()
+                continue
+            }
             c.consume()
             drag.moveTo(c.position)
             if (!c.pressed) drag.drop()
