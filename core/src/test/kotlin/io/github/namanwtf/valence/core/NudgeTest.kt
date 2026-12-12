@@ -3,6 +3,7 @@ package io.github.namanwtf.valence.core
 import io.github.namanwtf.valence.core.Nudge.Way
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class NudgeTest {
@@ -47,5 +48,29 @@ class NudgeTest {
         val full = (0 until 20).map { Placed("f$it", Cell(1, it % 4, it / 4)) }
         val l = layout(2, Placed("a", Cell(0, 0, 0)), *full.toTypedArray())
         assertNull(Nudge.target(l, "a", Way.NEXT_PAGE))
+    }
+
+    @Test
+    fun unfoldedTheSpreadCountsNotThePage() {
+        // pages 2 and 3 side by side: X alone on page 3 still has company on its spread, so it may go on
+        val l = layout(4, Placed("a", Cell(2, 0, 0)), Placed("x", Cell(3, 0, 0)))
+        assertNull(Nudge.target(l, "x", Way.NEXT_PAGE))
+        assertEquals(Cell(4, 0, 0), Nudge.target(l, "x", Way.NEXT_PAGE, perSpread = 2))
+        val alone = layout(4, Placed("a", Cell(0, 0, 0)), Placed("x", Cell(3, 0, 0)))
+        assertNull(Nudge.target(alone, "x", Way.NEXT_PAGE, perSpread = 2))
+    }
+
+    @Test
+    fun aMoveToANewPageKeepsItUnfolded() {
+        val edits = HomeEdits(counter())
+        var doc = HomeDoc()
+        repeat(3) { doc = edits.addApp(doc, ScreenClass.INNER, AppKey("p$it/.Main")) }
+        val inner = doc.screen(ScreenClass.INNER)
+        val id = inner.placedOn(0).first().itemId
+        val to = assertNotNull(Nudge.target(inner, id, Way.NEXT_PAGE, perSpread = GridEngine.pagesPerSpread(ScreenClass.INNER)))
+        val moved = assertNotNull(edits.move(doc, ScreenClass.INNER, id, to)).screen(ScreenClass.INNER)
+        // the new page stays, with its pair: a spread of two
+        assertEquals(to, moved.find(id)?.cell)
+        assertEquals(0, moved.pages % 2)
     }
 }

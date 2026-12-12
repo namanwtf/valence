@@ -82,6 +82,7 @@ import io.github.namanwtf.valence.core.ShortcutItem
 import io.github.namanwtf.valence.core.UnknownItem
 import io.github.namanwtf.valence.core.WidgetItem
 import io.github.namanwtf.valence.core.Nudge
+import io.github.namanwtf.valence.core.GridEngine
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.home.HomeUi
 import io.github.namanwtf.valence.home.HomeViewModel
@@ -370,21 +371,29 @@ private fun HomePage(
         if (carried != null || drag?.fromDrawer == true || drag?.source is DragSource.FolderApp) LandingCell(drag, layout, page, carried, cw, ch)
         for (p in layout.placedOn(page)) {
             val item = doc.items[p.itemId] ?: continue
-            Box(
-                Modifier
-                    .offset(cw * p.cell.col, ch * p.cell.row)
-                    .size(cw * p.span.cols, ch * p.span.rows)
-                    // the carried item leaves a gap where it was, and stays composed: its gesture is still going
-                    .graphicsLayer { alpha = if (item.id == carried) 0f else 1f },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (item is WidgetItem) {
-                    WidgetCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize())
-                } else {
-                    // TalkBack can move it a step at a time, as a drag would (D34)
-                    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-                    val moves = if (LocalIcons.current.look.lockLayout) emptyList() else moveActions(vm, layout, item.id, rtl)
-                    ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.showLabels, actions = moves)
+            // by id: a moved item keeps its own node (and TalkBack's focus), not the place it had in the list
+            androidx.compose.runtime.key(p.itemId) {
+                Box(
+                    Modifier
+                        .offset(cw * p.cell.col, ch * p.cell.row)
+                        .size(cw * p.span.cols, ch * p.span.rows)
+                        // the carried item leaves a gap where it was, and stays composed: its gesture is still going
+                        .graphicsLayer { alpha = if (item.id == carried) 0f else 1f },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (item is WidgetItem) {
+                        WidgetCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize())
+                    } else {
+                        // TalkBack can move it a step at a time, as a drag would, and hears where it is (D34)
+                        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                        val locked = LocalIcons.current.look.lockLayout
+                        val perSpread = GridEngine.pagesPerSpread(screen)
+                        val moves = remember(layout, item.id, rtl, locked, perSpread) {
+                            if (locked) emptyList() else moveActions(vm, layout, item.id, rtl, perSpread)
+                        }
+                        val place = "Page ${p.cell.page + 1}, row ${p.cell.row + 1}, column ${p.cell.col + 1}"
+                        ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.showLabels, actions = moves, place = place)
+                    }
                 }
             }
         }
@@ -442,7 +451,7 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
     }
 }
 
-private fun moveActions(vm: HomeViewModel, layout: io.github.namanwtf.valence.core.ScreenLayout, itemId: String, rtl: Boolean) = buildList {
+private fun moveActions(vm: HomeViewModel, layout: io.github.namanwtf.valence.core.ScreenLayout, itemId: String, rtl: Boolean, perSpread: Int) = buildList {
     for ((way, label) in MOVES) {
         // left and right as seen: on a right-to-left screen the grid's columns run the other way
         val asked = when {
@@ -451,7 +460,7 @@ private fun moveActions(vm: HomeViewModel, layout: io.github.namanwtf.valence.co
             way == Nudge.Way.RIGHT -> Nudge.Way.LEFT
             else -> way
         }
-        if (Nudge.target(layout, itemId, asked) != null) {
+        if (Nudge.target(layout, itemId, asked, perSpread) != null) {
             add(androidx.compose.ui.semantics.CustomAccessibilityAction(label) { vm.nudge(itemId, asked); true })
         }
     }
@@ -467,7 +476,7 @@ private val MOVES = listOf(
 )
 
 @Composable
-private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, showLabel: Boolean, actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList()) {
+private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, showLabel: Boolean, actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(), place: String? = null) {
     val context = LocalContext.current
     val view = LocalView.current
     // a locked home screen: items open, but are not picked up or removed
@@ -476,7 +485,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
         is AppItem -> {
             val app = byKey[item.app] ?: return
             Tile(
-                label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions,
+                label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions, place = place,
                 onOpen = { vm.launch(app, view, it) },
                 dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 shortcuts = rememberShortcutMenu(vm, app),
@@ -496,7 +505,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             val inside = item.apps.mapNotNull { byKey[it] }
             val folderDot = anyHasDot(inside)
             Tile(
-                label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions,
+                label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions, place = place,
                 onOpen = { vm.openFolder(item.id) },
                 dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 hasNotifications = folderDot,
@@ -524,6 +533,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 vm, item, owner, showLabel,
                 dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 actions = actions,
+                place = place,
                 menu = {
                     buildList {
                         if (!locked) add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })

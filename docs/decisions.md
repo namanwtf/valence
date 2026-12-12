@@ -558,8 +558,10 @@ dots and the drop highlight.
 
 Dragging is how icons are arranged, and TalkBack cannot drag. So each app, folder and shortcut on a home page has
 TalkBack actions: Move left, right, up and down by one cell, and Move to the previous or next page (its first free cell;
-past the last page a new page is made, unless the item is alone on its page). An app or folder one cell over swaps
-places with it, as a drop does; a widget in the way stops the move. Only the moves that can be made are offered, and on
+past the last page a new page is made, unless the item is alone on its spread; a full page is not passed). An app,
+folder or shortcut one cell over swaps places with it, as a drop does; a widget in the way stops the move. Each item also
+tells TalkBack where it is (page, row, column), and a move to another page brings that page into view, so focus stays
+on the item. Only the moves that can be made are offered, and on
 a right-to-left screen left and right are as seen. None are offered while the home screen is locked (D26).
 
 - Widgets and the dock have no such actions yet: a widget can still be moved after a long press, and the dock's apps

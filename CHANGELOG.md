@@ -3,7 +3,7 @@
 ## 0.2.0 (in development)
 
 **App drawer**
-- Pause work apps from the drawer's Work tab, as on Pixel phones. While they are paused their icons and shortcuts are grey and the tab says so, with a button to turn them on.
+- Pause work apps from the drawer's Work tab, as on Pixel phones. While they are paused their icons and shortcuts are grey and the tab says so, with a button to turn them on. Apps Android cannot pause (an OEM's app twins) are left as they are, and Valence says so.
 - A row of suggested apps at the top: the ones you open most lately, counted on this phone only. Turn it off in Settings, and the count is forgotten.
 - A letter rail down the side of a long list: touch or slide to jump.
 - Search also finds your memories in Engram ("From Engram"), when Engram allows it. This is on by default; turn it off in Settings.
@@ -11,7 +11,7 @@
 - Turn on "Contacts in search" to find people too. Valence asks for contacts access only then.
 
 **Home screen**
-- With TalkBack, every app, folder and shortcut on the home screen has actions to move it: left, right, up, down, or to the previous or next page.
+- With TalkBack, every app, folder and shortcut on the home pages has actions to move it: left, right, up, down, or to the previous or next page. TalkBack also says where each one is (page, row and column).
 - Tap an open folder's name to rename it.
 - Apps you install get an icon on the home screen, after your first page when you have more than one. Not during a phone restore, when dozens arrive at once. Turn it off in Settings, Layout.
 - On a light wallpaper, home screen text, At a Glance and the status bar icons turn dark, as on Pixel phones.

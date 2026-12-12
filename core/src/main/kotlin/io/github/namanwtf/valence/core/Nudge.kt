@@ -10,10 +10,11 @@ object Nudge {
     /**
      * Where [itemId] goes when moved one step [way] on [layout], or null when it cannot go that way. Left, right, up and down
      * are by one cell, in the grid's own order (a right-to-left screen maps them before asking); a 1x1 item there swaps
-     * places with it, as a drop does. A page step goes to the first free cell of that page; past the last page a new one is
-     * made, unless the item is alone on its page already.
+     * places with it, as a drop does. A page step goes to the first free cell of that page (a full page is not passed);
+     * past the last page a new one is made, unless the item is alone on its spread already ([perSpread] pages shown side by
+     * side, see [GridEngine.pagesPerSpread]): empty pages are taken away again a spread at a time.
      */
-    fun target(layout: ScreenLayout, itemId: String, way: Way): Cell? {
+    fun target(layout: ScreenLayout, itemId: String, way: Way, perSpread: Int = 1): Cell? {
         val placed = layout.find(itemId) ?: return null
         val c = placed.cell
         val cell = when (way) {
@@ -24,11 +25,16 @@ object Nudge {
             Way.PREVIOUS_PAGE -> if (c.page == 0) null else freeOn(layout, placed, c.page - 1)
             Way.NEXT_PAGE -> when {
                 c.page + 1 < layout.pages -> freeOn(layout, placed, c.page + 1)
-                layout.placedOn(c.page).size > 1 -> return Cell(layout.pages, 0, 0)
+                spreadOf(layout, c.page, perSpread) > 1 -> return Cell(layout.pages, 0, 0)
                 else -> null
             }
         } ?: return null
         return cell.takeIf { GridEngine.move(layout, itemId, it) != null }
+    }
+
+    private fun spreadOf(layout: ScreenLayout, page: Int, perSpread: Int): Int {
+        val first = page / perSpread * perSpread
+        return layout.placed.count { it.cell.page in first until first + perSpread }
     }
 
     private fun freeOn(layout: ScreenLayout, placed: Placed, page: Int): Cell? =

@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
@@ -112,6 +113,8 @@ fun Tile(
     hasNotifications: Boolean = false,
     /** More TalkBack actions on the tile, such as moving it a step (D34). */
     actions: List<CustomAccessibilityAction> = emptyList(),
+    /** Where the tile is, said after its name (a home screen item's page, row and column). */
+    place: String? = null,
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
@@ -202,6 +205,7 @@ fun Tile(
                     onClick { open(bounds.rect); true }
                     onLongClick { menuOpen = true; true }
                     if (actions.isNotEmpty()) customActions = actions
+                    if (place != null) stateDescription = place
                 }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -225,7 +229,7 @@ fun Tile(
             }
         }
         if (menuOpen) {
-            val actions = remember { menu() }
+            val entries = remember { menu() }
             val offered by produceState(emptyList<MenuShortcut>()) { value = shortcuts?.invoke().orEmpty() }
             DropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(20.dp)) {
                 for (s in offered) {
@@ -246,8 +250,8 @@ fun Tile(
                         },
                     )
                 }
-                if (offered.isNotEmpty() && actions.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                for (a in actions) {
+                if (offered.isNotEmpty() && entries.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                for (a in entries) {
                     DropdownMenuItem(text = { Text(a.label) }, onClick = {
                         menuOpen = false
                         a.run(bounds.rect)

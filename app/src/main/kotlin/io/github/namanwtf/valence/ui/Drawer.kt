@@ -139,7 +139,7 @@ fun Drawer(
             val text = if (result == io.github.namanwtf.valence.data.WorkApps.PauseResult.REFUSED) {
                 "Android lets only the home app do this. Make Valence your home app first."
             } else {
-                "Android can't pause these apps: they are not in a work profile."
+                "Android can't pause these apps."
             }
             android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
         }

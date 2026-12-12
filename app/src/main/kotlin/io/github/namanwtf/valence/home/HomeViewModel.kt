@@ -439,13 +439,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeFromHome(itemId: String) = if (locked) Unit else edit { d -> edits.remove(d, _ui.value.screen, itemId) }
 
-    /** An icon let go over the home screen: see [Drops] for what each drop does. */
-    /** Moves [itemId] one step [way] on the screen shown, for TalkBack (D34). */
+    /** Moves [itemId] one step [way] on the screen shown, for TalkBack (D34); the pages follow it to another page. */
     fun nudge(itemId: String, way: io.github.namanwtf.valence.core.Nudge.Way) {
         if (locked) return
         val screen = _ui.value.screen
-        edit { d -> io.github.namanwtf.valence.core.Nudge.target(d.screen(screen), itemId, way)?.let { edits.move(d, screen, itemId, it) } }
+        val perSpread = io.github.namanwtf.valence.core.GridEngine.pagesPerSpread(screen)
+        edit { d -> io.github.namanwtf.valence.core.Nudge.target(d.screen(screen), itemId, way, perSpread)?.let { edits.move(d, screen, itemId, it) } }
+        val page = home.doc.value.screen(screen).find(itemId)?.cell?.page ?: return
+        if (page / perSpread != _ui.value.page() / perSpread) setPage(screen, page)
     }
+
+    /** An icon let go over the home screen: see [Drops] for what each drop does. */
 
     fun drop(what: Drops.What, where: Drops.Where) {
         trace("drop ${what::class.simpleName} on ${where::class.simpleName}")
