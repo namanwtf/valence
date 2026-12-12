@@ -13,7 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -57,6 +62,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.core.AppItem
+import io.github.namanwtf.valence.core.FoldPolicy
+import io.github.namanwtf.valence.core.PaneSplit
 import io.github.namanwtf.valence.core.FolderItem
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.Item
@@ -70,21 +77,50 @@ import io.github.namanwtf.valence.home.HomeUi
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
 
+/** Where the home screen's panes are across the window, in dp: one pane, two side by side, or two stacked (tabletop). */
+class PaneLayout(val split: PaneSplit, val perView: Int, val pageRanges: List<ClosedFloatingPointRange<Float>>)
+
+fun paneLayout(split: PaneSplit, widthDp: Float): PaneLayout {
+    val gutter = FoldPolicy.DEFAULT_GUTTER_DP
+    val second = split.second
+    return when {
+        split.sideBySide && second != null ->
+            PaneLayout(split, 2, listOf(split.first.left..split.first.right, second.left..second.right))
+        // tabletop on a wide inner screen: the top pane is short and wide, so two pages share it
+        second != null && widthDp >= FoldPolicy.SPREAD_MIN_WIDTH_DP ->
+            PaneLayout(split, 2, listOf(0f..(widthDp - gutter) / 2, (widthDp + gutter) / 2..widthDp))
+        else -> PaneLayout(split, 1, listOf(0f..widthDp))
+    }
+}
+
 /**
- * The home pages, the dock and the search pill. On a wide inner screen two pages show side by side and a swipe turns
- * both; on the cover screen one page shows at a time. A swipe up opens the drawer, a swipe down the notifications.
+ * The home pages, the dock and the search pill, laid out for the pane split: one column on the cover screen; on the inner
+ * screen two panes with the hinge between them, each with its own page and half of the dock; half open like a laptop, the
+ * pages above the fold and the search and dock below it, where the fingers are. A swipe up opens the drawer, a swipe down
+ * the notifications.
  */
 @Composable
-fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>, spread: Boolean, drawerProgress: Float, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit) {
+fun HomeScreen(
+    vm: HomeViewModel,
+    doc: HomeDoc,
+    ui: HomeUi,
+    apps: List<AppInfo>,
+    panes: PaneLayout,
+    drawerProgress: Float,
+    /** Pixels moved (negative: up). */
+    onDrag: (Float) -> Unit,
+    /** Upward velocity in pixels a second when the finger lifts. */
+    onDragEnd: (Float) -> Unit,
+) {
     val context = LocalContext.current
     val layout = doc.screen(ui.screen)
-    val perView = if (spread) 2 else 1
+    val perView = panes.perView
     val pagerPages = (layout.pages + perView - 1) / perView
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val look = LocalIcons.current.look
 
     val pageCount by rememberUpdatedState(pagerPages)
-    val pager = remember(ui.screen, spread) { PagerState(currentPage = (ui.page() / perView).coerceIn(0, pagerPages - 1)) { pageCount } }
+    val pager = remember(ui.screen, perView) { PagerState(currentPage = (ui.page() / perView).coerceIn(0, pagerPages - 1)) { pageCount } }
     LaunchedEffect(pager, pager.settledPage) { vm.setPage(pager.settledPage * perView) }
     LaunchedEffect(pager, ui.page()) {
         val want = (ui.page() / perView).coerceIn(0, pagerPages - 1)
@@ -92,45 +128,100 @@ fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>,
     }
 
     val density = LocalDensity.current
-    Column(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                // the home recedes a little as the drawer comes up
-                val p = drawerProgress
-                alpha = 1f - 0.6f * p
-                scaleX = 1f - 0.04f * p
-                scaleY = 1f - 0.04f * p
-            }
-            .homeSwipes(
-                onDrag = onDrag,
-                onDragEnd = onDragEnd,
-                onSwipeDown = if (look.swipeDownForNotifications) ({ SystemActions.expandNotifications(context) }) else null,
-            )
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .semantics { contentDescription = "Valence home" },
-    ) {
-        Glance(Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 8.dp), onTap = { SystemActions.openCalendar(context) })
-        HorizontalPager(pager, modifier = Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { it }) { index ->
-            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                for (i in 0 until perView) {
-                    val page = index * perView + i
-                    if (i > 0) Spacer(Modifier.width(24.dp))
-                    if (page < layout.pages) {
-                        HomePage(vm, doc, layout, page, byKey, Modifier.weight(1f).fillMaxSize())
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+    val gestures = Modifier
+        .graphicsLayer {
+            // the home recedes a little as the drawer comes up
+            val p = drawerProgress
+            alpha = 1f - 0.6f * p
+            scaleX = 1f - 0.04f * p
+            scaleY = 1f - 0.04f * p
+        }
+        .homeSwipes(
+            onDrag = onDrag,
+            onDragEnd = onDragEnd,
+            onSwipeDown = if (look.swipeDownForNotifications) ({ SystemActions.expandNotifications(context) }) else null,
+        )
+        .semantics { contentDescription = "Valence home" }
+
+    val glance = @Composable { m: Modifier -> Glance(m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), onTap = { SystemActions.openCalendar(context) }) }
+    val pages = @Composable { m: Modifier ->
+        HorizontalPager(pager, modifier = m, beyondViewportPageCount = 1, key = { it }) { index ->
+            Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
+                val page = index * perView + i
+                if (page < layout.pages) HomePage(vm, doc, layout, page, byKey, Modifier.fillMaxSize())
             }
         }
-        PageDots(pagerPages, pager.currentPage, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
-        SearchPill(
-            onTap = { vm.openDrawer(focusSearch = true) },
-            Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
-        )
-        Dock(vm, doc, layout, byKey, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
-        Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+    }
+    val dots = @Composable { m: Modifier -> PageDots(pagerPages, pager.currentPage, m.padding(vertical = 8.dp)) }
+    val search = @Composable { m: Modifier -> SearchPill(onTap = { vm.openDrawer(focusSearch = true) }, m.padding(horizontal = 12.dp)) }
+    val dockRow = @Composable { m: Modifier ->
+        if (panes.split.sideBySide && layout.dockSlots >= 2) {
+            // half the dock on each side of the hinge
+            val half = (layout.dockSlots + 1) / 2
+            Panes(panes.pageRanges, m) { i ->
+                val slots = if (i == 0) layout.dock.take(half) else layout.dock.drop(half)
+                Dock(vm, doc, slots, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            }
+        } else {
+            Dock(vm, doc, layout.dock, byKey, m.padding(vertical = 8.dp))
+        }
+    }
+
+    val split = panes.split
+    val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    when {
+        // half open on a horizontal fold: look at the top, touch the bottom
+        split.second != null && !split.sideBySide -> Column(gestures.fillMaxSize().windowInsetsPadding(sideInsets)) {
+            Column(Modifier.height(split.first.height.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                glance(Modifier)
+                pages(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+            }
+            Spacer(Modifier.height((split.gutter?.height ?: 0f).dp))
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                dots(Modifier)
+                search(Modifier.widthIn(max = 520.dp).fillMaxWidth())
+                dockRow(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp))
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+            }
+        }
+        // two panes side by side: date and search on top, each pane with its page and half of the dock
+        split.sideBySide -> Column(gestures.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+            Panes(panes.pageRanges, Modifier.fillMaxWidth().windowInsetsPadding(sideInsets)) { i ->
+                if (i == 0) glance(Modifier) else Box(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp)) { search(Modifier.fillMaxWidth()) }
+            }
+            pages(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(sideInsets))
+            dots(Modifier.align(Alignment.CenterHorizontally))
+            dockRow(Modifier.fillMaxWidth().windowInsetsPadding(sideInsets))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+        }
+        else -> Column(gestures.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets)) {
+            glance(Modifier.padding(horizontal = 12.dp))
+            pages(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+            dots(Modifier.align(Alignment.CenterHorizontally))
+            search(Modifier.padding(horizontal = 12.dp).fillMaxWidth())
+            dockRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+        }
+    }
+}
+
+/**
+ * Lays [content] out once per range of [ranges] (window dp, left to right), each at its place across the width. The ranges
+ * come from the pane split, so a pane's content ends where the hinge begins.
+ */
+@Composable
+private fun Panes(ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modifier, content: @Composable (Int) -> Unit) {
+    if (ranges.size == 1) {
+        Box(modifier) { content(0) }
+        return
+    }
+    BoxWithConstraints(modifier) {
+        // the ranges are in window dp; this box may be inset (side insets), so scale them into its own width
+        val total = ranges.last().endInclusive
+        val scale = if (total > 0f) maxWidth.value / total else 1f
+        for ((i, r) in ranges.withIndex()) {
+            Box(Modifier.offset(x = (r.start * scale).dp).width(((r.endInclusive - r.start) * scale).dp).fillMaxHeight()) { content(i) }
+        }
     }
 }
 
@@ -154,10 +245,10 @@ private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page
 }
 
 @Composable
-private fun Dock(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
-    if (layout.dockSlots == 0) return
+private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
+    if (slots.isEmpty()) return
     Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        for (id in layout.dock) {
+        for (id in slots) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 val item = id?.let { doc.items[it] }
                 if (item != null) ItemView(vm, item, byKey, showLabel = false)

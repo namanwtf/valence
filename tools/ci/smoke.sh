@@ -141,6 +141,37 @@ if has closed "App drawer"; then fail "Back did not close the drawer"; fi
 has closed "Valence home" || fail "the home screen is not back after closing the drawer"
 echo "drawer and search ok"
 
+# Fold and unfold: the display is resized across the cover/inner line (600 dp smallest width) and back. The drawer must stay
+# open with its search text, in the same process, and the activity must not be created again.
+density="$(adb shell wm density | tr -d '\r' | sed -n 's/^Physical density: //p')"
+sw=$(( (w < h ? w : h) * 160 / density ))
+if [ "$sw" -ge 600 ]; then other="$((400 * density / 160))x$((880 * density / 160))"; else other="$((720 * density / 160))x$((800 * density / 160))"; fi
+pid_before="$(adb shell pidof "$pkg" | tr -d '\r')"
+xy="$(dump fold0; center fold0 'Open search')"
+[ -n "$xy" ] || fail "no search pill on the home screen"
+adb shell input tap $xy
+sleep 1
+adb shell input text sett
+sleep 1
+adb logcat -c
+for step in "$other" reset; do
+  adb shell wm size "$step"
+  sleep 4
+  name="fold-${step//x/-}"
+  dump "$name"
+  shot "$name"
+  has "$name" "App drawer" || fail "the drawer closed when the display changed to $step"
+  grep -q 'text="sett"' "$out/$name.xml" || fail "the search text was lost when the display changed to $step"
+done
+pid_after="$(adb shell pidof "$pkg" | tr -d '\r')"
+[ "$pid_before" = "$pid_after" ] || fail "the process changed across fold and unfold ($pid_before -> $pid_after)"
+if adb logcat -d | grep -q "home screen created"; then fail "the home activity was created again on fold or unfold"; fi
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+echo "fold and unfold ok (display $w x $h, $sw dp, then $other and back)"
+
 # A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
 w="${size% *}"; h="${size#* }"
