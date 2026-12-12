@@ -1,6 +1,13 @@
 package io.github.namanwtf.valence.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.valence.search.Atom
+import io.github.namanwtf.valence.search.Found
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,10 +97,12 @@ fun Drawer(
     val view = LocalView.current
     val hasWork = remember(apps) { apps.any { it.isWork } }
     var work by rememberSaveable { mutableStateOf(false) }
-    val shown = remember(apps, query, work, hasWork) {
-        val profile = if (hasWork) apps.filter { it.isWork == work } else apps
-        vm.search(if (query.isBlank()) profile else apps, query)
-    }
+    // browsing shows one profile at a time; a search looks through both
+    val browsing = remember(apps, work, hasWork) { if (hasWork) apps.filter { it.isWork == work } else apps }
+    val index by vm.searchIndex.collectAsStateWithLifecycle()
+    val atom by vm.atom.collectAsStateWithLifecycle()
+    val results = remember(index, query) { index.find(query) }
+    val searching = query.isNotBlank()
 
     // a pull down at the top of the list moves the drawer instead of the list
     val latestPull by rememberUpdatedState(onPull)
@@ -128,7 +137,17 @@ fun Drawer(
             query = query,
             focus = focusSearch,
             onChange = vm::setQuery,
-            onGo = { shown.firstOrNull()?.let { vm.launch(it, view, null) } },
+            onGo = {
+                // the keyboard's Go opens the best match, or hands the words on when nothing here matches
+                val pkg = atom
+                when {
+                    !searching -> Unit
+                    results.apps.isNotEmpty() -> vm.launch(results.apps.first().value, view, null)
+                    results.settings.isNotEmpty() -> SystemActions.openSettingsPage(context, results.settings.first().value)
+                    pkg != null -> Atom.ask(context, pkg, query.trim())
+                    else -> SystemActions.webSearch(context, query.trim())
+                }
+            },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth(),
         )
         if (hasWork && query.isBlank()) {
@@ -136,13 +155,6 @@ fun Drawer(
                 SegmentedButton(selected = !work, onClick = { work = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Personal") }
                 SegmentedButton(selected = work, onClick = { work = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Work") }
             }
-        }
-        if (shown.isEmpty() && query.isNotBlank()) {
-            Text(
-                "No apps match “$query”",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(28.dp),
-            )
         }
         val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         LazyVerticalGrid(
@@ -152,9 +164,11 @@ fun Drawer(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(shown, key = { it.key.toString() }, contentType = { 0 }) { app ->
+            val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
+            items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found ->
+                val app = found.value
                 Tile(
-                    label = app.label, showLabel = true, labelStyle = labelStyle,
+                    label = app.label, showLabel = true, labelStyle = labelStyle, highlight = found.ranges,
                     onOpen = { vm.launch(app, view, it) },
                     menu = {
                         buildList {
@@ -165,6 +179,35 @@ fun Drawer(
                         }
                     },
                 ) { AppIcon(app) }
+            }
+            if (searching) {
+                if (results.apps.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 1) {
+                        Text(
+                            "No apps match “${query.trim()}”",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                        )
+                    }
+                }
+                if (results.settings.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Settings") }
+                    items(results.settings, key = { "setting:" + it.value.action }, span = { GridItemSpan(maxLineSpan) }, contentType = { 3 }) { found ->
+                        ResultRow(R.drawable.ic_settings, highlighted(found.value.label, found.ranges)) {
+                            SystemActions.openSettingsPage(context, found.value)
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Elsewhere") }
+                val pkg = atom
+                if (pkg != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "atom", contentType = 3) {
+                        ResultRow(R.drawable.ic_sparkle, AnnotatedString("Ask Atom about “${query.trim()}”")) { Atom.ask(context, pkg, query.trim()) }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "web", contentType = 3) {
+                    ResultRow(R.drawable.ic_search, AnnotatedString("Search the web for “${query.trim()}”")) { SystemActions.webSearch(context, query.trim()) }
+                }
             }
         }
     }
@@ -205,5 +248,32 @@ private fun SearchField(query: String, focus: Boolean, onChange: (String) -> Uni
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).semantics { contentDescription = "Search apps" },
             )
         }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+    )
+}
+
+/** A full-width result: a settings page, or a hand-off to another app. */
+@Composable
+private fun ResultRow(icon: Int, label: AnnotatedString, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

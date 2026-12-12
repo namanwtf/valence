@@ -37,6 +37,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,6 +79,8 @@ fun Tile(
     menu: () -> List<MenuAction>,
     modifier: Modifier = Modifier,
     iconSize: Dp = LocalIcons.current.baseSize,
+    /** Characters of [label] a search matched, shown bold. */
+    highlight: List<IntRange> = emptyList(),
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
@@ -106,7 +112,7 @@ fun Tile(
             if (showLabel) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    label,
+                    highlighted(label, highlight),
                     style = labelStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -146,6 +152,19 @@ fun FolderFace(apps: List<AppInfo>, size: Dp) {
                     if (row.size == 1) Spacer(Modifier.size(small))
                 }
             }
+        }
+    }
+}
+
+/** [text] with the characters in [ranges] (inclusive, as search reports them) in bold. */
+fun highlighted(text: String, ranges: List<IntRange>): AnnotatedString {
+    if (ranges.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        for (r in ranges) {
+            val start = r.first.coerceIn(0, text.length)
+            val end = (r.last + 1).coerceIn(start, text.length)
+            if (end > start) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
         }
     }
 }

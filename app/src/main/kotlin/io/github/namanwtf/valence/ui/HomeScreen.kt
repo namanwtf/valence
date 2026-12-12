@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.content.BroadcastReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,6 +68,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.namanwtf.valence.R
+import io.github.namanwtf.valence.search.Atom
 import io.github.namanwtf.valence.core.AppItem
 import io.github.namanwtf.valence.core.FoldPolicy
 import io.github.namanwtf.valence.core.PaneSplit
@@ -140,6 +142,7 @@ fun HomeScreen(
         if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
     }
     val nowUi by vm.now.ui.collectAsStateWithLifecycle()
+    val atom by vm.atom.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val gestures = Modifier
         .graphicsLayer {
@@ -170,7 +173,12 @@ fun HomeScreen(
         }
     }
     val dots = @Composable { m: Modifier -> PageDots(total, pager.currentPage, m.padding(vertical = 8.dp)) }
-    val search = @Composable { m: Modifier -> SearchPill(onTap = { vm.openDrawer(focusSearch = true) }, m.padding(horizontal = 12.dp)) }
+    val search = @Composable { m: Modifier -> SearchPill(
+            onTap = { vm.openDrawer(focusSearch = true) },
+            // a long press opens Atom, when it is installed
+            onLongPress = atom?.let { pkg -> { Atom.open(context, pkg) } },
+            m.padding(horizontal = 12.dp),
+        ) }
     val dockRow = @Composable { m: Modifier ->
         if (panes.split.sideBySide && layout.dockSlots >= 2) {
             // half the dock on each side of the hinge
@@ -350,13 +358,13 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchPill(onTap: () -> Unit, modifier: Modifier) {
+private fun SearchPill(onTap: () -> Unit, onLongPress: (() -> Unit)?, modifier: Modifier) {
     Row(
         modifier
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f))
-            .clickable(onClick = onTap)
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = onLongPress?.let { "Ask Atom" })
             .semantics { contentDescription = "Open search" }
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,

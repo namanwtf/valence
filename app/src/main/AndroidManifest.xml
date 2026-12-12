@@ -53,6 +53,7 @@
         </intent>
         <!-- Atom, the Cosmos assistant: a search can be handed to it with a plain intent. -->
         <package android:name="io.github.namanwtf.atom" />
+        <package android:name="io.github.namanwtf.atom.debug" />
     </queries>
 
     <application
