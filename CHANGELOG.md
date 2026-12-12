@@ -13,6 +13,7 @@
 **Home screen**
 - Tap an open folder's name to rename it.
 - Apps you install get an icon on the home screen, after your first page when you have more than one. Not during a phone restore, when dozens arrive at once. Turn it off in Settings, Layout.
+- On a light wallpaper, home screen text, At a Glance and the status bar icons turn dark, as on Pixel phones.
 - Choose an icon for any app from an installed icon pack: long-press it and choose Change icon. The pack's icons that look like the app come first; search for the rest. "Use app's own" goes back.
 - Rename any app: long-press it and choose Rename. The new name shows everywhere in Valence; search still finds the app by its old name too. Clear the name, or tap Reset, to go back.
 - Drag an app out of an open folder onto the home screen or the dock.

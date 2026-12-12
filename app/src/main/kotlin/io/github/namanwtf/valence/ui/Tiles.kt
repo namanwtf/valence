@@ -52,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -87,15 +86,6 @@ private class Placed {
     var tile: LayoutCoordinates? = null
     var icon: LayoutCoordinates? = null
 }
-
-/** How labels look over the wallpaper: light text with a soft shadow, readable on light and dark wallpapers. */
-val wallpaperLabel = TextStyle(
-    color = Color.White,
-    fontSize = 12.sp,
-    lineHeight = 14.sp,
-    textAlign = TextAlign.Center,
-    shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 6f),
-)
 
 /**
  * A pressable tile: an icon with its label below, a tap to open and a long press for its menu. Used for apps, folders and

@@ -319,7 +319,7 @@ private fun GlancePart(icon: Int, text: String, spoken: String, label: String, m
             .semantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp).padding(end = 2.dp))
+        Icon(painterResource(icon), contentDescription = null, tint = wallpaperContent, modifier = Modifier.size(16.dp).padding(end = 2.dp))
         Text(
             text,
             maxLines = 1,

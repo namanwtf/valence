@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -121,7 +122,23 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
     // the state, not its value: HomeRoot does not read the set, so a new dot recomposes only the icons it changes
     val dots = io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots) {
+    // dark text and dark status bar icons on a light wallpaper, as on Pixel phones (D33); the drawer follows the theme
+    val darkText = rememberWallpaperWantsDarkText()
+    val overWallpaper by remember { derivedStateOf { progress.value < 0.5f } }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(darkText, overWallpaper, systemDark) {
+        val window = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        val lightBars = if (overWallpaper) darkText else !systemDark
+        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
+    }
+    CompositionLocalProvider(
+        LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots,
+        LocalOnWallpaper provides if (darkText) OnWallpaper.Dark else OnWallpaper.Light,
+    ) {
         BoxWithConstraints(Modifier.fillMaxSize().followDrags(pick)) {
             val height = with(LocalDensity.current) { maxHeight.toPx() }
             // A drag is followed here, at once; the drawer's animated position catches up a frame later. Reading the

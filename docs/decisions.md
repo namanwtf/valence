@@ -539,3 +539,14 @@ whether to turn work apps on.
 - Only work profiles are paused, and only their apps are greyed. From Android 15 a profile's type is known
   (`LauncherUserInfo.userType`) and clone profiles are left alone (a private space is not shown to Valence at all).
   Before 15 every other profile is taken for a work profile; one Android cannot pause (an OEM's app twins) is skipped.
+
+## D33. Dark text on light wallpapers
+
+Text and small icons drawn straight on the wallpaper are light with a soft dark shadow. On a wallpaper that Android says
+suits dark text (`WallpaperColors.HINT_SUPPORTS_DARK_TEXT`), they turn dark with a faint light shadow. The status bar and
+navigation bar icons follow, as on Pixel phones. This covers app labels, At a Glance, the Now page's headings, the page
+dots and the drop highlight.
+
+- Android works out the hint from the wallpaper and tells listeners when it changes. Valence reads no pixels of the
+  wallpaper, needs no permission, and polls nothing; the listener is held only while the home screen is composed.
+- While the drawer is open (it has its own surface), the bar icons follow the light or dark theme instead.

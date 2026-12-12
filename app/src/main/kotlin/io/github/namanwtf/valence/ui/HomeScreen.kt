@@ -408,7 +408,7 @@ private fun LandingCell(drag: DragController?, layout: ScreenLayout, page: Int, 
             .size(cw * cols, ch * rows)
             .padding(4.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.18f)),
+            .background(wallpaperContent.copy(alpha = 0.18f)),
     )
 }
 
@@ -427,7 +427,7 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
                     // as tall as a tile even when empty, so each half of a split dock is a drop target all the way down
                     .heightIn(min = LocalIcons.current.baseSize + 12.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(if (i == over) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (i == over) wallpaperContent.copy(alpha = 0.18f) else Color.Transparent)
                     .graphicsLayer { alpha = if (id != null && id == carried) 0f else 1f },
                 contentAlignment = Alignment.Center,
             ) {
@@ -522,7 +522,7 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier) {
                 Modifier
                     .size(width = if (on) 16.dp else 6.dp, height = 6.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (on) 0.95f else 0.45f)),
+                    .background(wallpaperContent.copy(alpha = if (on) 0.95f else 0.45f)),
             )
         }
     }
