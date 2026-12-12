@@ -453,15 +453,21 @@ backups, and keyed by the app and its profile, so a work app and its personal tw
 ## D28. New apps on the home screen
 
 "Add new apps to home screen" (Settings, Layout; on by default, as on Pixel and Lawnchair): an app installed from now on
-gets an icon on the first free cell from the first page of each screen, folded and unfolded (once, when the layouts are
-linked), and a new page when every page is full.
+gets an icon on each screen, folded and unfolded (once, when the layouts are linked).
 
-- How a new app is found: Android gives each launchable activity the time its app was first installed. Valence keeps one
-  number, when it last read the app list, and an app first installed after that is new. An update keeps its install time,
-  so updates add nothing; a reinstall is new. Nothing runs in the background: an app installed while the home screen was
-  away is found when it comes back. The first read after Valence is installed (or updated to this version) only sets the
-  number.
-- Not added: hidden apps, apps already shown on that screen (also inside a folder), anything while the home screen is
-  locked (D26), and more than 8 apps at once. That many is a phone being restored or a new work profile; dozens of icons
-  would bury the person's own pages, and every app is in the drawer anyway.
+- Where: the first free cell from the second page, or the first page when there is only one, and a new page when all
+  are full. The first page is the one the person arranged to see first, so new apps leave it alone. Each screen gets
+  its own item, as separate layouts never share one.
+- How a new app is found: Valence keeps the set of apps (package and profile) it has seen, on this phone only. Each time
+  the app list is read (when the home screen comes back, and on Android's package callbacks while it is on screen), a
+  package not in the set is new; one icon per package, for its first launcher activity. The first read after Valence is
+  installed, or updated to this version, only fills the set. Nothing runs in the background, and nothing is asked of
+  Android per app (an install-time lookup would need package visibility Valence does not have).
+- Apps missing for a while (a paused work profile, an unmounted card) stay in the set, so they are not new when they come
+  back. An app uninstalled while the home screen is on screen leaves the set, so installing it again adds it again; one
+  uninstalled while Valence was away stays in it, and gets no new icon when reinstalled (it is in the drawer).
+- Not added: hidden apps, apps already shown on that screen (also inside a folder or the dock), anything while the home
+  screen is locked (D26), an app uninstalled again before its icon was placed, and anything once more than 8 new apps
+  were found within half an hour. That is a phone being restored or a work profile being set up; the count goes on while
+  it runs, so a long restore places at most its first few, and an install after a quiet half hour is placed again.
 - Work apps count like any other, so installing one work app adds its icon.

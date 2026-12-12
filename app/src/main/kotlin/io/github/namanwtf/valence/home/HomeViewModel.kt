@@ -137,6 +137,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 // an app that is updated is removed and added again: only drop it when it is really gone
                 val stillThere = runCatching { catalog.mainActivityOf(gone.packageName, catalog.userOf(gone.user) ?: return@collect) }.getOrNull()
                 if (stillThere == null) {
+                    installs.forget(gone.packageName, gone.user)
                     if (_renaming.value?.key?.let { it.packageName == gone.packageName && it.user == gone.user } == true) _renaming.value = null
                     home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
                 }
@@ -165,30 +166,34 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Apps installed since the list was last read get an icon on the home screen, when that is on and the home screen is not
-     * locked (D28). Hidden apps get none. Many at once (a phone being restored, a new work profile) get none either: a
-     * home screen filled with dozens of icons is worse than none, and they are all in the drawer.
+     * locked (D28). Hidden apps get none. Many in a short while (a phone being restored, a new work profile) get none
+     * either: a home screen filled with dozens of icons is worse than none, and they are all in the drawer.
      */
     private fun placeNewApps(fresh: List<AppInfo>) {
+        if (fresh.isEmpty()) return
+        // counted whatever happens next, so a long restore stays over the limit while it runs
+        val allowed = installs.allow(fresh.size)
         val look = prefs.look.value
-        if (fresh.isEmpty() || !look.addNewApps || look.lockLayout) return
+        if (!allowed || !look.addNewApps || look.lockLayout) return
         val keys = fresh.filter { it.key.toString() !in look.hiddenApps }.map { it.key }
-        if (keys.isEmpty() || keys.size > MAX_NEW_APPS) return
+        if (keys.isEmpty()) return
         trace("new apps ${keys.size}")
-        home.edit { d -> edits.addNewApps(d, keys).takeIf { it != d } }
+        // an app uninstalled again while the list was read gets no icon
+        home.edit { d -> edits.addNewApps(d, keys.filter { catalog.find(it) != null }).takeIf { it != d } }
     }
 
     /** Reads the apps again off the main thread. One read at a time, so an older list never replaces a newer one. */
     private fun refreshApps() {
         viewModelScope.launch(Dispatchers.Default) {
-            val loaded = loading.withLock {
-                val apps = catalog.load()
-                apps to installs.newSince(apps)
+            // all in one read at a time: a second read cannot place an app before the first run's layout is built
+            loading.withLock {
+                val fresh = installs.newApps(catalog.load())
+                if (firstRun.compareAndSet(true, false)) {
+                    val first = DefaultLayout.build(getApplication(), catalog, edits)
+                    home.edit { if (it.items.isEmpty()) first else it }
+                }
+                placeNewApps(fresh)
             }
-            if (firstRun.compareAndSet(true, false)) {
-                val fresh = DefaultLayout.build(getApplication(), catalog, edits)
-                home.edit { if (it.items.isEmpty()) fresh else it }
-            }
-            placeNewApps(loaded.second)
         }
     }
 
@@ -551,7 +556,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val clean = io.github.namanwtf.valence.data.cleanAppName(name)
         val system = app.androidLabel
         prefs.update { look ->
-            val names = if (clean.isEmpty() || clean == system) look.appNames - key else look.appNames + (key to clean)
+            // Android's own name, also cut to the limit as the field shows a long one, is no rename
+            val names = if (clean.isEmpty() || clean == io.github.namanwtf.valence.data.cleanAppName(system)) look.appNames - key else look.appNames + (key to clean)
             look.copy(appNames = names)
         }
         _renaming.value = null
@@ -619,8 +625,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val MEMORY_RESULTS = 3
-        /** More apps than this new at once are a restore or a new work profile: none get an icon (D28). */
-        const val MAX_NEW_APPS = 8
         const val PAIR_DELAY_MS = 300L
     }
 }

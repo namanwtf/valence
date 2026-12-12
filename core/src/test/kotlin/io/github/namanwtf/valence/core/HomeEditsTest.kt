@@ -67,7 +67,17 @@ class HomeEditsTest {
             val shown = d.screen(screen).itemIds().mapNotNull { (d.items[it] as? AppItem)?.app }
             assertTrue(app(7) in shown, "$screen")
         }
-        assertEquals(1, d.items.values.count { (it as? AppItem)?.app == app(7) })
+        // one item per screen: separate layouts share none
+        assertEquals(2, d.items.values.count { (it as? AppItem)?.app == app(7) })
+    }
+
+    @Test fun aNewAppLeavesTheFirstPageAsItIs() {
+        // the inner screen has two pages: page 0 has room, the app still goes to page 1
+        val d = edits.addNewApps(HomeDoc(), listOf(app(3)))
+        val id = d.screen(inner).placed.single().itemId
+        assertEquals(1, d.screen(inner).find(id)?.cell?.page)
+        // the cover has one page: there it goes
+        assertEquals(0, d.screen(cover).placed.single().cell.page)
     }
 
     @Test fun aNewAppAlreadyShownIsNotAddedAgain() {
@@ -86,7 +96,7 @@ class HomeEditsTest {
         val g = d.screen(cover).grid
         repeat(g.columns * g.rows) { d = edits.addApp(d, cover, app(it)) }
         d = edits.addNewApps(d, listOf(app(999)))
-        val id = d.items.values.single { (it as? AppItem)?.app == app(999) }.id
+        val id = d.screen(cover).itemIds().single { (d.items[it] as? AppItem)?.app == app(999) }
         assertEquals(1, d.screen(cover).find(id)?.cell?.page)
     }
 

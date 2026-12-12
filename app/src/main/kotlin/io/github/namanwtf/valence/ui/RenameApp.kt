@@ -35,7 +35,9 @@ fun RenameAppDialog(vm: HomeViewModel, app: AppInfo) {
     val system = remember(app.key) { vm.systemLabel(app) }
     val renamed = app.label != system
     // the whole name selected, so typing replaces it; kept across a fold
-    val state = rememberTextFieldState(app.label, TextRange(0, app.label.length))
+    // a name longer than the limit starts cut to it, so the field can be edited
+    val start = remember(app.key) { io.github.namanwtf.valence.data.cleanAppName(app.label) }
+    val state = rememberTextFieldState(start, TextRange(0, start.length))
     fun save() = vm.rename(app, state.text.toString())
     AlertDialog(
         onDismissRequest = vm::endRename,

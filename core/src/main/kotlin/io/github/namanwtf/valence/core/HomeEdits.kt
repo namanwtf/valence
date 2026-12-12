@@ -21,18 +21,22 @@ class HomeEdits(private val newId: () -> String) {
     }
 
     /**
-     * Newly installed apps, each put on the first free cell from the first page of every screen that does not show it yet
-     * (on its own or in a folder), adding a page when all are full. Linked layouts get it once and follow the cover.
+     * Newly installed apps, each put on every screen that does not show it yet (on its own, in the dock or in a folder):
+     * the first free cell from the second page, or the first when there is one page, adding a page when all are full. The
+     * first page is the one the person arranged to see first, so it is left as it is. Each screen gets its own item, as
+     * separate layouts never share one; linked layouts get it once and follow the cover.
      */
     fun addNewApps(doc: HomeDoc, apps: List<AppKey>): HomeDoc {
         var d = doc
         val screens = if (doc.linked) listOf(ScreenClass.COVER) else ScreenClass.entries
         for (app in apps.distinct()) {
-            val missing = screens.filter { !shows(d, it, app) }
-            if (missing.isEmpty()) continue
-            val item = AppItem(newId(), app)
-            d = d.copy(items = d.items + (item.id to item))
-            for (screen in missing) d = d.withScreen(screen, GridEngine.add(d.screen(screen), item.id, Span(), 0))
+            for (screen in screens) {
+                if (shows(d, screen, app)) continue
+                val item = AppItem(newId(), app)
+                val layout = d.screen(screen)
+                d = d.copy(items = d.items + (item.id to item))
+                    .withScreen(screen, GridEngine.add(layout, item.id, Span(), if (layout.pages > 1) 1 else 0))
+            }
         }
         return if (d === doc) doc else finishAll(d)
     }

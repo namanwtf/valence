@@ -11,7 +11,7 @@
 
 **Home screen**
 - Tap an open folder's name to rename it.
-- Apps you install get an icon on the first home page with room, as on Pixel phones. Turn it off in Settings, Layout.
+- Apps you install get an icon on the home screen, after your first page. Not during a phone restore, when dozens arrive at once. Turn it off in Settings, Layout.
 - Rename any app: long-press it and choose Rename. The new name shows everywhere in Valence; search still finds the app by its old name too. Clear the name, or tap Reset, to go back.
 - Drag an app out of an open folder onto the home screen or the dock.
 - "Lock home screen" (Settings, Layout) keeps everything where it is: nothing can be moved, removed or added by accident.

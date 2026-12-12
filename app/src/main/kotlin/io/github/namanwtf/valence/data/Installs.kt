@@ -1,31 +1,45 @@
 package io.github.namanwtf.valence.data
 
 import android.content.Context
+import io.github.namanwtf.valence.core.AppKey
+import io.github.namanwtf.valence.core.NewApps
 
 /**
- * Finds the apps installed since the app list was last read, for "Add new apps to home screen" (D28). Android tells each
- * launchable activity when its app was first installed; an update keeps that time, a reinstall sets a new one. Valence keeps
- * one number, the time of the last read, so nothing runs in the background and an app installed while the home screen was
- * away is still found the next time it comes back.
+ * The apps Valence has seen, to tell a newly installed one when the app list is read again (D28). Kept on this phone only,
+ * not in backups. Nothing runs in the background: an app installed while the home screen was away is found when it is back.
  */
 class Installs(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
     private val sp = context.getSharedPreferences("installs", Context.MODE_PRIVATE)
 
-    /**
-     * The apps among [apps] first installed since the last call, then remembers now. The first call ever finds none: the
-     * phone's existing apps are already where the person (or the default layout) put them.
-     */
+    /** The apps in [apps] whose package is new since the last read (none on the first read ever), and remembers them. */
     @Synchronized
-    fun newSince(apps: List<AppInfo>): List<AppInfo> {
-        val since = sp.getLong(KEY, 0L)
-        val now = clock()
-        // the clock set back: start again from now rather than finding nothing for a long while
-        sp.edit().putLong(KEY, now).apply()
-        if (since <= 0L || since > now) return emptyList()
-        return apps.filter { a -> runCatching { a.activity.firstInstallTime }.getOrDefault(0L).let { it > since && it <= now } }
+    fun newApps(apps: List<AppInfo>): List<AppInfo> {
+        val seen = sp.getStringSet(SEEN, null)?.toSet()
+        val found = NewApps.found(seen, apps.map { it.key })
+        if (found.seen != seen) sp.edit().putStringSet(SEEN, found.seen).apply()
+        val keys = found.new.toSet()
+        return apps.filter { it.key in keys }
+    }
+
+    /** True when [count] apps just found may get icons (at most [NewApps.LIMIT] in half an hour); counts them either way. */
+    @Synchronized
+    fun allow(count: Int): Boolean {
+        val recent = sp.getString(FOUND, "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+        val (ok, kept) = NewApps.allow(recent, clock(), count)
+        sp.edit().putString(FOUND, kept.joinToString(",")).apply()
+        return ok
+    }
+
+    /** An app really uninstalled: installed again, it is new again. */
+    @Synchronized
+    fun forget(packageName: String, user: Long) {
+        val seen = sp.getStringSet(SEEN, null) ?: return
+        val id = NewApps.id(AppKey("$packageName/.", user))
+        if (id in seen) sp.edit().putStringSet(SEEN, seen - id).apply()
     }
 
     private companion object {
-        const val KEY = "lastRead"
+        const val SEEN = "seen"
+        const val FOUND = "found"
     }
 }
