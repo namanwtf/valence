@@ -164,7 +164,7 @@ class NowModel(
         if (feedCursor == null) refresh(force = true) else loadMore()
     }
 
-    private suspend fun loadFeed(src: NowSource, first: Boolean, epoch: Int) {
+    private suspend fun loadFeed(src: NowSource, first: Boolean, epoch: Int, restart: Boolean = false) {
         _ui.update { it.copy(feedLoading = true, feedFailed = false) }
         val page = try {
             src.feed(if (first) null else feedCursor)
@@ -180,10 +180,11 @@ class NowModel(
             is FeedResult.Page -> {
                 feedItems = if (first) page.items else feedItems + page.items
                 feedCursor = page.nextCursor
-                feedRead = if (first) 1 else feedRead + 1
+                // a restart after a forgotten cursor still counts, so a provider forgetting every one is not asked forever
+                feedRead = if (first && !restart) 1 else feedRead + 1
             }
             // the provider restarted and forgot the cursor: read the feed again from its newest
-            FeedResult.Expired -> if (!first) return loadFeed(src, first = true, epoch)
+            FeedResult.Expired -> if (!first) return loadFeed(src, first = true, epoch, restart = true)
             // a page that could not be read leaves what is shown, and the end of the feed offers to try again
             is FeedResult.Unavailable -> {
                 failed = true
@@ -205,7 +206,7 @@ class NowModel(
     private fun applyFeed() {
         val hidden = memory.hiddenUntil().keys.filter { it.startsWith(ITEM) }.mapTo(HashSet()) { it.removePrefix(ITEM) }
         val sections = FeedRules.sections(feedItems, clock(), ZoneId.systemDefault(), hidden)
-        _ui.update { it.copy(sections = sections, feedMore = FeedRules.mayLoadMore(feedItems.size, feedCursor)) }
+        _ui.update { it.copy(sections = sections, feedMore = FeedRules.mayLoadMore(feedItems.size, feedCursor) && feedRead < MAX_PAGES) }
     }
 
     /** Hides a memory from the feed, on this phone only (it stays in Engram). */
