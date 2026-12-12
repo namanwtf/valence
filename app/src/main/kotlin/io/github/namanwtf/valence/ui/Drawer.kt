@@ -80,10 +80,23 @@ import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import io.github.namanwtf.valence.now.MemoryHits
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 
 /**
- * Every app, alphabetical, with search on top. The list keeps its scroll position and the search its text across a fold
- * or unfold: the number of columns changes, the first app shown does not. Pulling down at the top closes it.
+ * Every app, alphabetical, with search on top: first a row of the apps opened most often lately (counted on this phone
+ * only), and a letter rail at the side for a long list. A search also looks through shortcuts, settings pages and, when
+ * Engram allows it, your memories. The list keeps its scroll position and the search its text across a fold or unfold: the
+ * number of columns changes, the first app shown does not. Pulling down at the top closes it.
  */
 @Composable
 fun Drawer(
@@ -115,6 +128,20 @@ fun Drawer(
         value = if (searching) vm.shortcutIndex() else io.github.namanwtf.valence.search.ShortcutIndex.EMPTY
     }
     val shortcutHits = remember(shortcutIndex, query) { shortcutIndex.find(query) }
+    // memories are asked for once the words stop changing, and only for three letters or more
+    val memoryQuery = query.trim()
+    val memories by produceState(MemoryHits.NONE, memoryQuery) {
+        value = MemoryHits.NONE
+        if (memoryQuery.length >= MEMORY_MIN_CHARS) {
+            delay(MEMORY_DEBOUNCE_MS)
+            value = vm.searchMemory(memoryQuery)
+        }
+    }
+    // worked out when the drawer opens, so the row does not change under a finger
+    val suggested = remember(browsing, columns) { vm.suggestions(browsing, columns) }
+    val letters = remember(browsing) { DrawerRules.letters(browsing.map { it.label }) }
+    val rail = !searching && DrawerRules.showRail(browsing.size, columns)
+    val scope = rememberCoroutineScope()
 
     // a pull down at the top of the list moves the drawer instead of the list
     val latestPull by rememberUpdatedState(onPull)
@@ -169,32 +196,41 @@ fun Drawer(
             }
         }
         val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        @Composable
+        fun AppTile(app: AppInfo, ranges: List<IntRange>) = Tile(
+            label = app.label, showLabel = true, labelStyle = labelStyle, highlight = ranges,
+            onOpen = { vm.launch(app, view, it) },
+            dragSource = DragSource.DrawerApp(app),
+            shortcuts = rememberShortcutMenu(vm, app),
+            hasNotifications = hasDot(app),
+            menu = {
+                buildList {
+                    add(MenuAction("Add to home") { vm.addToHome(app) })
+                    add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
+                    add(MenuAction("Hide") { vm.setHidden(app, true) })
+                    if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })
+                }
+            },
+        ) { AppIconWithDot(app) }
+        val showSuggested = !searching && suggested.isNotEmpty()
+        // the list's first app comes after the suggested row and its divider
+        val firstApp = if (showSuggested) suggested.size + 1 else 0
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
-            modifier = Modifier.weight(1f).fillMaxWidth().nestedScroll(pull),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize().nestedScroll(pull),
+            contentPadding = PaddingValues(start = 12.dp, end = if (rail) RAIL_WIDTH else 12.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
-            items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found ->
-                val app = found.value
-                Tile(
-                    label = app.label, showLabel = true, labelStyle = labelStyle, highlight = found.ranges,
-                    onOpen = { vm.launch(app, view, it) },
-                    dragSource = DragSource.DrawerApp(app),
-                    shortcuts = rememberShortcutMenu(vm, app),
-                    hasNotifications = hasDot(app),
-                    menu = {
-                        buildList {
-                            add(MenuAction("Add to home") { vm.addToHome(app) })
-                            add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
-                            add(MenuAction("Hide") { vm.setHidden(app, true) })
-                            if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })
-                        }
-                    },
-                ) { AppIconWithDot(app) }
+            if (showSuggested) {
+                items(suggested, key = { "suggested:" + it.key }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
+                item(key = "suggested-end", span = { GridItemSpan(maxLineSpan) }, contentType = 5) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
+            val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
+            items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found -> AppTile(found.value, found.ranges) }
             if (searching) {
                 if (results.apps.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = 1) {
@@ -233,6 +269,21 @@ fun Drawer(
                         }
                     }
                 }
+                if (memories.items.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("From Engram") }
+                    items(memories.items, key = { "memory:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { item ->
+                        ResultRow(
+                            leading = {
+                                Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(3.dp).size(22.dp))
+                            },
+                            label = AnnotatedString(item.title.ifBlank { item.snippet ?: item.text }.trim()),
+                            detail = kindLabel(item.kind) + " · " + android.text.format.DateUtils.getRelativeTimeSpanString(item.createdAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS),
+                        ) {
+                            // Engram has no link to one memory yet: it opens where you can find it
+                            memories.provider?.let { pkg -> context.packageManager.getLaunchIntentForPackage(pkg)?.let { SystemActions.start(context, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                        }
+                    }
+                }
                 val pkg = atom
                 if (pkg != null || webSearch) item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Elsewhere") }
                 if (pkg != null) {
@@ -247,8 +298,88 @@ fun Drawer(
                 }
             }
         }
+        if (rail) {
+            LetterRail(
+                letters,
+                onLetter = { index -> scope.launch { gridState.scrollToItem(firstApp + index) } },
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 8.dp),
+            )
+        }
+        }
     }
 }
+
+/**
+ * The letters down the side of a long list: touch or slide along it to jump, with the letter shown large beside the finger.
+ * TalkBack users scroll the list itself, so the rail is not read out.
+ */
+@Composable
+private fun LetterRail(letters: List<Pair<String, Int>>, onLetter: (Int) -> Unit, modifier: Modifier) {
+    val view = LocalView.current
+    var current by remember { mutableStateOf<String?>(null) }
+    var height by remember { mutableIntStateOf(1) }
+    val latest by rememberUpdatedState(onLetter)
+    fun pick(y: Float) {
+        if (letters.isEmpty()) return
+        val (letter, index) = letters[(y / height * letters.size).toInt().coerceIn(0, letters.lastIndex)]
+        if (letter != current) {
+            current = letter
+            latest(index)
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+    Box(modifier.width(RAIL_WIDTH)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { height = it.height.coerceAtLeast(1) }
+                .pointerInput(letters) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        pick(down.position.y)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            pick(change.position.y)
+                        }
+                        current = null
+                    }
+                }
+                .clearAndSetSemantics {},
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            for ((letter, _) in letters) {
+                Text(
+                    letter,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (letter == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        current?.let { letter ->
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .offset(x = (-64).dp)
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(letter, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+    }
+}
+
+private val RAIL_WIDTH = 28.dp
+private const val MEMORY_MIN_CHARS = 3
+private const val MEMORY_DEBOUNCE_MS = 350L
 
 @Composable
 private fun SearchField(query: String, focus: Boolean, onChange: (String) -> Unit, onGo: () -> Unit, modifier: Modifier) {

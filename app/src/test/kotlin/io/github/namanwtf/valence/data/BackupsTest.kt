@@ -21,6 +21,8 @@ class BackupsTest {
         swipeDownForNotifications = false,
         searchAtBottom = true,
         nowPage = false,
+        suggestions = false,
+        memorySearch = false,
         demoCards = true,
         compatSeen = true,
     )

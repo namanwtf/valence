@@ -39,6 +39,8 @@ object Backups {
         swipeDownForNotifications = look.swipeDownForNotifications,
         searchAtBottom = look.searchAtBottom,
         nowPage = look.nowPage,
+        suggestions = look.suggestions,
+        memorySearch = look.memorySearch,
     )
 
     /**
@@ -59,6 +61,8 @@ object Backups {
         swipeDownForNotifications = s.swipeDownForNotifications ?: look.swipeDownForNotifications,
         searchAtBottom = s.searchAtBottom ?: look.searchAtBottom,
         nowPage = s.nowPage ?: look.nowPage,
+        suggestions = s.suggestions ?: look.suggestions,
+        memorySearch = s.memorySearch ?: look.memorySearch,
     )
 
     /** Writes the current layout and settings to [uri]. Returns false when the file could not be written. */

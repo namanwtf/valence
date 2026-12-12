@@ -231,7 +231,7 @@ private fun SectionTitle(text: String) {
     )
 }
 
-private fun kindLabel(kind: ItemKind) = when (kind) {
+internal fun kindLabel(kind: ItemKind) = when (kind) {
     ItemKind.NOTE -> "Note"
     ItemKind.MESSAGE -> "Message"
     ItemKind.SCREENSHOT -> "Screenshot"

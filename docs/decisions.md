@@ -325,3 +325,21 @@ Everything is read only while the home screen is started: broadcasts and the cal
 removed on stop, and the time tick that moves "in 20 min" on is one of them. Nothing is listened for in the background, and
 no weather is shown (it would need the network). Each part opens its app: calendar, the event (that occurrence), the
 alarm, battery settings. The calendar setting is not carried in backups: it needs a permission given on the phone.
+
+## D21. The drawer: suggested apps, a letter rail, and memories in search
+
+Lawnchair and Pixel open the drawer on a row of suggested apps and let a long list be crossed with a letter rail. Valence
+does both its own way:
+- Suggested apps come only from Valence's own count of what you open from it: one score per app, plus one per launch,
+  halving every five days, kept in Valence's private storage. No usage-access permission, no times of day, no history, and
+  it never leaves the phone. An app needs a score of 1.5 (opened about twice lately) to be suggested, so a new phone shows
+  no row rather than a random one. The row is worked out when the drawer opens and does not change under a finger.
+  "Suggested apps" in Settings turns it off, and turning it off forgets the count.
+- The letter rail shows for a list longer than eight rows. Letters are the first letter of each label without accents,
+  "#" for digits and signs, in the list's own order (so scripts other than Latin get their own letters). Touch or slide
+  along it to jump, with a tick and the letter shown large. TalkBack users scroll the list itself; the rail is not read out.
+- A drawer search of three letters or more also asks Engram (`memory.search`), once typing pauses for 350 ms, for at most
+  three memories, shown under "From Engram". The words go only to Engram, on the phone, and only while the home screen is
+  started; sensitive memories and ones hidden from Now are left out. Engram must allow Valence its memories, as for the
+  Now page. "Search your memories" in Settings turns it off.
+- Both settings are carried in backups; the count itself is not.

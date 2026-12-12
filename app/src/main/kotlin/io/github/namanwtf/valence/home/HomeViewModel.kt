@@ -86,6 +86,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val catalog = graph.catalog
     val icons = graph.icons
     val prefs = graph.prefs
+
+    /** Which apps are opened from Valence, for suggestions (on this phone only; see [Usage]). */
+    val usage = io.github.namanwtf.valence.data.Usage(app)
     private val home = graph.home
     val edits = home.edits
     val doc: StateFlow<HomeDoc> = home.doc
@@ -160,6 +163,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         checkAtom()
         checkIconPack()
         icons.checkDay()
+        now.start()
         if (_ui.value.onNow) now.refresh()
     }
 
@@ -313,6 +317,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun shortcutsOf(app: AppInfo): List<io.github.namanwtf.valence.data.AppShortcut> = shortcuts.forActivity(app.component, app.user)
 
     /** The shortcuts of the apps the drawer shows, for search: read once when a search starts. */
+    /** The drawer's suggested apps: the [n] opened most often lately, among [apps] (never hidden ones). */
+    fun suggestions(apps: List<AppInfo>, n: Int): List<AppInfo> {
+        if (!prefs.look.value.suggestions) return emptyList()
+        val byKey = apps.associateBy { it.key.toString() }
+        return usage.top(n, byKey.keys).mapNotNull { byKey[it] }
+    }
+
+    /** Engram's memories matching [query], for the drawer's search; empty when it is off, or Engram cannot be asked now. */
+    suspend fun searchMemory(query: String): io.github.namanwtf.valence.now.MemoryHits =
+        if (!prefs.look.value.memorySearch) io.github.namanwtf.valence.now.MemoryHits.NONE else now.search(query, MEMORY_RESULTS)
+
     suspend fun shortcutIndex(): io.github.namanwtf.valence.search.ShortcutIndex {
         val shown = drawerApps.value.associateBy { it.component.packageName to it.key.user }
         val hits = shortcuts.all().mapNotNull { s ->
@@ -472,6 +487,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens [app]; false when it could not be started. */
     fun launch(app: AppInfo, view: View?, bounds: Rect?): Boolean {
+        if (prefs.look.value.suggestions) usage.launched(app.key.toString())
         val launcher = getApplication<Application>().getSystemService(LauncherApps::class.java)
         val opts = if (view != null && bounds != null) {
             ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
@@ -527,6 +543,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun edit(change: (HomeDoc) -> HomeDoc?) = home.edit(change)
 
     private companion object {
+        const val MEMORY_RESULTS = 3
         const val PAIR_DELAY_MS = 300L
     }
 }

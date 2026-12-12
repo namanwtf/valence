@@ -223,6 +223,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            item { Section("App drawer") }
+            item {
+                Toggle("Suggested apps", "A row of the apps you open most, counted on this phone only. Off, the count is forgotten.", look.suggestions) { v ->
+                    if (!v) io.github.namanwtf.valence.data.Usage(context).clear()
+                    update { it.copy(suggestions = v) }
+                }
+            }
+            item {
+                Toggle("Search your memories", "Drawer search also looks in Engram, when it lets Valence. Nothing is sent anywhere else.", look.memorySearch) { v ->
+                    update { it.copy(memorySearch = v) }
+                }
+            }
+
             item { Section("Notifications") }
             item {
                 val context = LocalContext.current

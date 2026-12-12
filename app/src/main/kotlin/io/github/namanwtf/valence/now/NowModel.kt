@@ -25,6 +25,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+/** Memories found by a search, and the provider's package to open them in (null for samples). */
+data class MemoryHits(val items: List<Item>, val provider: String?) {
+    companion object {
+        val NONE = MemoryHits(emptyList(), null)
+    }
+}
+
 /** What the Now page shows. */
 data class NowUi(
     val loading: Boolean = false,
@@ -248,6 +255,33 @@ class NowModel(
     @Volatile
     var active = false
         private set
+
+    /** The home screen started: the provider may be asked (by the drawer's search too), until [stop]. */
+    fun start() {
+        active = true
+    }
+
+    /**
+     * Memories matching [query], at most [limit], and the provider to open them in; none when there is no provider or it
+     * cannot be asked now (the home screen is stopped, Engram is locked or does not allow it). Sensitive memories and the
+     * ones hidden from Now are left out, as in the feed.
+     */
+    suspend fun search(query: String, limit: Int): MemoryHits {
+        if (!active || query.isBlank()) return MemoryHits.NONE
+        val src = source() ?: return MemoryHits.NONE
+        val r = try {
+            src.search(query, limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return MemoryHits.NONE
+        }
+        val hidden = memory.hiddenUntil().keys
+        val items = (r as? FeedResult.Page)?.items.orEmpty()
+            .filter { it.sensitivity != io.github.namanwtf.cosmos.Sensitivity.SENSITIVE && ITEM + it.id !in hidden }
+            .take(limit)
+        return MemoryHits(items, src.packageName)
+    }
 
     /** The home screen stopped: a load still under way is cancelled, and nothing binds until the page is shown again. */
     fun stop() {

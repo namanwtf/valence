@@ -2,6 +2,11 @@
 
 ## 0.2.0 (in development)
 
+**App drawer**
+- A row of suggested apps at the top: the ones you open most lately, counted on this phone only. Turn it off in Settings, and the count is forgotten.
+- A letter rail down the side of a long list: touch or slide to jump.
+- Search also finds your memories in Engram ("From Engram"), when Engram allows it. Turn it off in Settings.
+
 **At a Glance**
 - Under the date, at the top of the home screen and the Now page: your next alarm (within 12 hours) and the battery while charging. Each opens its app when tapped.
 - Turn on "Next calendar event" in Settings to see the event under way or coming up next. Only then does Valence ask for calendar access; the calendar is read on this phone only.

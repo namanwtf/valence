@@ -20,6 +20,10 @@ data class Look(
     val nowPage: Boolean = true,
     /** Sample cards on the Now page, to try it without Engram. Offered only in test builds. */
     val demoCards: Boolean = false,
+    /** The drawer shows a row of the apps opened most often lately (counted on this phone only). */
+    val suggestions: Boolean = true,
+    /** The drawer's search also looks in Engram's memories (asked over Cosmos Link, only while searching). */
+    val memorySearch: Boolean = true,
     /** At a Glance shows the next calendar event (asks for calendar access when turned on). */
     val glanceCalendar: Boolean = false,
     /** The first-run compatibility report was shown. */
@@ -43,6 +47,8 @@ class Prefs(context: Context) {
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
+        suggestions = sp.getBoolean("suggestions", true),
+        memorySearch = sp.getBoolean("memorySearch", true),
         glanceCalendar = sp.getBoolean("glanceCalendar", false),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
@@ -62,6 +68,8 @@ class Prefs(context: Context) {
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
+            .putBoolean("suggestions", next.suggestions)
+            .putBoolean("memorySearch", next.memorySearch)
             .putBoolean("glanceCalendar", next.glanceCalendar)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()

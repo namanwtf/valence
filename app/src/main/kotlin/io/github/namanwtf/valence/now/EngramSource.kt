@@ -85,6 +85,17 @@ class EngramSource(private val connection: LinkConnection, private val providerP
         }
     }
 
+    override suspend fun search(query: String, limit: Int): FeedResult = withContext(Dispatchers.IO) {
+        val client = when (val s = session()) {
+            is LinkResult.Err -> return@withContext FeedResult.Unavailable(failure(s.error))
+            is LinkResult.Ok -> s.value.client
+        }
+        when (val r = unlessBusy { client.memorySearch(query, limit = limit) }) {
+            is LinkResult.Ok -> FeedResult.Page(r.value.items, null)
+            is LinkResult.Err -> FeedResult.Unavailable(failure(r.error))
+        }
+    }
+
     override suspend fun picture(uri: String, maxBytes: Long): ByteArray? = withContext(Dispatchers.IO) {
         // files are read on the binding the session runs on (starting one is a blocking call: never on the main thread)
         when (val s = session()) {

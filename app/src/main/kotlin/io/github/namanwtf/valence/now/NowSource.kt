@@ -61,6 +61,9 @@ interface NowSource {
     /** A page of memories for the Discover feed, newest first, from [cursor] (null for the first page). */
     suspend fun feed(cursor: String?): FeedResult
 
+    /** Memories matching [query], best first, at most [limit]. */
+    suspend fun search(query: String, limit: Int): FeedResult
+
     /** The bytes of an item's picture ([uri] of one of its attachments), at most [maxBytes]; null if it cannot be read now. */
     suspend fun picture(uri: String, maxBytes: Long): ByteArray?
 }

@@ -33,6 +33,8 @@ data class BackupSettings(
     val swipeDownForNotifications: Boolean? = null,
     val searchAtBottom: Boolean? = null,
     val nowPage: Boolean? = null,
+    val suggestions: Boolean? = null,
+    val memorySearch: Boolean? = null,
 )
 
 /** A backup as read: the home layout (already repaired) and the settings, and the day it was made when the file says. */
@@ -138,6 +140,8 @@ object BackupFile {
             swipeDownForNotifications = bool("swipeDownForNotifications"),
             searchAtBottom = bool("searchAtBottom"),
             nowPage = bool("nowPage"),
+            suggestions = bool("suggestions"),
+            memorySearch = bool("memorySearch"),
         )
     }
 

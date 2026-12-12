@@ -73,6 +73,13 @@ class DemoSource(private val clock: () -> Long = System::currentTimeMillis) : No
         return if (cursor == null) FeedResult.Page(first, "demo-2") else FeedResult.Page(second, null)
     }
 
+    /** The made-up memories whose title or text has every word of [query]. */
+    override suspend fun search(query: String, limit: Int): FeedResult {
+        val words = query.lowercase().split(' ').filter { it.isNotBlank() }
+        val all = (feed(null) as FeedResult.Page).items + (feed("demo-2") as FeedResult.Page).items
+        return FeedResult.Page(all.filter { i -> words.all { w -> (i.title + " " + i.text).lowercase().contains(w) } }.take(limit), null)
+    }
+
     /** A made-up picture: a soft gradient, different for each sample. */
     override suspend fun picture(uri: String, maxBytes: Long): ByteArray? = withContext(Dispatchers.Default) {
         val n = uri.substringAfterLast('/').toIntOrNull() ?: 0
