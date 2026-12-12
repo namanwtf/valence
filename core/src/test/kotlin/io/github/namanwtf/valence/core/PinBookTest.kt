@@ -100,5 +100,7 @@ class PinBookTest {
         val unknown = UnknownItem("u1", buildJsonObject { put("packageName", JsonPrimitive("com.chrome")) })
         val restored = removed.copy(items = removed.items + (unknown.id to unknown))
         assertNull(book.target(chrome, setOf("site-a"), restored).ids)
+        // still to tell until a sync finds nothing to change
+        assertEquals(setOf(chrome), book.pending())
     }
 }

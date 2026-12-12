@@ -60,7 +60,7 @@ class PinActivity : ComponentActivity() {
         val label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty()
         val key = "${shortcut.`package`}/${shortcut.userHandle}/${shortcut.id}"
         // made again (a fold or a turn) while its add runs: this dialog waits for that add, it does not ask again
-        if (savedInstanceState != null && (inFlight.value[key] ?: 0) > 0) waiting = true
+        if (savedInstanceState?.getBoolean(WAITING) == true && (inFlight.value[key] ?: 0) > 0) waiting = true
         // the dialog goes when the add it waits for ends; every add that ends is counted, so none is missed
         lifecycleScope.launch {
             ended.collect { if (waiting && (inFlight.value[key] ?: 0) == 0) finish() }
@@ -148,14 +148,21 @@ class PinActivity : ComponentActivity() {
             } catch (e: Exception) {
                 Log.w("Valence", "pin request not finished: ${e.javaClass.simpleName}")
             } finally {
-                // every dialog showing this request goes, the one on screen now included
+                // every dialog waiting for an add of this shortcut is told, the one on screen now included
                 inFlight.update { val n = (it[key] ?: 1) - 1; if (n > 0) it + (key to n) else it - key }
                 ended.update { it + 1 }
             }
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(WAITING, waiting)
+    }
+
     private companion object {
+        const val WAITING = "waiting"
+
         val adds = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         // the requests being added now, by app, profile and shortcut: a dialog made again while its add runs waits for it
