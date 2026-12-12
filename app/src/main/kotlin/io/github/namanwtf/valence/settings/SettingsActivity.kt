@@ -323,6 +323,40 @@ private fun SettingsScreen(onBack: () -> Unit) {
 
             item { Section("Gestures") }
             item { Toggle("Swipe down for notifications", null, look.swipeDownForNotifications) { v -> update { it.copy(swipeDownForNotifications = v) } } }
+            item {
+                var on by remember { mutableStateOf(false) }
+                var allowed by remember { mutableStateOf(false) }
+                LifecycleResumeEffect(Unit) {
+                    on = io.github.namanwtf.valence.lock.ScreenLock.isOn(context)
+                    allowed = io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)
+                    onPauseOrDispose { }
+                }
+                Column {
+                    Toggle(
+                        "Double-tap to lock",
+                        when {
+                            !on && allowed -> "Off. Android still lists Valence under accessibility until you turn it off there."
+                            !on -> "Double-tap empty space on the home screen to lock the phone. Android asks you to allow it once, as an accessibility service that only locks the screen."
+                            allowed -> "On. Valence's service reads nothing on screen: it only locks the phone."
+                            else -> "Not allowed in Android yet, so double-tap does nothing."
+                        },
+                        on,
+                    ) { v ->
+                        io.github.namanwtf.valence.lock.ScreenLock.setOn(context, v)
+                        on = v
+                        if (v && !io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) openLockSettings(context)
+                    }
+                    if (on && !allowed) {
+                        Action("Allow in Android", "Opens Android's accessibility settings: choose Valence, then turn it on") { openLockSettings(context) }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Note(
+                                "If Android says this setting is restricted (Valence was installed from a file), open Valence's " +
+                                    "App info, tap ⋮, choose Allow restricted settings and try again.",
+                            )
+                        }
+                    }
+                }
+            }
 
             item { Section("At a Glance") }
             item {
@@ -397,7 +431,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 Note(
                     "Valence has no internet permission: nothing it knows can leave the phone. It shows no ads, has no analytics and " +
                         "no crash reporting, and does no work while you are not looking at it, except keeping notification dots up to date " +
-                        "when you turn them on. Version ${BuildConfig.VERSION_NAME}.",
+                        "when you turn them on. Double-tap to lock, when on, can only lock the screen. Version ${BuildConfig.VERSION_NAME}.",
                 )
             }
         }
@@ -494,6 +528,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
 private class PackChoice(val info: IconPackInfo, val icon: ImageBitmap?)
 
 /** Android's page for Valence's notification access: the one for its listener, else the list of every app with access. */
+private fun openLockSettings(context: android.content.Context) {
+    val exact = io.github.namanwtf.valence.lock.ScreenLock.allowIntent(context)
+    val general = android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+    for (intent in listOf(exact, general)) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: android.content.ActivityNotFoundException) {
+        }
+    }
+}
+
 private fun openDotsSettings(context: android.content.Context) {
     val exact = Dots.allowIntent(context)
     val general = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

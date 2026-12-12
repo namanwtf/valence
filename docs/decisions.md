@@ -383,3 +383,16 @@ taps Add. Then:
   placing it then fails, the widget is freed.
 - The screen it goes to is worked out from the whole display, not the dialog's window, so a request over an app in split
   screen on the inner screen adds to the inner layout (shortcut requests too).
+
+## D24. Double-tap to lock
+
+Android lets an app other than the system lock the screen in two ways: as a device administrator (`lockNow`, which then
+asks for the PIN instead of a fingerprint or face on the next unlock, and makes the app hard to uninstall), or as an
+accessibility service (`GLOBAL_ACTION_LOCK_SCREEN`). Valence uses the second, kept as small as such a service can be:
+- It is off, its component disabled, until "Double-tap to lock" is turned on in Valence's settings; Android then asks the
+  person to allow it once in its accessibility settings, where it is listed as "Valence: double-tap to lock". Turning it
+  off in Valence disables the component again, so Android stops it.
+- It asks for no events, cannot read windows or text, takes no gestures and no keys (`res/xml/lock_service.xml`). Its only
+  action is locking the screen, when the person double-taps empty space on a home screen page.
+- TalkBack's own double tap opens things, so with TalkBack the page offers a "Lock screen" action instead.
+- On Android 13 and later a sideloaded app's accessibility setting can be "restricted"; Settings says how to allow it.
