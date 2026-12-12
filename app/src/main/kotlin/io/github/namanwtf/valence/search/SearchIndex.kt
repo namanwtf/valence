@@ -1,0 +1,41 @@
+package io.github.namanwtf.valence.search
+
+import io.github.namanwtf.valence.core.search.AppSearch
+import io.github.namanwtf.valence.core.search.Candidate
+import io.github.namanwtf.valence.data.AppInfo
+
+/** One thing search found, with the matched ranges of its label (for bold letters). */
+data class Found<T>(val value: T, val ranges: List<IntRange>)
+
+/** What a query finds: apps first, then pages of the phone's settings. */
+data class SearchResults(val apps: List<Found<AppInfo>>, val settings: List<Found<SettingsPage>>) {
+    val isEmpty: Boolean get() = apps.isEmpty() && settings.isEmpty()
+
+    companion object {
+        val NONE = SearchResults(emptyList(), emptyList())
+    }
+}
+
+/**
+ * The drawer's search, built once per app list (off the main thread) and then queried on every keystroke. Hidden apps are
+ * not in it: hiding an app hides it from search too. The words of an app's package name also match ("whatsapp" finds an
+ * app labelled differently), below every label match.
+ */
+class SearchIndex(apps: List<AppInfo>) {
+    private val appSearch = AppSearch(apps.map { Candidate(it.label, listOf(it.key.packageName), it) })
+
+    fun find(query: String): SearchResults {
+        if (query.isBlank()) return SearchResults.NONE
+        val apps = appSearch.search(query, limit = APP_LIMIT).map { Found(it.value, it.ranges) }
+        // settings pages are for a word or more: a letter or two would only push noise under the apps
+        val settings = if (query.trim().length < 3) emptyList() else settingsSearch.search(query, limit = SETTINGS_LIMIT).map { Found(it.value, it.ranges) }
+        return SearchResults(apps, settings)
+    }
+
+    companion object {
+        const val APP_LIMIT = 40
+        const val SETTINGS_LIMIT = 4
+        private val settingsSearch by lazy { AppSearch(SettingsPage.all.map { Candidate(it.label, it.keywords, it) }) }
+        val EMPTY = SearchIndex(emptyList())
+    }
+}

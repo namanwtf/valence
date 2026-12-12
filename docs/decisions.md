@@ -106,3 +106,19 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
   card shows why it is there. Dismiss hides a card for 30 days, snooze until a chosen time, on this phone only.
 - An action that may send, pay, book or delete asks first in Valence, and Engram asks again before it happens.
 - Test builds can show made-up sample cards (a setting), so the page can be tried before Engram has its provider.
+
+## D11. Search and hand-offs
+
+The drawer's search ranks apps with the core `AppSearch` (prefix, word starts, initials, in-order letters, one typo), shows
+the matched letters in bold, and also matches the words of an app's package name. Hidden apps stay out of search. From three
+characters on it also offers pages of the phone's own Settings (a fixed list of public Settings actions with the words
+people type for them: "brightness" finds Display); opening one is a plain intent, and a page the phone lacks opens the main
+Settings screen. Contacts, app shortcuts and Engram's `memory.search` come later, each behind its own switch, since contacts
+need a permission and memory search needs Engram's Link service.
+
+Under the results, two hand-offs, only on a tap: "Ask Atom about …" opens Atom with the words in its composer, not sent
+(Atom's existing share target, `ACTION_SEND` text/plain), and "Search the web for …" hands them to the phone's web search
+(`ACTION_WEB_SEARCH`). Go on the keyboard opens the best app, else the best settings page, else Atom, else the web search.
+A long press on the home screen's search pill opens Atom as the assistant (`ACTION_ASSIST` to Atom's package). Atom is
+found by package name only; these intents carry only what the user typed and chose to send, so they do not need the
+certificate check Cosmos Link uses for data that flows back.

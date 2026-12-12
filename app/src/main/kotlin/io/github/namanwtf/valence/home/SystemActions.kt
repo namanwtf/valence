@@ -57,6 +57,24 @@ object SystemActions {
     fun openSettings(context: Context) =
         start(context, Intent(context, io.github.namanwtf.valence.settings.SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+    /** A page of the phone's settings found by search; the main Settings screen when this phone has no such page. */
+    fun openSettingsPage(context: Context, page: io.github.namanwtf.valence.search.SettingsPage) {
+        if (page.action == io.github.namanwtf.valence.search.SettingsPage.VALENCE) return openSettings(context)
+        try {
+            context.startActivity(page.intent())
+        } catch (e: ActivityNotFoundException) {
+            start(context, Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: SecurityException) {
+            start(context, Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Hands [query] to the phone's web search (the browser or search app the user has). Only when the user taps. */
+    fun webSearch(context: Context, query: String) = start(
+        context,
+        Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, query).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
     private fun start(context: Context, intent: Intent) {
         try {
             context.startActivity(intent)

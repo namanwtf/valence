@@ -13,6 +13,8 @@ import io.github.namanwtf.valence.core.Continuity
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.search.Atom
+import io.github.namanwtf.valence.search.SearchIndex
 import io.github.namanwtf.valence.BuildConfig
 import io.github.namanwtf.valence.graph
 import android.content.ComponentName
@@ -29,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,8 +74,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (look.hiddenApps.isEmpty()) apps else apps.filter { it.key.toString() !in look.hiddenApps }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** The drawer's search over those apps, built again off the main thread when they change. */
+    val searchIndex: StateFlow<SearchIndex> = drawerApps
+        .map { SearchIndex(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SearchIndex.EMPTY)
+
+    /** Atom's package when the assistant is installed: checked when the home screen starts, as apps come and go. */
+    private val _atom = MutableStateFlow<String?>(null)
+    val atom: StateFlow<String?> = _atom
+
     init {
-        catalog.onChanged = { refreshApps() }
+        catalog.onChanged = {
+            refreshApps()
+            checkAtom()
+        }
         viewModelScope.launch {
             catalog.gone.collect { gone ->
                 // an app that is updated is removed and added again: only drop it when it is really gone
@@ -100,7 +117,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onStart() {
         catalog.start()
         refreshApps()
+        checkAtom()
         if (_ui.value.onNow) now.refresh()
+    }
+
+    private fun checkAtom() {
+        viewModelScope.launch(Dispatchers.Default) { _atom.value = Atom.installed(getApplication()) }
     }
 
     fun onStop() {
@@ -197,19 +219,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (ui.openFolder == null && !ui.drawerOpen) return false
         onHomeIntent(alreadyOnHome = true)
         return true
-    }
-
-    /** Apps whose name matches [query]: names that start with it first, then words that start with it, then the rest. */
-    fun search(apps: List<AppInfo>, query: String): List<AppInfo> {
-        val q = query.trim()
-        if (q.isEmpty()) return apps
-        fun rank(label: String): Int = when {
-            label.startsWith(q, ignoreCase = true) -> 0
-            label.split(' ', '-', '.', '_').any { it.startsWith(q, ignoreCase = true) } -> 1
-            label.contains(q, ignoreCase = true) -> 2
-            else -> -1
-        }
-        return apps.map { it to rank(it.label) }.filter { it.second >= 0 }.sortedBy { it.second }.map { it.first }
     }
 
     fun setHidden(app: AppInfo, hidden: Boolean) = prefs.update { look ->
