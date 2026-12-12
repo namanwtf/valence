@@ -428,6 +428,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.launch(app, view, it) },
                 dragSource = DragSource.HomeItem(item.id),
+                shortcuts = rememberShortcutMenu(vm, app),
                 menu = {
                     buildList {
                         add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
@@ -460,10 +461,22 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 }
             }
         }
-        // shortcuts and widgets come with the editing and widget work; until then they keep their place
-        // shortcuts and widgets are drawn once the edit mode can add them; an item from a newer version is kept, not shown
-        // widgets are drawn by the page itself (WidgetCell), over their whole span; never in the dock
-        is ShortcutItem, is WidgetItem, is UnknownItem -> Unit
+        is ShortcutItem -> {
+            val owner = remember(byKey, item) { ownerOf(item, byKey) }
+            ShortcutTile(
+                vm, item, owner, showLabel,
+                dragSource = DragSource.HomeItem(item.id),
+                menu = {
+                    buildList {
+                        add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
+                        if (owner != null) add(MenuAction("App info") { SystemActions.appInfo(context, owner, it) })
+                    }
+                },
+            )
+        }
+        // widgets are drawn by the page itself (WidgetCell), over their whole span; never in the dock. An item from a newer
+        // version of Valence is kept as it was, not shown
+        is WidgetItem, is UnknownItem -> Unit
     }
 }
 

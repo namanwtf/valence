@@ -1,5 +1,14 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.key
@@ -65,6 +74,9 @@ import io.github.namanwtf.valence.data.AppInfo
 /** One entry of a long-press menu. */
 class MenuAction(val label: String, val run: (bounds: Rect?) -> Unit)
 
+/** One of an app's shortcuts in its long-press menu: opened by a tap; [pin] puts it on the home screen. */
+class MenuShortcut(val label: String, val icon: @Composable () -> Unit, val open: (bounds: Rect?) -> Unit, val pin: (() -> Unit)?)
+
 /** Where a tile is in the window, for the launch animation and the system's app-info screen. */
 class BoundsHolder {
     var rect: Rect? = null
@@ -105,6 +117,8 @@ fun Tile(
     /** Characters of [label] a search matched, shown bold. */
     highlight: List<IntRange> = emptyList(),
     dragSource: DragSource? = null,
+    /** The app's shortcuts, read when the menu opens; shown above [menu]'s entries. */
+    shortcuts: (suspend () -> List<MenuShortcut>)? = null,
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
@@ -218,7 +232,27 @@ fun Tile(
         }
         if (menuOpen) {
             val actions = remember { menu() }
+            val offered by produceState(emptyList<MenuShortcut>()) { value = shortcuts?.invoke().orEmpty() }
             DropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(20.dp)) {
+                for (s in offered) {
+                    DropdownMenuItem(
+                        text = { Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Box(Modifier.size(24.dp)) { s.icon() } },
+                        trailingIcon = s.pin?.let { pin ->
+                            {
+                                PinButton {
+                                    menuOpen = false
+                                    pin()
+                                }
+                            }
+                        },
+                        onClick = {
+                            menuOpen = false
+                            s.open(bounds.rect)
+                        },
+                    )
+                }
+                if (offered.isNotEmpty() && actions.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 for (a in actions) {
                     DropdownMenuItem(text = { Text(a.label) }, onClick = {
                         menuOpen = false
@@ -261,6 +295,29 @@ fun highlighted(text: String, ranges: List<IntRange>): AnnotatedString {
             val start = r.first.coerceIn(0, text.length)
             val end = (r.last + 1).coerceIn(start, text.length)
             if (end > start) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+        }
+    }
+}
+
+/** "Add to home screen" beside a shortcut in a menu: a small plus in a ring, a 40 dp touch target. */
+@Composable
+private fun PinButton(onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Add to home screen", role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Add to home screen" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            val stroke = 1.6.dp.toPx()
+            drawCircle(color, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+            val c = center
+            val arm = size.minDimension * 0.22f
+            drawLine(color, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), stroke, StrokeCap.Round)
+            drawLine(color, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), stroke, StrokeCap.Round)
         }
     }
 }

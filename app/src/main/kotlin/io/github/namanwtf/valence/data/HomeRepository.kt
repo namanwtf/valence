@@ -2,6 +2,7 @@ package io.github.namanwtf.valence.data
 
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.HomeEdits
+import io.github.namanwtf.valence.core.ShortcutOwner
 import io.github.namanwtf.valence.core.WidgetItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,9 @@ class HomeRepository(private val store: LayoutStore) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writing = Mutex()
 
+    // pins are set one change after the other, in order, so a later set never loses to an earlier one
+    private val pinning = Dispatchers.IO.limitedParallelism(1)
+
     private val saved = store.load()
     private val _doc = MutableStateFlow(saved ?: HomeDoc())
     val doc: StateFlow<HomeDoc> = _doc
@@ -42,6 +46,9 @@ class HomeRepository(private val store: LayoutStore) {
 
     /** Told of the widgets an edit took off every screen, so their app widget ids are freed. */
     var onWidgetsGone: ((List<WidgetItem>) -> Unit)? = null
+
+    /** Told, off the main thread, of the apps whose shortcuts on the home screen changed, with the set each has now. */
+    var onPinsChanged: ((Map<ShortcutOwner, Set<String>>) -> Unit)? = null
 
     /** Applies [change]; a null result (an edit that does not apply) leaves the layout as it was. */
     fun edit(change: (HomeDoc) -> HomeDoc?) {
@@ -62,6 +69,8 @@ class HomeRepository(private val store: LayoutStore) {
         if (before == null || after == null || before === after) return
         val removed = HomeEdits.removedWidgets(before, after)
         if (removed.isNotEmpty()) onWidgetsGone?.invoke(removed)
+        val pins = HomeEdits.changedPins(before, after)
+        if (pins.isNotEmpty()) scope.launch(pinning) { onPinsChanged?.invoke(pins) }
     }
 
     /** Writes the layout now (when the home screen stops); blocks for the few milliseconds a write takes. */

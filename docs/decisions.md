@@ -214,3 +214,15 @@ it again. It keeps only which app and which profile have a notification, in memo
 written to disk, nothing logged. It skips ongoing notifications, foreground services, group summaries and any the app
 or the user says should not show a dot. There is no count, only a dot, and no work happens between notifications: a
 quiet default in line with the attention budget. A folder shows a dot when any app in it has one.
+
+## D17. App shortcuts
+An app's long-press menu, on the home screen, in the drawer and in folders, lists up to four of its shortcuts (the app's
+own first, then its dynamic ones, by the app's rank), read from Android when the menu opens and never before. Each opens
+with a tap; its plus puts it on the home screen. A pinned shortcut shows its own icon with its app's icon small at the
+corner, so two apps' "New message" are told apart. When its app disables or removes it, it stays where it is, faded, and
+says why when tapped, until the person removes it: nothing on the home screen moves by itself.
+
+The pins Valence holds with Android always match the layout: each change of an app's shortcuts on the home screen sets
+that app's pins to exactly what the layout has (an empty set when the last one goes), one change after the other. Another
+app's "Add to home screen" request opens a small dialog with the shortcut's icon, name and app; it is added only on Add.
+Only the home app may read shortcuts: on a phone where Valence is not the home app, menus simply have none.

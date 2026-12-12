@@ -52,6 +52,9 @@ class AppCatalog(context: Context) {
     /** A package was installed again, updated or changed: what is cached of it (its icons) is stale. */
     var onPackageUpdated: (String) -> Unit = {}
 
+    /** Told when an app's shortcuts changed (added, removed, renamed, disabled), while the home screen is started. */
+    var onShortcutsChanged: (String) -> Unit = {}
+
     fun serialOf(user: UserHandle): Long = users.getSerialNumberForUser(user)
 
     fun userOf(serial: Long): UserHandle? = users.getUserForSerialNumber(serial)
@@ -108,6 +111,10 @@ class AppCatalog(context: Context) {
             onChanged()
         }
         override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = onChanged()
+        override fun onShortcutsChanged(packageName: String, shortcuts: MutableList<android.content.pm.ShortcutInfo>, user: UserHandle) {
+            onShortcutsChanged(packageName)
+        }
+
         override fun onPackagesSuspended(packageNames: Array<out String>, user: UserHandle) = onChanged()
         override fun onPackagesUnsuspended(packageNames: Array<out String>, user: UserHandle) = onChanged()
     }

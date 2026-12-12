@@ -342,6 +342,22 @@ class HomeEdits(private val newId: () -> String) {
          * The widgets of [before] whose app widget id no widget of [after] uses: after an edit (removing, unlinking, an
          * uninstall), the UI frees their ids with the widget host.
          */
+        /**
+         * The shortcuts the home screen holds, by app and profile: what the launcher keeps pinned with the system. An app
+         * whose set changed has its pins replaced with the new set (an empty set unpins them all).
+         */
+        fun pinnedShortcuts(doc: HomeDoc): Map<ShortcutOwner, Set<String>> =
+            doc.items.values.filterIsInstance<ShortcutItem>()
+                .groupBy({ ShortcutOwner(it.packageName, it.user) }, { it.shortcutId })
+                .mapValues { it.value.toSet() }
+
+        /** The apps whose pinned shortcuts differ between [before] and [after], with the set each should have now. */
+        fun changedPins(before: HomeDoc, after: HomeDoc): Map<ShortcutOwner, Set<String>> {
+            val old = pinnedShortcuts(before)
+            val new = pinnedShortcuts(after)
+            return (old.keys + new.keys).filter { old[it] != new[it] }.associateWith { new[it].orEmpty() }
+        }
+
         fun removedWidgets(before: HomeDoc, after: HomeDoc): List<WidgetItem> {
             val kept = after.items.values.mapNotNullTo(HashSet()) { (it as? WidgetItem)?.appWidgetId }
             return before.items.values.filterIsInstance<WidgetItem>().filter { it.appWidgetId !in kept }.distinctBy { it.appWidgetId }
@@ -356,3 +372,6 @@ private fun collectStrings(e: JsonElement, into: MutableSet<String>) {
         is JsonPrimitive -> if (e.isString) into += e.content
     }
 }
+
+/** An app in one profile, as the owner of shortcuts. */
+data class ShortcutOwner(val packageName: String, val user: Long)

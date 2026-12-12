@@ -1,0 +1,99 @@
+package io.github.namanwtf.valence
+
+import android.content.pm.LauncherApps
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import io.github.namanwtf.valence.core.FoldPolicy
+import io.github.namanwtf.valence.core.ShortcutItem
+import io.github.namanwtf.valence.data.IconCache
+import io.github.namanwtf.valence.ui.theme.ValenceTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Another app asks to put one of its shortcuts on the home screen. Valence shows its icon, name and app, and adds it to the
+ * first place with room on the screen in use only when the person taps Add. A request Android did not send, or one for
+ * something other than a shortcut, is refused at once.
+ */
+class PinActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val apps = getSystemService(LauncherApps::class.java)
+        val request = runCatching { apps.getPinItemRequest(intent) }.getOrNull()
+        val shortcut = request?.takeIf { it.isValid && it.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT }?.shortcutInfo
+        if (request == null || shortcut == null) {
+            finish()
+            return
+        }
+        val label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty()
+        val appName = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(shortcut.`package`, 0)).toString()
+        }.getOrNull()
+
+        setContent {
+            ValenceTheme {
+                val px = with(LocalDensity.current) { 56.dp.roundToPx() }
+                val icon: ImageBitmap? by produceState<ImageBitmap?>(null) {
+                    value = withContext(Dispatchers.Default) {
+                        runCatching {
+                            apps.getShortcutIconDrawable(shortcut, resources.displayMetrics.densityDpi)?.let {
+                                graph.icons.renderDrawable(it, IconCache.IconLook(px, graph.prefs.look.value.iconShape, null, 0))
+                            }
+                        }.getOrNull()
+                    }
+                }
+                AlertDialog(
+                    onDismissRequest = ::finish,
+                    icon = { icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(56.dp)) } },
+                    title = { Text("Add to the home screen?") },
+                    text = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(label.ifEmpty { "A shortcut" })
+                            if (appName != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("From $appName")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            add(request, ShortcutItem("", shortcut.`package`, shortcut.id, graph.catalog.serialOf(shortcut.userHandle), label))
+                            finish()
+                        }) { Text("Add") }
+                    },
+                    dismissButton = { TextButton(onClick = ::finish) { Text("Cancel") } },
+                )
+            }
+        }
+    }
+
+    private fun add(request: LauncherApps.PinItemRequest, item: ShortcutItem) {
+        // accepting pins it for Valence; the layout then holds it, so the next change of that app's pins keeps it
+        val accepted = try {
+            request.accept()
+        } catch (e: RuntimeException) {
+            Log.w("Valence", "pin request not accepted: ${e.javaClass.simpleName}")
+            false
+        }
+        if (!accepted) return
+        val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
+        graph.home.edit { d -> graph.home.edits.addShortcut(d, screen, item) }
+    }
+}

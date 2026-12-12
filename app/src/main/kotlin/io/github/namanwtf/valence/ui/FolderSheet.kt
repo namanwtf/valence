@@ -65,6 +65,7 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
                         Tile(
                             label = app.label, showLabel = true, labelStyle = labelStyle,
                             onOpen = { vm.launch(app, view, it) },
+                            shortcuts = rememberShortcutMenu(vm, app),
                             menu = {
                                 listOf(
                                     MenuAction("Take out of folder") { vm.edit { d -> vm.edits.takeOutOfFolder(d, screen, folder.id, app.key) } },

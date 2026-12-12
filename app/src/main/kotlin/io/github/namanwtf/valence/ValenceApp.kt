@@ -8,6 +8,7 @@ import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.data.IconPacks
 import io.github.namanwtf.valence.data.LayoutStore
 import io.github.namanwtf.valence.data.Prefs
+import io.github.namanwtf.valence.data.Shortcuts
 import io.github.namanwtf.valence.data.Widgets
 
 /** The launcher process. Nothing starts here: no services, jobs or alarms; work begins when the home screen is shown. */
@@ -24,9 +25,13 @@ class Graph(context: Context) {
         catalog.onPackageUpdated = { cache.forget(it) }
     }
     val widgets by lazy { Widgets(context, catalog) }
+    val shortcuts = Shortcuts(context, catalog).also { s ->
+        catalog.onShortcutsChanged = { s.changed() }
+    }
     val home by lazy {
         HomeRepository(LayoutStore(context)).also { repo ->
             repo.onWidgetsGone = { gone -> gone.forEach { widgets.delete(it.appWidgetId) } }
+            repo.onPinsChanged = { changed -> changed.forEach { (owner, ids) -> shortcuts.setPinned(owner, ids) } }
         }
     }
 

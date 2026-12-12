@@ -101,6 +101,20 @@
             android:label="Home settings"
             android:theme="@style/Theme.Valence.Settings" />
 
+        <!-- Another app asks to add one of its shortcuts to the home screen ("Add to home screen" in a browser): Valence
+             shows what it is and adds it only if the person says yes. -->
+        <activity
+            android:name=".PinActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Valence.Request">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
         <!-- Notification dots. Disabled until the user turns dots on in Valence's settings, and then it runs only once they
              also allow it in Android's settings. It keeps which apps have notifications, never what they say. -->
         <service

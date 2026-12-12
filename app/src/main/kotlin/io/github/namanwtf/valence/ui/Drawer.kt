@@ -175,6 +175,7 @@ fun Drawer(
                     label = app.label, showLabel = true, labelStyle = labelStyle, highlight = found.ranges,
                     onOpen = { vm.launch(app, view, it) },
                     dragSource = DragSource.DrawerApp(app),
+                    shortcuts = rememberShortcutMenu(vm, app),
                     menu = {
                         buildList {
                             add(MenuAction("Add to home") { vm.addToHome(app) })

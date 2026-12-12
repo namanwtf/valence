@@ -257,6 +257,30 @@ class IconCache(
         }
     }
 
+    // under the app's package, so an updated app draws its shortcuts again too; a changed shortcut has a new timestamp
+    private fun keyOf(s: AppShortcut, look: IconLook) =
+        "${s.packageName}/#shortcut:${s.id}#${s.serial}|${s.info.lastChangedTimestamp}|${look.sizePx}|${look.shape}|${look.legacyBackground}"
+
+    fun peek(shortcut: AppShortcut, look: IconLook): ImageBitmap? = cache.get(keyOf(shortcut, look))
+
+    /** A shortcut's icon, in the icons' shape (never themed: shortcuts carry no monochrome layer); null if it has none. */
+    suspend fun icon(shortcut: AppShortcut, look: IconLook, load: () -> Drawable?): ImageBitmap? {
+        val key = keyOf(shortcut, look)
+        cache.get(key)?.let { return it }
+        return withContext(worker) {
+            cache.get(key) ?: run {
+                val drawable = load() ?: return@run null
+                var bmp = try {
+                    renderer.render(drawable, look.sizePx, look.shape, null, look.legacyBackground)
+                } catch (e: RuntimeException) {
+                    return@run null
+                }
+                if (shortcut.user != android.os.Process.myUserHandle()) bmp = renderer.badged(bmp, shortcut.user)
+                bmp.asImageBitmap().also { cache.put(key, it) }
+            }
+        }
+    }
+
     /** Renders a shortcut or other drawable with the same look (not cached by app). */
     fun renderDrawable(drawable: Drawable, look: IconLook): ImageBitmap =
         renderer.render(drawable, look.sizePx, look.shape, look.themed, look.legacyBackground).asImageBitmap()

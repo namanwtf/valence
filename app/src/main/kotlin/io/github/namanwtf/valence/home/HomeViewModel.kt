@@ -289,6 +289,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addToHome(app: AppInfo) = edit { d -> edits.addApp(d, _ui.value.screen, app.key, _ui.value.page()) }
 
+    val shortcuts = graph.shortcuts
+
+    /** The shortcuts [app] offers in its menu (none when Valence is not the home app). */
+    suspend fun shortcutsOf(app: AppInfo): List<io.github.namanwtf.valence.data.AppShortcut> = shortcuts.forActivity(app.component, app.user)
+
+    /** Puts one of an app's shortcuts on the current page, or the first page after it with room. */
+    fun pinShortcut(shortcut: io.github.namanwtf.valence.data.AppShortcut) =
+        edit { d -> edits.addShortcut(d, _ui.value.screen, shortcuts.itemOf(shortcut), _ui.value.page()) }
+
+    /** Opens a shortcut, with the same reveal as an app. False when it is gone or cannot be opened now. */
+    fun openShortcut(packageName: String, id: String, serial: Long, view: View?, bounds: Rect?): Boolean {
+        val opts = if (view != null && bounds != null) {
+            ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
+        } else null
+        return shortcuts.start(packageName, id, serial, bounds, opts)
+    }
+
     fun removeFromHome(itemId: String) = edit { d -> edits.remove(d, _ui.value.screen, itemId) }
 
     /** An icon let go over the home screen: see [Drops] for what each drop does. */
