@@ -81,6 +81,8 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
         }
         if (empty != null) {
             if (empty.isNotEmpty()) Quiet(empty)
+            // the last card acted on may have been the only one: what happened still shows
+            if (ui.note != null) Quiet(ui.note)
             val r = ui.result
             if (r is NowResult.NeedsApproval && r.approve != null) {
                 FilledTonalButton(
@@ -178,6 +180,11 @@ private fun NowCard(
             ) {
                 Text(card.title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
                 if (card.subtitle.isNotBlank()) Text(card.subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                // the reason can say as much as the card itself, so it is blurred (and not read aloud) with the rest
+                if (card.reason.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Why: ${card.reason}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
             }
             if (hidden) {
                 Text(
@@ -187,10 +194,6 @@ private fun NowCard(
                     modifier = Modifier.align(Alignment.Center).clickable(onClick = onReveal),
                 )
             }
-        }
-        if (card.reason.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text("Why: ${card.reason}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
         }
         if (card.actions.isNotEmpty() && !hidden) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

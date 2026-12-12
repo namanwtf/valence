@@ -105,9 +105,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onStop() {
         now.onHidden()
+        now.stop() // before the link is closed: from here on nothing binds
         link?.close()
         catalog.stop()
         home.saveNow()
+    }
+
+    override fun onCleared() {
+        // synchronous: the view model's scope is already cancelled here
+        link?.close()
     }
 
     /** The window became another screen class (fold, unfold, a resize): keep showing the same items. */
@@ -144,7 +150,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val component = withContext(Dispatchers.Default) { providers.find() } ?: return null
         engram?.let { (c, s) -> if (c == component) return s }
         link?.close()
-        val conn = LinkConnection(getApplication(), component, viewModelScope)
+        val conn = LinkConnection(getApplication(), component, viewModelScope, mayBind = { now.active })
         link = conn
         return EngramSource(conn, component.packageName).also { engram = component to it }
     }
@@ -172,6 +178,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun onHomeIntent(alreadyOnHome: Boolean) {
         trace("home intent, already on home: $alreadyOnHome")
+        val wasOnNow = _ui.value.onNow
         _ui.update {
             when {
                 !alreadyOnHome -> it.copy(openFolder = null, drawerOpen = false, focusSearch = false, query = "")
@@ -180,6 +187,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 else -> it.copy(onNow = false, pages = it.pages + (it.screen to 0))
             }
         }
+        // leaving the Now page hides its sensitive cards again, however it was left
+        if (wasOnNow && !_ui.value.onNow) now.onHidden()
     }
 
     /** Back: close the folder or the drawer. Returns false when there was nothing to close. */

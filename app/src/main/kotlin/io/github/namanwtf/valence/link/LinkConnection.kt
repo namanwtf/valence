@@ -11,105 +11,174 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /**
- * One provider, bound on demand (spec section 6): the first call binds with an explicit component, calls run off the main
- * thread, and the connection is dropped 60 seconds after the last call. Nothing is polled; while unbound, Valence holds no
- * connection to the provider at all.
+ * One provider, bound on demand (spec section 6): [connect] binds with an explicit component, calls run off the main thread,
+ * and the connection is dropped 60 seconds after the last call. Nothing is polled; while unbound, Valence holds no connection
+ * to the provider at all.
+ *
+ * There is never more than one binding. Every way it can end (the idle minute, [close], the provider dying or its binding
+ * dying, a bind that fails, times out or is cancelled) unbinds it, and a callback only ever ends its own binding. Each new
+ * binding gets the next [connect] generation, so the owner can open a fresh session on it. [mayBind] is asked just before
+ * binding: once the home screen has stopped, nothing binds.
  */
 class LinkConnection(
     private val context: Context,
     private val component: ComponentName,
     private val scope: CoroutineScope,
+    private val mayBind: () -> Boolean,
 ) {
-    private val lock = Mutex()
-    private var binder: ICosmosProvider? = null
+    /** One bind at a time. */
+    private val binding = Mutex()
+
+    /** Guards every field below; callbacks arrive on the main thread, calls on worker threads. */
+    private val state = Any()
     private var connection: ServiceConnection? = null
+    private var pending: CompletableDeferred<ICosmosProvider?>? = null
+    private var binder: ICosmosProvider? = null
+    private var generation = 0L
     private var idle: Job? = null
 
-    /** Sends one request and returns the provider's answer, or null if it could not be reached. Never on the main thread. */
-    suspend fun call(request: String): String? = withContext(Dispatchers.IO) {
-        val provider = lock.withLock { binder ?: bind() } ?: return@withContext null
+    /** The link failed: not bound, the binding ended, or the provider threw or did not answer in time. */
+    class Unavailable(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+    /**
+     * Binds if not bound yet and returns the binding's generation, which changes each time a new binding is made.
+     * Throws [Unavailable] if the provider cannot be bound.
+     */
+    suspend fun connect(): Long = withContext(Dispatchers.IO) {
+        holdIdle()
+        val bound = binding.withLock {
+            synchronized(state) { if (binder != null) generation else null } ?: bind()
+        }
+        armIdle()
+        bound
+    }
+
+    /**
+     * Sends one request on binding [generation] (from [connect]) and returns the provider's answer. Throws [Unavailable] if
+     * that binding has ended (the next [connect] binds again), the provider threw, or it did not answer in time; a request
+     * is never sent on a newer binding than the one asked for. Never on the main thread.
+     */
+    suspend fun call(request: String, generation: Long): String? = withContext(Dispatchers.IO) {
+        val provider = synchronized(state) { binder.takeIf { this@LinkConnection.generation == generation } }
+            ?: throw Unavailable("not bound")
+        holdIdle()
         try {
-            provider.call(request)
-        } catch (e: Exception) {
-            // a provider that died or threw: drop the connection, the next call binds again
-            Log.w(TAG, "call to ${component.packageName} failed", e)
-            lock.withLock { unbindLocked() }
-            null
+            // a provider that never answers must not hold the page: stop waiting, drop the binding, let the call finish alone
+            val answer = scope.async(Dispatchers.IO) { runCatching { provider.call(request) } }
+            val result = withTimeoutOrNull(CALL_TIMEOUT_MS) { answer.await() } ?: throw Unavailable("no answer in time")
+            result.getOrElse { throw Unavailable("call failed", it) }
+        } catch (e: Unavailable) {
+            // the provider's own text (its exception message) and its package are never logged
+            Log.w(TAG, "a call failed: ${e.message}${e.cause?.let { ", " + it::class.java.simpleName }.orEmpty()}")
+            dropGeneration(generation)
+            throw e
         } finally {
             armIdle()
         }
     }
 
-    private suspend fun bind(): ICosmosProvider? {
+    private suspend fun bind(): Long {
         val ready = CompletableDeferred<ICosmosProvider?>()
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
                 ready.complete(ICosmosProvider.Stub.asInterface(service))
             }
 
-            override fun onServiceDisconnected(name: ComponentName) {
-                binder = null
-            }
+            // the provider's process died: end this binding rather than let the system start the service again behind it
+            override fun onServiceDisconnected(name: ComponentName) = dropConnection(this)
 
-            override fun onBindingDied(name: ComponentName) {
-                scope.launch { lock.withLock { unbindLocked() } }
-            }
+            override fun onBindingDied(name: ComponentName) = dropConnection(this)
 
             override fun onNullBinding(name: ComponentName) {
                 ready.complete(null)
+                dropConnection(this)
             }
         }
         val intent = Intent(io.github.namanwtf.cosmos.CosmosLink.ACTION_LINK).setComponent(component)
-        val ok = try {
-            context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
-        } catch (e: SecurityException) {
-            false
+        synchronized(state) {
+            // checked with the lock held, so a close() for a stopping home screen cannot slip in between
+            if (!mayBind()) throw Unavailable("not started")
+            val ok = try {
+                context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
+            } catch (e: SecurityException) {
+                false
+            }
+            if (!ok) {
+                runCatching { context.unbindService(conn) }
+                throw Unavailable("bind refused")
+            }
+            connection = conn
+            pending = ready
         }
-        if (!ok) {
-            runCatching { context.unbindService(conn) }
-            return null
+        try {
+            val provider = withTimeoutOrNull(BIND_TIMEOUT_MS) { ready.await() } ?: throw Unavailable("no binder")
+            synchronized(state) {
+                if (connection !== conn) throw Unavailable("closed while binding")
+                pending = null
+                binder = provider
+                generation += 1
+                return generation
+            }
+        } catch (e: Throwable) {
+            // timed out, closed, or the caller was cancelled while waiting: this binding goes
+            dropConnection(conn)
+            throw e
         }
-        connection = conn
-        val provider = withTimeoutOrNull(BIND_TIMEOUT_MS) { ready.await() }
-        if (provider == null) {
-            unbindLocked()
-            return null
-        }
-        binder = provider
-        return provider
     }
 
-    private fun armIdle() {
+    /** The minute without calls starts again from now. */
+    private fun armIdle() = synchronized(state) {
         idle?.cancel()
-        idle = scope.launch {
+        idle = if (connection == null) null else scope.launch {
             delay(IDLE_MS)
-            lock.withLock { unbindLocked() }
+            // checked under the lock: a bind or call that started meanwhile has cancelled this
+            synchronized(state) { if (isActive) connection?.let { dropConnection(it) } }
         }
     }
 
-    private fun unbindLocked() {
-        connection?.let { runCatching { context.unbindService(it) } }
+    /** No idle drop while a bind or a call is under way; [armIdle] follows it. */
+    private fun holdIdle() = synchronized(state) {
+        idle?.cancel()
+        idle = null
+    }
+
+    /** Ends the binding made by [conn], if it is still the current one. */
+    private fun dropConnection(conn: ServiceConnection) = synchronized(state) {
+        if (connection !== conn) return@synchronized
+        runCatching { context.unbindService(conn) }
         connection = null
         binder = null
+        pending?.complete(null)
+        pending = null
     }
 
-    /** Drops the connection now (the home screen stopped). */
-    fun close() {
-        idle?.cancel()
-        scope.launch { lock.withLock { unbindLocked() } }
+    /** Ends binding [generation], if it is still the current one (not a newer bind under way). */
+    private fun dropGeneration(generation: Long) = synchronized(state) {
+        val conn = connection
+        if (conn != null && binder != null && this.generation == generation) dropConnection(conn)
+    }
+
+    /** Drops the connection now (the home screen stopped, or Valence is going away). Synchronous; any thread. */
+    fun close() = synchronized(state) {
+        holdIdle()
+        connection?.let { dropConnection(it) }
     }
 
     companion object {
         private const val TAG = "ValenceLink"
         const val IDLE_MS = 60_000L
         const val BIND_TIMEOUT_MS = 3_000L
+        const val CALL_TIMEOUT_MS = 10_000L
     }
 }

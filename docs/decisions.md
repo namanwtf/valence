@@ -95,9 +95,14 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
   certificate pinned at build time. Engram's release fingerprint comes from the repository variable `ENGRAM_CERT_SHA256`. A
   debug build may also pin a debug Engram (`ENGRAM_DEBUG_CERT_SHA256`, from the developer's own environment). A release build
   never contains that entry: it is left out when the config is generated, and the parser drops debug entries in release too.
-- Battery: the provider is asked when the page comes into view; answers are kept for a minute; the connection is dropped 60
-  seconds after the last call and when the home screen stops. Nothing is polled.
-- At most five cards. Sensitive cards are blurred until tapped, and blurred again when the page is left. Each card shows why
-  it is there. Dismiss hides a card for 30 days, snooze until a chosen time, on this phone only.
+- Battery: the provider is asked when the page comes into view; a list of cards is kept for a minute, any other answer
+  (locked, not allowed, no answer) is not kept. There is at most one binding: it is dropped 60 seconds after the last call,
+  when the home screen stops, and when the provider dies (it is not restarted behind Valence's back); nothing binds while the
+  home screen is stopped, and a call with no answer after 10 seconds is given up. Every new binding starts its own Link
+  session with `initialize`. Nothing is polled.
+- Logs never carry the provider's package, its error text or anything from a card.
+- At most five cards. Sensitive cards, the reason they are there included, are blurred until tapped (TalkBack reads only
+  "Sensitive card, tap to show"), and blurred again when the page is left, by a swipe, Home or the screen going off. Each
+  card shows why it is there. Dismiss hides a card for 30 days, snooze until a chosen time, on this phone only.
 - An action that may send, pay, book or delete asks first in Valence, and Engram asks again before it happens.
 - Test builds can show made-up sample cards (a setting), so the page can be tried before Engram has its provider.

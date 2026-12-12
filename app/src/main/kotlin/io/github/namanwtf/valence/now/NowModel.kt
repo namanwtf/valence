@@ -3,6 +3,7 @@ package io.github.namanwtf.valence.now
 import io.github.namanwtf.cosmos.Card
 import io.github.namanwtf.cosmos.CardAction
 import io.github.namanwtf.cosmos.CardRules
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,10 +40,14 @@ class NowModel(
     private var lastLoad = 0L
     private var job: Job? = null
 
-    /** Called when the page becomes visible. Asks the source again if the last answer is older than a minute. */
+    /**
+     * Called when the page becomes visible. Asks the source again if the last cards are older than a minute; an answer that
+     * was not cards (locked, not allowed, unreachable) is never kept, so the page asks again each time it is shown.
+     */
     fun refresh(force: Boolean = false) {
+        active = true
         val now = clock()
-        if (!force && now - lastLoad < FRESH_FOR && _ui.value.result != null) {
+        if (!force && now - lastLoad < FRESH_FOR && _ui.value.result is NowResult.Cards) {
             applyRules()
             return
         }
@@ -51,7 +56,13 @@ class NowModel(
         job = scope.launch {
             val src = source()
             val result = if (src == null) NowResult.NoProvider
-            else runCatching { src.cards() }.getOrElse { NowResult.Failed(it.message ?: "could not read cards") }
+            else try {
+                src.cards()
+            } catch (e: CancellationException) {
+                throw e // stopped: keep what was there
+            } catch (e: Exception) {
+                NowResult.Failed(e::class.java.simpleName)
+            }
             lastLoad = clock()
             _ui.update { it.copy(loading = false, result = result) }
             applyRules()
@@ -60,6 +71,22 @@ class NowModel(
 
     /** The page was left: sensitive cards are hidden again. */
     fun onHidden() = _ui.update { it.copy(revealed = emptySet(), note = null) }
+
+    /**
+     * Whether the page may reach its source: from [refresh] (the page shown on a started home screen) until [stop]. The
+     * provider is bound only while this is true.
+     */
+    @Volatile
+    var active = false
+        private set
+
+    /** The home screen stopped: a load still under way is cancelled, and nothing binds until the page is shown again. */
+    fun stop() {
+        active = false
+        job?.cancel()
+        job = null
+        _ui.update { it.copy(loading = false) }
+    }
 
     fun reveal(id: String) = _ui.update { it.copy(revealed = it.revealed + id) }
 
