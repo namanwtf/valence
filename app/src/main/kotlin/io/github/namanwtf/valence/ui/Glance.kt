@@ -1,7 +1,9 @@
 package io.github.namanwtf.valence.ui
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ContentUris
 import android.content.Context
@@ -10,6 +12,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -28,6 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -40,6 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.home.SystemActions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -63,6 +74,8 @@ data class GlanceInfo(
     val now: Long,
     /** The next alarm, when it rings within [GlanceRules.ALARM_AHEAD_MS]. */
     val alarm: Long? = null,
+    /** The clock app's own screen for that alarm (needs no permission to open), if it gave one. */
+    val alarmScreen: PendingIntent? = null,
     /** The battery level while the phone is plugged in. */
     val charging: Int? = null,
     val event: GlanceEvent? = null,
@@ -71,6 +84,25 @@ data class GlanceInfo(
 object GlanceRules {
     const val ALARM_AHEAD_MS = 12 * 3_600_000L
     const val EVENT_AHEAD_MS = 12 * 3_600_000L
+
+    /** An event under way longer than this (a work block, a trip) gives way to the next one. */
+    const val LONG_EVENT_MS = 4 * 3_600_000L
+
+    /** The alarm at [at], if it rings within [ALARM_AHEAD_MS] of [now]. */
+    fun alarm(at: Long?, now: Long): Long? = at?.takeIf { it - now in 0..ALARM_AHEAD_MS }
+
+    /**
+     * The event to show from [events] (any order): a short one under way, else the next to start within [EVENT_AHEAD_MS].
+     * A long one under way is not shown: it would hide the meeting in the middle of it.
+     */
+    fun pick(events: List<GlanceEvent>, now: Long): GlanceEvent? {
+        val underway = events.filter { it.begin <= now && it.end > now && it.end - it.begin <= LONG_EVENT_MS }.minByOrNull { it.begin }
+        return underway ?: events.filter { it.begin > now && it.begin - now <= EVENT_AHEAD_MS }.minByOrNull { it.begin }
+    }
+
+    /** The battery level in percent while plugged in, else null (a missing scale is read as percent). */
+    fun charging(plugged: Boolean, level: Int, scale: Int): Int? =
+        if (plugged && level >= 0) (level * 100 / (if (scale > 0) scale else 100)).coerceIn(0, 100) else null
 
     /** "Standup · now", "Standup · in 20 min", "Standup · 14:00". */
     fun eventText(e: GlanceEvent, now: Long, time: (Long) -> String): String {
@@ -86,15 +118,17 @@ object GlanceRules {
 }
 
 /**
- * At a Glance, read only while the home screen is started: the date (on date and time-zone changes), the next alarm (when
- * it changes), the battery while plugged in (Android's own battery broadcasts) and, when [calendar] is on and allowed, the
- * next calendar event (read again each minute and when the calendar changes). Nothing is listened for while stopped.
+ * At a Glance, read only while the home screen is started: the date (each minute, and on date and time-zone changes), the
+ * next alarm (when it changes), the battery while plugged in (Android's own battery broadcasts) and, when [calendar] is on
+ * and allowed, the next calendar event (read again each minute and when the calendar changes). Nothing is listened for
+ * while stopped. Returned as a state, so only what shows it is drawn again when it changes.
  */
 @Composable
-fun rememberGlance(calendar: Boolean): GlanceInfo {
+fun rememberGlance(calendar: Boolean): State<GlanceInfo> {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var alarm by remember { mutableStateOf<Long?>(null) }
+    var alarmAt by remember { mutableStateOf<Long?>(null) }
+    var alarmScreen by remember { mutableStateOf<PendingIntent?>(null) }
     var charging by remember { mutableStateOf<Int?>(null) }
     var event by remember { mutableStateOf<GlanceEvent?>(null) }
     var calendarChanged by remember { mutableIntStateOf(0) }
@@ -102,23 +136,25 @@ fun rememberGlance(calendar: Boolean): GlanceInfo {
     DisposableEffect(lifecycle, calendar) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         fun readAlarm() {
-            val next = runCatching { alarms?.nextAlarmClock?.triggerTime }.getOrNull()
-            alarm = next?.takeIf { it - System.currentTimeMillis() in 0..GlanceRules.ALARM_AHEAD_MS }
+            val next = runCatching { alarms?.nextAlarmClock }.getOrNull()
+            alarmAt = next?.triggerTime
+            alarmScreen = next?.showIntent
         }
         fun readBattery(i: Intent?) {
             if (i == null) return
-            val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-            charging = if (plugged && level >= 0) (level * 100 / scale).coerceIn(0, 100) else null
+            charging = GlanceRules.charging(
+                plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+                level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
+                scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100),
+            )
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
+                // the battery broadcast comes often while charging: it changes only the battery part
+                if (i.action == Intent.ACTION_BATTERY_CHANGED) return readBattery(i)
                 now = System.currentTimeMillis()
                 when (i.action) {
-                    Intent.ACTION_BATTERY_CHANGED -> readBattery(i)
                     AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> readAlarm()
-                    Intent.ACTION_TIME_TICK -> if (alarm != null) readAlarm()
                 }
             }
         }
@@ -169,15 +205,21 @@ fun rememberGlance(calendar: Boolean): GlanceInfo {
     }
     // the calendar is read off the main thread: when started, when it changes, and each minute (the event moves on)
     LaunchedEffect(calendar, calendarChanged, now / 60_000L) {
+        delay(CALENDAR_SETTLE_MS) // a sync changes the calendar many times in a row: read once it settles
         event = if (calendar && calendarAllowed(context)) withContext(Dispatchers.IO) { nextEvent(context, System.currentTimeMillis()) } else null
     }
-    return GlanceInfo(now, alarm, charging, event)
+    return remember {
+        derivedStateOf { GlanceInfo(now, GlanceRules.alarm(alarmAt, now), alarmScreen.takeIf { GlanceRules.alarm(alarmAt, now) != null }, charging, event) }
+    }
 }
+
+private const val CALENDAR_SETTLE_MS = 300L
+private const val MAX_EVENTS = 20
 
 fun calendarAllowed(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-/** The event under way or starting soonest within the next hours, on calendars shown in the calendar app; all-day ones are left out. */
+/** The event to show (see [GlanceRules.pick]), on calendars shown in the calendar app; all-day and declined ones are left out. */
 private fun nextEvent(context: Context, now: Long): GlanceEvent? {
     val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
         ContentUris.appendId(it, now - GlanceRules.EVENT_AHEAD_MS)
@@ -191,8 +233,9 @@ private fun nextEvent(context: Context, now: Long): GlanceEvent? {
         "${CalendarContract.Instances.END} > ? AND ${CalendarContract.Instances.SELF_ATTENDEE_STATUS} != ${CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED}"
     return runCatching {
         context.contentResolver.query(uri, columns, where, arrayOf(now.toString()), "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
-            if (!c.moveToFirst()) null
-            else GlanceEvent(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2), c.getLong(3)).takeIf { it.begin - now <= GlanceRules.EVENT_AHEAD_MS }
+            val events = ArrayList<GlanceEvent>()
+            while (events.size < MAX_EVENTS && c.moveToNext()) events += GlanceEvent(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2), c.getLong(3))
+            GlanceRules.pick(events, now)
         }
     }.getOrNull()
 }
@@ -200,7 +243,8 @@ private fun nextEvent(context: Context, now: Long): GlanceEvent? {
 /** The date, large, then what is coming: the next event, the alarm, the battery while charging. Each part opens its app. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun GlanceView(info: GlanceInfo, modifier: Modifier = Modifier, large: Boolean = true) {
+fun GlanceView(glance: State<GlanceInfo>, modifier: Modifier = Modifier, large: Boolean = true) {
+    val info by glance
     val context = LocalContext.current
     val date = remember(info.now / 60_000L) {
         DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd"), info.now).toString()
@@ -215,23 +259,56 @@ fun GlanceView(info: GlanceInfo, modifier: Modifier = Modifier, large: Boolean =
                 fontWeight = FontWeight.Normal, textAlign = TextAlign.Start,
             ),
         )
-        val parts = buildList<@Composable () -> Unit> {
-            info.event?.let { e ->
-                add { GlancePart(R.drawable.ic_event, GlanceRules.eventText(e, info.now, time), "Open the event") { SystemActions.openCalendarEvent(context, e.id) } }
+        val event = info.event
+        val alarm = info.alarm
+        val charging = info.charging
+        if (event != null || alarm != null || charging != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (event != null) key("event") {
+                    val text = GlanceRules.eventText(event, info.now, time)
+                    GlancePart(R.drawable.ic_event, text, text, "Open the event") { SystemActions.openCalendarEvent(context, event.id, event.begin, event.end) }
+                }
+                if (alarm != null) key("alarm") {
+                    GlancePart(R.drawable.ic_alarm, time(alarm), "Alarm " + time(alarm), "Open the alarm") { openAlarm(context, info.alarmScreen) }
+                }
+                if (charging != null) key("battery") {
+                    val text = if (charging >= 100) "Charged" else "Charging · $charging%"
+                    GlancePart(R.drawable.ic_bolt, text, text, "Open battery settings") {
+                        SystemActions.start(context, Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
             }
-            info.alarm?.let { a -> add { GlancePart(R.drawable.ic_alarm, time(a), "Open alarms") { SystemActions.start(context, Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
-            info.charging?.let { p -> add { GlancePart(R.drawable.ic_bolt, if (p >= 100) "Charged" else "Charging · $p%", "Open battery settings") { SystemActions.start(context, Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
-        }
-        if (parts.isNotEmpty()) {
-            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { parts.forEach { it() } }
         }
     }
 }
 
+/**
+ * The clock app's own screen for the next alarm: its PendingIntent needs no permission, unlike the "show alarms" action
+ * (which most clock apps guard with SET_ALARM). Started as the tap's own activity start; the action is the fallback.
+ */
+private fun openAlarm(context: Context, screen: PendingIntent?) {
+    if (screen != null) {
+        val options = ActivityOptions.makeBasic()
+        if (Build.VERSION.SDK_INT >= 36) {
+            options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
+        } else if (Build.VERSION.SDK_INT >= 34) {
+            @Suppress("DEPRECATION")
+            options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+        }
+        val sent = runCatching { screen.send(context, 0, null, null, null, null, options.toBundle()) }.isSuccess
+        if (sent) return
+    }
+    SystemActions.start(context, Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+/** One part of At a Glance: an icon and a line, read out as [spoken], a full-size touch target that opens its app. */
 @Composable
-private fun GlancePart(icon: Int, text: String, label: String, onClick: () -> Unit) {
+private fun GlancePart(icon: Int, text: String, spoken: String, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+        Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp).padding(end = 2.dp))
@@ -239,7 +316,7 @@ private fun GlancePart(icon: Int, text: String, label: String, onClick: () -> Un
             text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp),
+            modifier = Modifier.padding(start = 4.dp).clearAndSetSemantics {},
             style = wallpaperLabel.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Start),
         )
     }

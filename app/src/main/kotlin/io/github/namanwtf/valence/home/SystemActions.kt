@@ -81,9 +81,12 @@ object SystemActions {
     )
 
     /** One calendar event in the calendar app. */
-    fun openCalendarEvent(context: Context, eventId: Long) = start(
+    /** Opens one occurrence of a calendar event (the times say which, for a repeating one). */
+    fun openCalendarEvent(context: Context, eventId: Long, begin: Long, end: Long) = start(
         context,
         Intent(Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, eventId))
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, end)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 

@@ -69,7 +69,7 @@ flickers.
 
 ## Now screen
 
-The left-most page, Engram's Discover (D19): a greeting and the date, then at most five cards (replies owed, follow-ups, travel; later meetings, bills, parcels), each with the reason
+The left-most page, Engram's Discover (D19): a greeting under At a Glance, then at most five cards (replies owed, follow-ups, travel; later meetings, bills, parcels), each with the reason
 it appeared, dismiss and snooze, sensitive cards blurred until tapped, then Engram's memories by day with their pictures, read page
 by page as you scroll until the feed ends; the cards and the feed sit either side of the hinge on the inner screen. Data
 comes only through Cosmos Link from Engram (`cards.list`, `cards.act`, `memory.search`, `open`); Valence reads no notifications for it. Without Engram the page explains

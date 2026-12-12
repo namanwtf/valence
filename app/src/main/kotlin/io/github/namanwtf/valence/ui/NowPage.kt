@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -84,7 +85,7 @@ import kotlinx.coroutines.delay
  * it again. Unfolded, the cards sit on one side of the hinge and the feed on the other.
  */
 @Composable
-fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, glance: GlanceInfo, modifier: Modifier = Modifier) {
+fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Float>>, glance: State<GlanceInfo>, modifier: Modifier = Modifier) {
     var confirm by remember { mutableStateOf<Pair<Card, CardAction>?>(null) }
     val approve = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { model.refresh(force = true) }
     val context = LocalContext.current
@@ -139,10 +140,11 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     }
 }
 
-/** A greeting for the time of day, then At a Glance: the date and what is coming. */
+/** A greeting for the time of day, under At a Glance (which stays above the pages, so the date is not said twice). */
 @Composable
-private fun Header(glance: GlanceInfo) {
-    val hour = remember(glance.now / 60_000L) { java.util.Calendar.getInstance().apply { timeInMillis = glance.now }.get(java.util.Calendar.HOUR_OF_DAY) }
+private fun Header(glance: State<GlanceInfo>) {
+    val minute = glance.value.now / 60_000L
+    val hour = remember(minute) { java.util.Calendar.getInstance().apply { timeInMillis = minute * 60_000L }.get(java.util.Calendar.HOUR_OF_DAY) }
     val greeting = when (hour) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -151,7 +153,6 @@ private fun Header(glance: GlanceInfo) {
     }
     Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp)) {
         Text(greeting, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize, textAlign = TextAlign.Start), modifier = Modifier.semantics { heading() })
-        GlanceView(glance)
     }
 }
 

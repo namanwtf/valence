@@ -92,7 +92,7 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
 
 - The Now page is on by default and sits left of the first home page. Without a trusted Engram it shows one quiet sentence,
   nothing else: no filler, no feed, no prompt to install.
-- Cards come only from a Cosmos provider over Cosmos Link. Valence reads no notifications, messages or calendars itself.
+- Cards come only from a Cosmos provider over Cosmos Link. Valence reads no notifications or messages itself (the one exception, the next calendar event in At a Glance, is off until turned on: D20).
 - Trust: Valence binds only to a service that answers the Link action, declares the provider meta-data, and is signed by a
   certificate pinned at build time. Engram's release fingerprint comes from the repository variable `ENGRAM_CERT_SHA256`. A
   debug build may also pin a debug Engram (`ENGRAM_DEBUG_CERT_SHA256`, from the developer's own environment). A release build
@@ -313,11 +313,14 @@ The owner asked for a page like Google Discover, filled by Engram. It keeps the 
 
 ## D20. At a Glance
 
-The date line at the top of the home screen (and under the Now page's greeting) also says what is coming, like Pixel's:
-the next alarm if it rings within 12 hours (`AlarmManager.getNextAlarmClock`, no permission), the battery level while
-plugged in (the sticky battery broadcast, no permission) and, only when "Next calendar event" is turned on, the event under
-way or starting within 12 hours (`CalendarContract.Instances`, visible calendars, not all-day, not declined). Calendar access
+The date line at the top of the home screen (it stays there on the Now page, above its greeting) also says what is coming, like Pixel's:
+the next alarm if it rings within 12 hours (`AlarmManager.getNextAlarmClock`, no permission; a tap opens the clock app's
+own screen for it, which needs no permission, unlike the "show alarms" action), the battery level while plugged in (the
+sticky battery broadcast, no permission) and, only when "Next calendar event" is turned on, a short event under way or
+else the next one starting within 12 hours (`CalendarContract.Instances`, visible calendars, not all-day, not declined;
+one under way for more than four hours, a work block or a trip, gives way to the next, so it cannot hide a meeting). Calendar access
 (READ_CALENDAR) is asked for only when that setting is turned on; refused, the setting stays off and says how to allow it.
 Everything is read only while the home screen is started: broadcasts and the calendar observer are registered on start and
 removed on stop, and the time tick that moves "in 20 min" on is one of them. Nothing is listened for in the background, and
-no weather is shown (it would need the network). Each part opens its app: calendar, the event, alarms, battery settings.
+no weather is shown (it would need the network). Each part opens its app: calendar, the event (that occurrence), the
+alarm, battery settings. The calendar setting is not carried in backups: it needs a permission given on the phone.

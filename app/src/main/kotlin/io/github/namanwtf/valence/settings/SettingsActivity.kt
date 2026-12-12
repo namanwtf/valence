@@ -280,7 +280,10 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         look.glanceCalendar && calendarAllowed(context),
                     ) { v ->
                         if (!v) update { it.copy(glanceCalendar = false) }
-                        else if (calendarAllowed(context)) update { it.copy(glanceCalendar = true) }
+                        else if (calendarAllowed(context)) {
+                            calendarRefused = false
+                            update { it.copy(glanceCalendar = true) }
+                        }
                         else askCalendar.launch(android.Manifest.permission.READ_CALENDAR)
                     }
                     if (calendarRefused) Note("Calendar access was not given, so no event is shown. You can allow it in Valence's App info.")
