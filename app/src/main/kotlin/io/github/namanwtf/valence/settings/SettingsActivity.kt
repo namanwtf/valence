@@ -226,7 +226,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
             item { Section("App drawer") }
             item {
                 Toggle("Suggested apps", "A row of the apps you open most, counted on this phone only. Off, the count is forgotten.", look.suggestions) { v ->
-                    if (!v) io.github.namanwtf.valence.data.Usage(context).clear()
                     update { it.copy(suggestions = v) }
                 }
             }

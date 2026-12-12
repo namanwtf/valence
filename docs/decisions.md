@@ -341,6 +341,7 @@ does both its own way:
 - A drawer search of three letters or more also asks Engram (`memory.search`), once typing pauses for 350 ms, for at most
   three memories, shown under "From Engram". The words go only to Engram, on the phone, and only while the home screen is
   started; sensitive memories and ones hidden from Now are left out. Engram must allow Valence its memories, as for the
-  Now page. "Search your memories" in Settings turns it off; it is on by default, since nothing is sent unless Engram is
-  installed and allows Valence.
+  Now page. "Search your memories" in Settings turns it off; it is on by default, since the words go nowhere
+  unless Engram is installed. If Engram refuses (Valence not allowed yet), search stops asking until the home screen
+  next starts.
 - Both settings are carried in backups; the count itself is not.

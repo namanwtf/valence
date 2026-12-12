@@ -259,7 +259,11 @@ class NowModel(
     /** The home screen started: the provider may be asked (by the drawer's search too), until [stop]. */
     fun start() {
         active = true
+        searchRefused = false // Engram may have been told to allow Valence meanwhile: search asks once more
     }
+
+    /** Engram refused a search (not allowed, or waiting for the user to allow it): not asked again until the next start. */
+    @Volatile private var searchRefused = false
 
     /**
      * Memories matching [query], at most [limit], and the provider to open them in; none when there is no provider or it
@@ -268,9 +272,8 @@ class NowModel(
      */
     suspend fun search(query: String, limit: Int): MemoryHits {
         if (!active || query.isBlank()) return MemoryHits.NONE
-        // Engram said no, or waits for the user to allow it: it is not woken for every search until that changes
-        val last = _ui.value.result
-        if (last is NowResult.NotAllowed || last is NowResult.NeedsApproval) return MemoryHits.NONE
+        // Engram said no, or waits for the user to allow it: it is not woken for every search until the next start
+        if (searchRefused) return MemoryHits.NONE
         val src = source() ?: return MemoryHits.NONE
         val r = try {
             src.search(query, limit * 3) // room for the ones left out below
@@ -279,6 +282,8 @@ class NowModel(
         } catch (e: Exception) {
             return MemoryHits.NONE
         }
+        val refusal = (r as? FeedResult.Unavailable)?.reason
+        if (refusal is NowResult.NotAllowed || refusal is NowResult.NeedsApproval) searchRefused = true
         val hidden = memory.hiddenUntil().keys
         val items = (r as? FeedResult.Page)?.items.orEmpty()
             .filter { it.sensitivity != io.github.namanwtf.cosmos.Sensitivity.SENSITIVE && ITEM + it.id !in hidden }

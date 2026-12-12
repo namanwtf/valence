@@ -145,7 +145,7 @@ fun Drawer(
     }
     // worked out once each time the drawer opens (it is composed only while open), per tab, so the row does not change
     // under a finger when the app list is read again; an app removed meanwhile simply drops out
-    val suggestedKeys = remember(work, hasWork, columns) { vm.suggestions(browsing, columns).map { it.key } }
+    val suggestedKeys = remember(work, hasWork, columns, browsing.isEmpty()) { vm.suggestions(browsing, columns).map { it.key } }
     val suggested = remember(suggestedKeys, browsing) {
         val byKey = browsing.associateBy { it.key }
         suggestedKeys.mapNotNull { byKey[it] }
@@ -225,7 +225,7 @@ fun Drawer(
         ) { AppIconWithDot(app) }
         val showSuggested = !searching && suggested.isNotEmpty()
         // the list's first app comes after the suggested row and its divider
-        val firstApp = if (showSuggested) suggested.size + 1 else 0
+        val firstApp = if (showSuggested) suggested.size + 2 else 0 // the heading, the tiles, the divider
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -235,7 +235,7 @@ fun Drawer(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (showSuggested) {
-                item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested", heading = true) }
+                item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested") }
                 items(suggested, key = { "suggested:" + it.key }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
                 item(key = "suggested-end", span = { GridItemSpan(maxLineSpan) }, contentType = 5) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
