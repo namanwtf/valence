@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,11 +96,13 @@ fun Drawer(
     }
 
     // a pull down at the top of the list moves the drawer instead of the list
+    val latestPull by rememberUpdatedState(onPull)
+    val latestPullEnd by rememberUpdatedState(onPullEnd)
     val pull = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y > 0f) {
-                    onPull(available.y)
+                    latestPull(available.y)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -108,7 +111,7 @@ fun Drawer(
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                onPullEnd(-available.y)
+                latestPullEnd(-available.y)
                 return available
             }
         }

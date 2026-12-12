@@ -1,5 +1,6 @@
 package io.github.namanwtf.valence.ui
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -58,6 +59,7 @@ fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Uni
     val keyboard = LocalSoftwareKeyboardController.current
     val drawerGrid = rememberLazyGridState()
     val progress = remember { Animatable(if (ui.drawerOpen) 1f else 0f) }
+    val drag = remember { DragState() }
     val byKey = remember(apps) { apps.associateBy { it.key } }
 
     // the drawer's place follows the state; a drag moves it directly and the state follows when the finger lifts
@@ -73,15 +75,23 @@ fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Uni
     CompositionLocalProvider(LocalIcons provides icons) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val height = with(LocalDensity.current) { maxHeight.toPx() }
+            // A drag is followed here, at once; the drawer's animated position catches up a frame later. Reading the
+            // animated position when the finger lifts would see a drag that is not all applied yet.
             fun dragBy(dyUp: Float) {
-                scope.launch { progress.snapTo((progress.value + dyUp / height).coerceIn(0f, 1f)) }
+                val from = drag.position ?: progress.value
+                val to = (from + dyUp / height).coerceIn(0f, 1f)
+                drag.position = to
+                scope.launch { progress.snapTo(to) }
             }
             fun settle(velocityUp: Float) {
+                val at = drag.position ?: progress.value
+                drag.position = null
                 val open = when {
                     velocityUp > 600f -> true
                     velocityUp < -600f -> false
-                    else -> progress.value > 0.35f
+                    else -> at > 0.35f
                 }
+                Log.d("ValenceUi", "drag ended at ${"%.2f".format(at)}, ${velocityUp.toInt()} px/s up: ${if (open) "open" else "closed"}")
                 if (open == ui.drawerOpen) {
                     scope.launch { progress.animateTo(if (open) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f)) }
                 } else if (open) vm.openDrawer() else vm.closeDrawer()
@@ -126,4 +136,9 @@ fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Uni
             }
         }
     }
+}
+
+/** Where the drawer is during a drag (0 closed, 1 open), or null when no drag is going on. Not state: nothing draws it. */
+private class DragState {
+    var position: Float? = null
 }
