@@ -1,5 +1,8 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -107,6 +110,11 @@ fun Drawer(
     val webSearch by vm.webSearch.collectAsStateWithLifecycle()
     val results = remember(index, query) { index.find(query) }
     val searching = query.isNotBlank()
+    // the apps' shortcuts are read when a search starts, and let go when it ends
+    val shortcutIndex by produceState(io.github.namanwtf.valence.search.ShortcutIndex.EMPTY, searching, index) {
+        value = if (searching) vm.shortcutIndex() else io.github.namanwtf.valence.search.ShortcutIndex.EMPTY
+    }
+    val shortcutHits = remember(shortcutIndex, query) { shortcutIndex.find(query) }
 
     // a pull down at the top of the list moves the drawer instead of the list
     val latestPull by rememberUpdatedState(onPull)
@@ -196,6 +204,26 @@ fun Drawer(
                         )
                     }
                 }
+                if (shortcutHits.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Shortcuts") }
+                    items(
+                        shortcutHits,
+                        key = { "shortcut:${it.value.shortcut.packageName}/${it.value.shortcut.id}#${it.value.shortcut.serial}" },
+                        span = { GridItemSpan(maxLineSpan) },
+                        contentType = { 4 },
+                    ) { found ->
+                        val hit = found.value
+                        ResultRow(
+                            leading = { ShortcutIcon(vm, hit.shortcut, 28.dp) },
+                            label = highlighted(hit.shortcut.label, found.ranges),
+                            detail = hit.app.label,
+                        ) { bounds ->
+                            if (!vm.openShortcut(hit.shortcut.packageName, hit.shortcut.id, hit.shortcut.serial, view, bounds)) {
+                                android.widget.Toast.makeText(context, "This shortcut is not available now", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
                 if (results.settings.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Settings") }
                     items(results.settings, key = { "setting:" + it.value.action }, span = { GridItemSpan(maxLineSpan) }, contentType = { 3 }) { found ->
@@ -270,6 +298,31 @@ private fun SectionLabel(text: String) {
 }
 
 /** A full-width result: a settings page, or a hand-off to another app. */
+/** A search result with its own icon and a second line (a shortcut, with the app it is from). */
+@Composable
+private fun ResultRow(leading: @Composable () -> Unit, label: AnnotatedString, detail: String, onClick: (android.graphics.Rect?) -> Unit) {
+    var bounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .onGloballyPositioned {
+                val r = it.boundsInWindow()
+                bounds = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+            }
+            .clickable { onClick(bounds) }
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(28.dp)) { leading() }
+        Spacer(Modifier.width(13.dp)) // text lines up with the rows that have a 22 dp symbol
+        Column {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 @Composable
 private fun ResultRow(icon: Int, label: AnnotatedString, onClick: () -> Unit) {
     Row(

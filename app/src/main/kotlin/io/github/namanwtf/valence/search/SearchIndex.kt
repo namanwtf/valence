@@ -11,6 +11,7 @@ data class Found<T>(val value: T, val ranges: List<IntRange>)
 data class SearchResults(val apps: List<Found<AppInfo>>, val settings: List<Found<SettingsPage>>) {
     val isEmpty: Boolean get() = apps.isEmpty() && settings.isEmpty()
 
+
     companion object {
         val NONE = SearchResults(emptyList(), emptyList())
     }
@@ -37,5 +38,25 @@ class SearchIndex(apps: List<AppInfo>) {
         const val SETTINGS_LIMIT = 4
         private val settingsSearch by lazy { AppSearch(SettingsPage.all.map { Candidate(it.label, it.keywords, it) }) }
         val EMPTY = SearchIndex(emptyList())
+    }
+}
+
+/** A shortcut with the label of its app, as search shows it ("New message", from Messages). */
+class ShortcutHit(val shortcut: io.github.namanwtf.valence.data.AppShortcut, val app: AppInfo)
+
+/**
+ * The shortcuts search looks through: those of the apps the drawer shows (a hidden app's shortcuts are hidden too), read
+ * when a search starts. A shortcut's own label matches; its app's name matches below it ("maps" finds "Home" from Maps).
+ */
+class ShortcutIndex(hits: List<ShortcutHit>) {
+    private val search = AppSearch(hits.map { Candidate(it.shortcut.label, listOf(it.app.label), it) })
+
+    // a shortcut is for a word or more, as settings are: a letter or two would only push noise under the apps
+    fun find(query: String): List<Found<ShortcutHit>> =
+        if (query.trim().length < 3) emptyList() else search.search(query, limit = LIMIT).map { Found(it.value, it.ranges) }
+
+    companion object {
+        const val LIMIT = 4
+        val EMPTY = ShortcutIndex(emptyList())
     }
 }

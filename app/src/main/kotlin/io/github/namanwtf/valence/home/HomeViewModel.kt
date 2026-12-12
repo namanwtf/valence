@@ -294,6 +294,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** The shortcuts [app] offers in its menu (none when Valence is not the home app). */
     suspend fun shortcutsOf(app: AppInfo): List<io.github.namanwtf.valence.data.AppShortcut> = shortcuts.forActivity(app.component, app.user)
 
+    /** The shortcuts of the apps the drawer shows, for search: read once when a search starts. */
+    suspend fun shortcutIndex(): io.github.namanwtf.valence.search.ShortcutIndex {
+        val shown = drawerApps.value.associateBy { it.component.packageName to it.key.user }
+        val hits = shortcuts.all().mapNotNull { s ->
+            // an app's shortcuts belong to one of its launcher activities; the first shown one names them
+            shown[s.packageName to s.serial]?.let { io.github.namanwtf.valence.search.ShortcutHit(s, it) }
+        }
+        return withContext(Dispatchers.Default) { io.github.namanwtf.valence.search.ShortcutIndex(hits) }
+    }
+
     /** Puts one of an app's shortcuts on the current page, or the first page after it with room. */
     fun pinShortcut(shortcut: io.github.namanwtf.valence.data.AppShortcut) =
         edit { d -> edits.addShortcut(d, _ui.value.screen, shortcuts.itemOf(shortcut), _ui.value.page()) }

@@ -60,6 +60,16 @@ class Shortcuts(private val context: Context, private val catalog: AppCatalog) {
             .take(MENU_MAX)
     }
 
+    /** Every shortcut the apps of every profile offer in their menus, for search: read when a search starts, never kept. */
+    suspend fun all(): List<AppShortcut> = withContext(Dispatchers.IO) {
+        val profiles = runCatching { apps.profiles }.getOrDefault(emptyList())
+        profiles.flatMap { user ->
+            val query = LauncherApps.ShortcutQuery()
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+            query(query, user).filter { it.enabled }
+        }
+    }
+
     /** Pinned shortcuts of one app by id (a disabled one is still there, with [AppShortcut.enabled] false). */
     suspend fun pinned(packageName: String, serial: Long, ids: Collection<String>): Map<String, AppShortcut> = withContext(Dispatchers.IO) {
         val user = catalog.userOf(serial) ?: return@withContext emptyMap()

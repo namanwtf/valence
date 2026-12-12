@@ -225,4 +225,6 @@ says why when tapped, until the person removes it: nothing on the home screen mo
 The pins Valence holds with Android always match the layout: each change of an app's shortcuts on the home screen sets
 that app's pins to exactly what the layout has (an empty set when the last one goes), one change after the other. Another
 app's "Add to home screen" request opens a small dialog with the shortcut's icon, name and app; it is added only on Add.
+Search also finds shortcuts (three letters or more, four at most, under the apps): the shortcuts of the apps the
+drawer shows are read once when a search starts and let go when it ends; a hidden app's shortcuts stay hidden.
 Only the home app may read shortcuts: on a phone where Valence is not the home app, menus simply have none.
