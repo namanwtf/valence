@@ -39,6 +39,8 @@ class IconEnv(
     val legacyBackground: Int,
     /** Changes when an app's icon changed (an update): icons on screen read theirs again. */
     val version: Int = 0,
+    /** The work apps are paused: their icons are drawn grey (D32). */
+    val workPaused: Boolean = false,
 ) {
     fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground, look.iconPack, look.iconChoices)
 }
@@ -46,13 +48,13 @@ class IconEnv(
 val LocalIcons = staticCompositionLocalOf<IconEnv> { error("no icons") }
 
 @Composable
-fun rememberIconEnv(cache: IconCache, look: Look): IconEnv {
+fun rememberIconEnv(cache: IconCache, look: Look, workPaused: Boolean = false): IconEnv {
     val scheme = MaterialTheme.colorScheme
     val themed = if (look.themedIcons) ThemedColors(scheme.secondaryContainer.toArgb(), scheme.onSecondaryContainer.toArgb()) else null
     val legacy = scheme.surfaceContainerHighest.toArgb()
     val base = (54 * look.iconSizePercent / 100).dp
     val version by cache.version.collectAsState()
-    return remember(cache, look, themed, legacy, version) { IconEnv(cache, look, base, themed, legacy, version) }
+    return remember(cache, look, themed, legacy, version, workPaused) { IconEnv(cache, look, base, themed, legacy, version, workPaused) }
 }
 
 /**
@@ -69,9 +71,12 @@ fun AppIcon(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.c
         value = env.cache.peek(app, look) ?: env.cache.icon(app, look)
     }
     Box(modifier.size(size)) {
-        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size)) }
+        val grey = app.isWork && env.workPaused
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size), alpha = if (grey) 0.6f else 1f, colorFilter = if (grey) Greyed else null) }
     }
 }
+
+private val Greyed = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
 
 private val NoDots: State<Set<String>> = mutableStateOf(emptySet())
 

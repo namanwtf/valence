@@ -369,6 +369,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** Whether the work apps are paused (D32). */
+    val workPaused: StateFlow<Boolean> get() = graph.workApps.paused
+
+    /** Pauses the work apps, or turns them on; false when Android refused. */
+    fun pauseWork(paused: Boolean): Boolean = graph.workApps.setPaused(paused)
+
     fun setHidden(app: AppInfo, hidden: Boolean) = prefs.update { look ->
         val key = app.key.toString()
         look.copy(hiddenApps = if (hidden) look.hiddenApps + key else look.hiddenApps - key)

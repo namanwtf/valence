@@ -131,6 +131,14 @@ fun Drawer(
     val webSearch by vm.webSearch.collectAsStateWithLifecycle()
     val results = remember(index, query) { index.find(query) }
     val searching = query.isNotBlank()
+    // the Work tab, as on Pixel phones: a button pauses the work apps, and while they are paused a line says so (D32)
+    val workPaused by vm.workPaused.collectAsStateWithLifecycle()
+    val workTab = hasWork && work && !searching
+    val pauseWork: (Boolean) -> Unit = { paused ->
+        if (!vm.pauseWork(paused)) {
+            android.widget.Toast.makeText(context, "Android lets only the home app do this. Make Valence your home app first.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     // the apps' shortcuts are read when a search starts, and let go when it ends
     val shortcutIndex by produceState(io.github.namanwtf.valence.search.ShortcutIndex.EMPTY, searching, index) {
         value = if (searching) vm.shortcutIndex() else io.github.namanwtf.valence.search.ShortcutIndex.EMPTY
@@ -245,13 +253,17 @@ fun Drawer(
         ) { AppIconWithDot(app) }
         val showSuggested = !searching && suggested.isNotEmpty()
         // the list's first app comes after the suggested row and its divider
-        val firstApp = if (showSuggested) suggested.size + 2 else 0 // the heading, the tiles, the divider
+        val pausedLine = workTab && workPaused
+        // the heading, the tiles, the divider; and the paused line above them
+        val firstApp = (if (showSuggested) suggested.size + 2 else 0) + (if (pausedLine) 1 else 0)
+        val pauseButton = workTab && !workPaused
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize().nestedScroll(pull),
-            contentPadding = PaddingValues(start = 12.dp, end = if (rail) RAIL_WIDTH else 12.dp, top = 8.dp, bottom = 8.dp),
+            // room under the last row for the pause button
+            contentPadding = PaddingValues(start = 12.dp, end = if (rail) RAIL_WIDTH else 12.dp, top = 8.dp, bottom = if (pauseButton) 88.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (sum != null) {
@@ -263,6 +275,9 @@ fun Drawer(
                         if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied $sum", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
+            }
+            if (pausedLine) {
+                item(key = "work-paused", span = { GridItemSpan(maxLineSpan) }, contentType = 7) { WorkPaused { pauseWork(false) } }
             }
             if (showSuggested) {
                 item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested") }
@@ -358,6 +373,16 @@ fun Drawer(
                 onLetter = { index -> scope.launch { gridState.scrollToItem(firstApp + index) } },
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 8.dp),
             )
+        }
+        if (pauseButton) {
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { pauseWork(true) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = if (rail) RAIL_WIDTH else 16.dp, bottom = 16.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_pause), contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Pause work apps")
+            }
         }
         }
     }
@@ -574,5 +599,28 @@ private fun ResultRow(icon: Int, label: AnnotatedString, onClick: () -> Unit) {
         Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The Work tab while the work apps are paused: what that means, and the way back. */
+@Composable
+private fun WorkPaused(onTurnOn: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(scheme.surfaceContainerHigh)
+            .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
+    ) {
+        Text("Work apps are paused", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, modifier = Modifier.semantics { heading() })
+        Text(
+            "They can't run, send notifications or be opened until you turn them on.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+        )
+        androidx.compose.material3.FilledTonalButton(onClick = onTurnOn, modifier = Modifier.align(Alignment.End).padding(top = 8.dp)) { Text("Turn on") }
     }
 }

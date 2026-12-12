@@ -523,3 +523,17 @@ search over the rest. Tapping one uses it for that app everywhere; "Use app's ow
   the home screen is shown, else when it comes back (the pack's install time is compared, as apps' builds are, D9).
 - Packs are found as before (D9), through the intents in the manifest's `<queries>`: no new permission.
 - Not offered while the home screen is locked (D26).
+
+## D32. Pausing work apps
+
+With a work profile, the drawer's Work tab has a "Pause work apps" button, as on Pixel phones. While the apps are
+paused, the tab starts with a line saying so and a Turn on button, and work icons everywhere are drawn grey. Opening a
+paused app is left to Android, which asks whether to turn work apps on.
+
+- It is Android's quiet mode (`UserManager.requestQuietModeEnabled`). Android allows it for the default home app
+  without a permission. If it refuses (Valence is not the home app), a short message says so. Turning the apps on may
+  first ask for the work profile's lock.
+- Android announces each change (`ACTION_MANAGED_PROFILE_AVAILABLE` and the like) to a receiver registered while Valence
+  runs. Nothing is polled, and nothing wakes Valence for it.
+- Only work profiles are paused. From Android 15 a private space is told apart (`LauncherUserInfo.userType`) and left
+  alone; before 15 there is no private space.

@@ -61,7 +61,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     val screen = FoldPolicy.screenClass(config.smallestScreenWidthDp)
     LaunchedEffect(screen) { vm.setScreen(screen) }
 
-    val icons = rememberIconEnv(vm.icons, look)
+    val workPaused by vm.workPaused.collectAsStateWithLifecycle()
+    val icons = rememberIconEnv(vm.icons, look, workPaused)
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val drawerGrid = rememberLazyGridState()

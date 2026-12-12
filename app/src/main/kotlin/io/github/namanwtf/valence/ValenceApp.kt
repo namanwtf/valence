@@ -30,6 +30,7 @@ class Graph(context: Context) {
         catalog.onPackageUpdated = { cache.forget(it) }
     }
     val widgets by lazy { Widgets(context, catalog) }
+    val workApps by lazy { io.github.namanwtf.valence.data.WorkApps(context) }
     val shortcuts = Shortcuts(context, catalog).also { s ->
         catalog.onShortcutsChanged = { s.changed() }
     }
