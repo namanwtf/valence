@@ -51,8 +51,11 @@ class HomeRepository(private val store: LayoutStore) {
     interface Pins {
         fun allowed(): Boolean
 
-        /** The apps Valence holds pinned shortcuts of now. */
-        fun held(): Set<ShortcutOwner>
+        /** The app's profile is there and running (not a paused work profile, not a locked space). */
+        fun available(owner: ShortcutOwner): Boolean
+
+        /** The ids of the app's shortcuts Valence holds pinned now; null if they cannot be read. */
+        fun heldIds(owner: ShortcutOwner): Set<String>?
 
         /** Sets an app's pins to exactly [ids]; false if Android could not be told (not the home app, a paused profile). */
         fun set(owner: ShortcutOwner, ids: Set<String>): Boolean
@@ -60,36 +63,43 @@ class HomeRepository(private val store: LayoutStore) {
 
     var pins: Pins? = null
 
-    // a pin change that could not be made (or a new process): put right at the next start, once Android allows it
-    @Volatile private var pinsDirty = true
+    // the apps whose last pin change Android refused: tried again later, and only those. A new process starts with the apps
+    // of the layout it read (a refusal before it may not have been put right); an unreadable layout gives none, so nothing
+    // Valence holds is ever unpinned because a file could not be read
+    private val failed = java.util.Collections.synchronizedSet(HashSet(HomeEdits.pinnedShortcuts(saved ?: HomeDoc()).keys))
 
     /**
      * Makes the pins of [owners] match the layout as it is when this runs, one change after the other: a later layout
-     * always wins, whatever order the edits came in. Apps named in items this version cannot read are left alone.
+     * always wins, whatever order the edits came in. Only an edit of the layout ever removes a pin. An app named in items
+     * this version cannot read only gains pins, never loses one, as this version cannot tell which of them those items hold.
      */
-    private fun syncPins(owners: Set<ShortcutOwner>) = scope.launch(pinning) {
+    private fun syncPins(owners: Collection<ShortcutOwner>) = scope.launch(pinning) {
         val p = pins ?: return@launch
         val doc = _doc.value
         val wanted = HomeEdits.pinnedShortcuts(doc)
         val unmanaged = HomeEdits.unmanagedPackages(doc)
         for (owner in owners) {
-            if (owner.packageName in unmanaged) continue
-            if (!p.set(owner, wanted[owner].orEmpty())) pinsDirty = true
+            var ids = wanted[owner].orEmpty()
+            if (owner.packageName in unmanaged) {
+                val held = p.heldIds(owner) ?: continue
+                if (held.containsAll(ids)) continue
+                ids = held + ids
+            }
+            if (p.set(owner, ids)) failed -= owner else failed += owner
         }
     }
 
     /**
-     * The home screen started: if a pin change failed before (or this is a new process), every app's pins are set to the
-     * layout again, and apps whose shortcuts the layout no longer holds are unpinned. Nothing happens otherwise.
+     * The home screen started, or a profile came back: the apps whose pin change Android refused are tried again, once their
+     * profile is running and Valence is the home app. Nothing at all happens when no change was refused.
      */
     fun repairPins() {
-        if (!pinsDirty) return
+        if (failed.isEmpty()) return
         scope.launch(pinning) {
             val p = pins ?: return@launch
-            if (!pinsDirty || !p.allowed()) return@launch
-            pinsDirty = false
-            val owners = HomeEdits.pinnedShortcuts(_doc.value).keys + p.held()
-            syncPins(owners)
+            if (!p.allowed()) return@launch
+            val ready = synchronized(failed) { failed.toList() }.filter { p.available(it) }
+            if (ready.isNotEmpty()) syncPins(ready)
         }
     }
 

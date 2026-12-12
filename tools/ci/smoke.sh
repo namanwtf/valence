@@ -258,7 +258,12 @@ for node in re.findall(r"<node [^>]*>", xml):
         break
 PY
 )"
-if [ -z "${py:-}" ]; then px=$((w / 4)); py=$((h * 45 / 100)); echo "::warning::no page node on the home screen; letting go at $px,$py"; fi
+if [ -z "${py:-}" ]; then
+  px=$((w / 4)); py=$((h * 45 / 100)); echo "::warning::no page node on the home screen; letting go at $px,$py"
+  echo "nodes on screen (edit0):"
+  grep -o '<node [^>]*>' "$out/edit0.xml" | sed -n 's/.*class="\([^"]*\)".*content-desc="\([^"]*\)".*bounds="\([^"]*\)".*/\1 "\2" \3/p' | head -n 60
+  adb logcat -d -s ValenceUi | tail -n 15
+fi
 xy="$(center edit0 'Open search')"
 [ -n "$xy" ] || fail "no search pill on the home screen"
 adb shell input tap $xy

@@ -139,12 +139,21 @@ class Shortcuts(private val context: Context, private val catalog: AppCatalog) :
         }
     }
 
-    /** The apps Valence holds pinned shortcuts of, in every profile it can read now. */
-    override fun held(): Set<ShortcutOwner> {
-        val profiles = runCatching { apps.profiles }.getOrDefault(emptyList())
-        return profiles.flatMapTo(HashSet()) { user ->
-            val query = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
-            query(query, user).map { ShortcutOwner(it.packageName, it.serial) }
+    override fun available(owner: ShortcutOwner): Boolean {
+        val user = catalog.userOf(owner.user) ?: return true // a profile that is gone: nothing to wait for
+        return !catalog.isQuietMode(user) && context.getSystemService(android.os.UserManager::class.java).isUserUnlocked(user)
+    }
+
+    override fun heldIds(owner: ShortcutOwner): Set<String>? {
+        if (!allowed()) return null
+        val user = catalog.userOf(owner.user) ?: return null
+        val query = LauncherApps.ShortcutQuery()
+            .setPackage(owner.packageName)
+            .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or LauncherApps.ShortcutQuery.FLAG_GET_KEY_FIELDS_ONLY)
+        return try {
+            apps.getShortcuts(query, user).orEmpty().mapTo(HashSet()) { it.id }
+        } catch (e: RuntimeException) {
+            null
         }
     }
 

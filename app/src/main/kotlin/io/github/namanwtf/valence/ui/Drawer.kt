@@ -217,7 +217,7 @@ fun Drawer(
                         ResultRow(
                             leading = { ShortcutIcon(vm, hit.shortcut, 28.dp) },
                             label = highlighted(hit.shortcut.label, found.ranges),
-                            detail = hit.app.label,
+                            detail = if (hit.app.isWork) "${hit.app.label} · Work" else hit.app.label,
                         ) { bounds ->
                             if (!vm.openShortcut(hit.shortcut.packageName, hit.shortcut.id, hit.shortcut.serial, view, bounds)) {
                                 android.widget.Toast.makeText(context, "This shortcut is not available now", android.widget.Toast.LENGTH_SHORT).show()

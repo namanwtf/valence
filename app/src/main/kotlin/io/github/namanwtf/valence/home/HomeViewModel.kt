@@ -117,8 +117,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         catalog.onChanged = {
             refreshApps()
             checkAtom()
-            // a profile paused or resumed, an app enabled: pinned shortcuts are read again
+            // a profile paused or resumed, an app enabled: pinned shortcuts are read again, refused pins tried again
             shortcuts.changed()
+            home.repairPins()
         }
         viewModelScope.launch {
             catalog.gone.collect { gone ->
@@ -151,8 +152,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         cancelPair()
         widgets.startListening()
         catalog.start()
-        // shortcuts may have changed while home was in the background (an app updated, a profile resumed)
-        shortcuts.changed()
+        // shortcuts may have changed while home was in the background (an app updated, a profile resumed): the home
+        // screen's own shortcuts, if it has any, are read again
+        if (home.doc.value.items.values.any { it is io.github.namanwtf.valence.core.ShortcutItem }) shortcuts.changed()
         home.repairPins()
         refreshApps()
         checkAtom()

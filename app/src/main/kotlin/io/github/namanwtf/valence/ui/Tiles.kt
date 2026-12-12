@@ -310,7 +310,7 @@ private fun PinButton(name: String, onClick: () -> Unit) {
             .size(48.dp)
             .clip(CircleShape)
             .clickable(onClickLabel = "Add to home screen", role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Add $name to the home screen" },
+            .semantics { contentDescription = if (name.isBlank()) "Add to the home screen" else "Add $name to the home screen" },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(20.dp)) {

@@ -25,7 +25,8 @@ import io.github.namanwtf.valence.core.ShortcutItem
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -79,7 +80,6 @@ class PinActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(onClick = {
                             add(request, ShortcutItem("", shortcut.`package`, shortcut.id, graph.catalog.serialOf(shortcut.userHandle), label))
-                            finish()
                         }) { Text("Add") }
                     },
                     dismissButton = { TextButton(onClick = ::finish) { Text("Cancel") } },
@@ -88,24 +88,31 @@ class PinActivity : ComponentActivity() {
         }
     }
 
-    private fun add(request: LauncherApps.PinItemRequest, item: ShortcutItem) {
-        // accepting pins it for Valence; the layout then holds it, so the next change of that app's pins keeps it
-        val accepted = try {
-            request.accept()
-        } catch (e: RuntimeException) {
-            Log.w("Valence", "pin request not accepted: ${e.javaClass.simpleName}")
-            false
+    // off the main thread: the system's shortcut service and the layout file can both be slow; the dialog closes when done
+    private fun add(request: LauncherApps.PinItemRequest, item: ShortcutItem) = lifecycleScope.launch {
+        withContext(Dispatchers.IO) {
+            // a shortcut the home screen already holds is not added twice
+            val doc = graph.home.doc.value
+            val already = doc.items.values.any { it is ShortcutItem && it.packageName == item.packageName && it.shortcutId == item.shortcutId && it.user == item.user }
+            if (already) return@withContext
+            // accepting pins it for Valence; the layout then holds it, so the next change of that app's pins keeps it
+            val accepted = try {
+                request.accept()
+            } catch (e: RuntimeException) {
+                Log.w("Valence", "pin request not accepted: ${e.javaClass.simpleName}")
+                false
+            }
+            if (!accepted) return@withContext
+            // only a pin Android really holds now goes on the home screen: a request another app made up holds none
+            if (!graph.shortcuts.holds(item.packageName, item.user, item.shortcutId)) {
+                Log.w("Valence", "pin request not held by the system: ignored")
+                return@withContext
+            }
+            val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
+            graph.home.edit { d -> graph.home.edits.addShortcut(d, screen, item) }
+            // written now: this screen may be the last thing the process does for a while
+            graph.home.saveNow()
         }
-        if (!accepted) return
-        // only a pin Android really holds now goes on the home screen: a request another app made up holds none
-        val real = runBlocking(Dispatchers.IO) { graph.shortcuts.holds(item.packageName, item.user, item.shortcutId) }
-        if (!real) {
-            Log.w("Valence", "pin request not held by the system: ignored")
-            return
-        }
-        val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
-        graph.home.edit { d -> graph.home.edits.addShortcut(d, screen, item) }
-        // written now: this screen may be the last thing the process does for a while
-        graph.home.saveNow()
+        finish()
     }
 }
