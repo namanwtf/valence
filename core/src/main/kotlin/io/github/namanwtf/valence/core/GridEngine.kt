@@ -25,13 +25,15 @@ object GridEngine {
     }
 
     private inline fun forEachCellInGrid(grid: Grid, p: Placed, action: (row: Int, col: Int) -> Unit) {
-        for (r in p.cell.row.coerceAtLeast(0) until (p.cell.row + p.span.rows).coerceAtMost(grid.rows)) {
-            for (c in p.cell.col.coerceAtLeast(0) until (p.cell.col + p.span.cols).coerceAtMost(grid.columns)) action(r, c)
-        }
+        // in Long: a corrupt cell or span near Int.MAX_VALUE must not wrap around
+        val rows = (p.cell.row.toLong() + p.span.rows).coerceAtMost(grid.rows.toLong()).toInt()
+        val cols = (p.cell.col.toLong() + p.span.cols).coerceAtMost(grid.columns.toLong()).toInt()
+        for (r in p.cell.row.coerceAtLeast(0) until rows) for (c in p.cell.col.coerceAtLeast(0) until cols) action(r, c)
     }
 
+    /** Whether [span] at [cell] lies inside [grid]. Written so that no value of a corrupt cell or span can overflow. */
     fun inBounds(grid: Grid, cell: Cell, span: Span): Boolean =
-        cell.col >= 0 && cell.row >= 0 && cell.col + span.cols <= grid.columns && cell.row + span.rows <= grid.rows
+        cell.col >= 0 && cell.row >= 0 && span.cols <= grid.columns - cell.col && span.rows <= grid.rows - cell.row
 
     /** Whether [span] at [cell] is inside the grid and free (cells of [ignoring] count as free). */
     fun fits(layout: ScreenLayout, cell: Cell, span: Span, ignoring: String? = null): Boolean {
@@ -191,7 +193,8 @@ object GridEngine {
 
     /**
      * Checks the invariants of a whole document: each layout's ([problems] of a layout), every id shown is an item, folders hold
-     * two apps or more, no widget is in a dock, and the inner screen has whole spreads. Empty when the document is consistent.
+     * two apps or more, no widget is in a dock, the inner screen has whole spreads, and no screen shows one app widget id twice.
+     * Empty when the document is consistent.
      */
     fun problems(doc: HomeDoc): List<String> {
         val out = mutableListOf<String>()
@@ -205,6 +208,10 @@ object GridEngine {
             for (id in layout.itemIds()) if (id !in doc.items) out += "$c: $id is shown but is no item"
             for (id in layout.dock.filterNotNull()) if (doc.items[id] is WidgetItem) out += "$c: widget $id is in the dock"
             if (layout.pages % pagesPerSpread(c) != 0) out += "$c: ${layout.pages} pages do not make whole spreads"
+            val widgets = layout.itemIds().mapNotNull { doc.items[it] as? WidgetItem }
+            for ((appWidgetId, same) in widgets.groupBy { it.appWidgetId }) {
+                if (same.size > 1) out += "$c: widgets ${same.joinToString { it.id }} share the app widget id $appWidgetId"
+            }
         }
         return out
     }

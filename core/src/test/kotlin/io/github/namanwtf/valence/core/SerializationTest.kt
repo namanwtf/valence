@@ -152,10 +152,48 @@ class SerializationTest {
         assertEquals(Span(), d.screen(cover).find("f")!!.span)
     }
 
-    @Test fun whatIsNotADocumentIsNull() {
-        assertNull(decodeHomeDoc("not json"))
-        assertNull(decodeHomeDoc("{\"items\":3}"))
-        assertNull(decodeHomeDoc("{\"items\":{\"a\":\"app\"}}"))
+    @Test fun whatIsNotAJsonObjectIsNull() {
+        for (text in listOf("not json", "", "[1,2]", "3", "\"home\"", "{\"items\":")) assertNull(decodeHomeDoc(text), text)
+        assertEquals(HomeDoc(), decodeHomeDoc("{}"))
+        assertEquals(HomeDoc(), decodeHomeDoc("{\"items\":3,\"linked\":\"yes\",\"v\":[]}"))
+    }
+
+    @Test fun oneBadEntryCostsOnlyItself() {
+        val bad = current
+            .replace("\"INNER\":{\"grid\":{\"columns\":4,\"rows\":5},\"dockSlots\":6,\"pages\":2,\"placed\":[],\"dock\":[null,null,null,null,null,null]}", "\"INNER\":5")
+            .replace("\"items\":{", "\"items\":{\"junk\":\"app\",\"more\":[1],")
+            .replace("\"placed\":[{", "\"placed\":[{\"itemId\":\"a\"},{\"itemId\":7,\"cell\":{}},{")
+            .replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",{\"id\":1},\"s\",3]")
+        assertEquals(expected, decodeHomeDoc(bad))
+        assertEquals(expected, loadHomeDoc(bad))
+
+        val badFields = current.replace("{\"columns\":4,\"rows\":6}", "\"big\"").replace("\"dockSlots\":4,\"pages\":1,", "\"dockSlots\":\"four\",\"pages\":null,")
+        assertEquals(expected, decodeHomeDoc(badFields), "the cover's defaults")
+    }
+
+    @Test fun hugeSpansAreClampedOnRead() {
+        val huge = current.replace("\"span\":{\"cols\":4,\"rows\":2}", "\"span\":{\"cols\":2147483647,\"rows\":2147483647}")
+        assertEquals(Span(12, 12), decodeHomeDoc(huge)!!.screen(cover).find("w")!!.span)
+        val d = assertNotNull(loadHomeDoc(huge, counter()))
+        assertEquals(Placed("w", Cell(0, 0, 0), Span(4, 2)), d.screen(cover).find("w"), "placed again at its size for the cover")
+    }
+
+    @Test fun cellsAtTheEdgesOfIntAreRepaired() {
+        for (n in listOf(Int.MAX_VALUE, Int.MIN_VALUE, Int.MAX_VALUE - 1)) {
+            val far = current.replace("\"itemId\":\"f\",\"cell\":{\"page\":0,\"col\":0,\"row\":2}", "\"itemId\":\"f\",\"cell\":{\"page\":0,\"col\":$n,\"row\":$n}")
+            assertTrue(GridEngine.problems(decodeHomeDoc(far)!!).any { "f is outside" in it }, "$n")
+            val d = assertNotNull(loadHomeDoc(far, counter()))
+            assertEquals(Cell(0, 0, 2), d.screen(cover).find("f")!!.cell, "$n")
+        }
+    }
+
+    @Test fun itemsOfAnUnknownScreenClassAreKept() {
+        val newer = current
+            .replace("\"items\":{", "\"items\":{\"z\":{\"type\":\"app\",\"id\":\"z\",\"app\":{\"component\":\"com.example.z/.Main\"}},")
+            .replace("\"screens\":{", "\"screens\":{\"WIDE\":{\"placed\":[{\"itemId\":\"z\"}]},")
+        val d = assertNotNull(loadHomeDoc(newer))
+        assertNotNull(d.items["z"], "only the WIDE layout shows it")
+        assertNotNull(HomeEdits(counter()).addApp(d, cover, app(9)).items["z"])
     }
 
     @Test fun anotherJsonConfigurationReadsTheSameFiles() {
@@ -233,8 +271,30 @@ class SerializationTest {
         assertEquals(Cell(0, 1, 2), d.screen(cover).find("s")!!.cell)
     }
 
-    @Test fun onlyWhatIsNotADocumentFailsToLoad() {
-        assertNull(loadHomeDoc("{\"items\":3}"))
+    @Test fun onlyWhatIsNotAJsonObjectFailsToLoad() {
+        assertNull(loadHomeDoc("[]"))
+        assertEquals(HomeDoc(), loadHomeDoc("{\"items\":3}"))
         assertEquals(expected, loadHomeDoc(current))
+    }
+
+    @Test fun loadingRelinksLayoutsThatDiffer() {
+        val linked = current
+            .replace("{\"v\":1,\"linked\":false,", "{\"v\":1,\"linked\":true,")
+            .replace("\"placed\":[],", "\"placed\":[{\"itemId\":\"z\",\"cell\":{\"page\":0,\"col\":0,\"row\":0}}],")
+            .replace("\"items\":{", "\"items\":{\"z\":{\"type\":\"app\",\"id\":\"z\",\"app\":{\"component\":\"com.example.z/.Main\"}},")
+        val d = assertNotNull(loadHomeDoc(linked, counter()))
+        assertNotNull(d.screen(cover).find("z"), "the inner screen's own app is added to the cover")
+        assertEquals(d.screen(cover).itemIds(), d.screen(inner).itemIds())
+        assertEquals(emptyList(), GridEngine.problems(d))
+        assertNotNull(HomeEdits(counter()).addApp(d, cover, app(9)).items["z"], "the next edit keeps it")
+    }
+
+    @Test fun loadingKeepsTheFirstWidgetOfAnAppWidgetId() = loadsRepaired(
+        current
+            .replace("\"items\":{", "\"items\":{\"w2\":{\"type\":\"widget\",\"id\":\"w2\",\"appWidgetId\":7,\"provider\":\"com.example.app1/.Clock\"},")
+            .replace("\"placed\":[{", "\"placed\":[{\"itemId\":\"w2\",\"cell\":{\"page\":0,\"col\":0,\"row\":4},\"span\":{\"cols\":2,\"rows\":2}},{"),
+    ) { d ->
+        assertNull(d.items["w2"])
+        assertNotNull(d.screen(cover).find("w"))
     }
 }
