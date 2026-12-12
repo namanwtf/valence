@@ -397,7 +397,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         try {
             launcher.startMainActivity(app.component, app.user, bounds, opts)
         } catch (e: Exception) {
-            Log.w("Valence", "could not start ${app.key}", e)
+            Log.w("Valence", "could not start an app: ${e.javaClass.simpleName}")
         }
     }
 

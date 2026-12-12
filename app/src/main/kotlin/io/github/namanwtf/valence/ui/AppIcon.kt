@@ -1,5 +1,8 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -64,4 +67,35 @@ fun AppIcon(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.c
     Box(modifier.size(size)) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size)) }
     }
+}
+
+/** The apps with a notification dot ("package#profile serial"), empty while dots are off. */
+val LocalDots = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
+/** Whether [app] has a notification dot now. */
+@Composable
+fun hasDot(app: AppInfo): Boolean = io.github.namanwtf.valence.dots.Dots.keyOf(app.component.packageName, app.key.user) in LocalDots.current
+
+/** An app's icon with its notification dot, when it has one. */
+@Composable
+fun AppIconWithDot(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.current.baseSize) {
+    Box(modifier.size(size)) {
+        AppIcon(app, size = size)
+        if (hasDot(app)) NotificationDot(Modifier.align(androidx.compose.ui.Alignment.TopEnd), size)
+    }
+}
+
+/** The dot: small, in the theme's accent, with a thin ring so it reads on any icon. */
+@Composable
+fun NotificationDot(modifier: Modifier, iconSize: Dp) {
+    val d = iconSize * 0.24f
+    Box(
+        modifier
+            .size(d)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(d * 0.14f)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.tertiary),
+    )
 }

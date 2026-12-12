@@ -435,7 +435,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                         if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })
                     }
                 },
-            ) { AppIcon(app) }
+            ) { AppIconWithDot(app) }
         }
         is FolderItem -> {
             val inside = item.apps.mapNotNull { byKey[it] }
@@ -452,7 +452,13 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                         add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
                     }
                 },
-            ) { FolderFace(inside, LocalIcons.current.baseSize) }
+            ) {
+                val base = LocalIcons.current.baseSize
+                Box(Modifier.size(base)) {
+                    FolderFace(inside, base)
+                    if (inside.any { hasDot(it) }) NotificationDot(Modifier.align(Alignment.TopEnd), base)
+                }
+            }
         }
         // shortcuts and widgets come with the editing and widget work; until then they keep their place
         // shortcuts and widgets are drawn once the edit mode can add them; an item from a newer version is kept, not shown

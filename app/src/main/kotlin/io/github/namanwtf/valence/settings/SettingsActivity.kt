@@ -45,6 +45,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.namanwtf.valence.dots.Dots
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -212,6 +215,34 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            item { Section("Notifications") }
+            item {
+                val context = LocalContext.current
+                var on by remember { mutableStateOf(Dots.isOn(context)) }
+                var allowed by remember { mutableStateOf(Dots.isAllowed(context)) }
+                LifecycleResumeEffect(Unit) {
+                    on = Dots.isOn(context)
+                    allowed = Dots.isAllowed(context)
+                    onPauseOrDispose { }
+                }
+                Column {
+                    Toggle(
+                        "Notification dots",
+                        when {
+                            !on -> "A dot on apps with new notifications. Android will ask you to allow it; Valence only learns which app, never what a notification says."
+                            allowed -> "On. Valence keeps only which apps have notifications, in memory."
+                            else -> "Not allowed in Android yet, so no dots show."
+                        },
+                        on,
+                    ) { v ->
+                        Dots.setOn(context, v)
+                        on = v
+                        if (v && !Dots.isAllowed(context)) openDotsSettings(context)
+                    }
+                    if (on && !allowed) Action("Allow in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
+                }
+            }
+
             item { Section("Gestures") }
             item { Toggle("Swipe down for notifications", null, look.swipeDownForNotifications) { v -> update { it.copy(swipeDownForNotifications = v) } } }
 
@@ -348,6 +379,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
 private class PackChoice(val info: IconPackInfo, val icon: ImageBitmap?)
 
 /** "12 Dec 2026" for a backup's "2026-12-12", in the phone's language; null when it is not a date. */
+private fun openDotsSettings(context: android.content.Context) {
+    val exact = Dots.allowIntent(context)
+    val general = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    for (intent in listOf(exact, general)) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: android.content.ActivityNotFoundException) {
+        }
+    }
+}
+
 private fun readableDay(iso: String): String? = runCatching {
     val day = LocalDate.parse(iso)
     DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant()))

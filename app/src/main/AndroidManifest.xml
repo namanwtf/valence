@@ -100,5 +100,18 @@
             android:exported="false"
             android:label="Home settings"
             android:theme="@style/Theme.Valence.Settings" />
+
+        <!-- Notification dots. Disabled until the user turns dots on in Valence's settings, and then it runs only once they
+             also allow it in Android's settings. It keeps which apps have notifications, never what they say. -->
+        <service
+            android:name=".dots.DotsListener"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Notification dots"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

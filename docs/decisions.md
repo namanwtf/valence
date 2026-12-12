@@ -206,3 +206,11 @@ second next to it in split screen. No new kind of item, so a pair moves, is back
 folder. Where the phone does not split the screen for a launcher, the second app opens over the first; that is the honest
 fallback, as Android gives other launchers no way to ask for split screen directly. Work apps cannot be paired yet: they
 are started through the system's launcher service, which has no way to ask for the side.
+
+## D16. Notification dots
+Dots are off until the user turns them on in Valence's settings; Android then asks the user to allow notification
+access. The listener is disabled in the manifest, so with dots off Android never starts it, and turning them off disables
+it again. It keeps only which app and which profile have a notification, in memory: never a title or text, nothing
+written to disk, nothing logged. It skips ongoing notifications, foreground services, group summaries and any the app
+or the user says should not show a dot. There is no count, only a dot, and no work happens between notifications: a
+quiet default in line with the attention budget. A folder shows a dot when any app in it has one.

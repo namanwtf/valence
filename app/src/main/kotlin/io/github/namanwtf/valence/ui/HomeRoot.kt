@@ -113,7 +113,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
     BackHandler(enabled = true) { vm.onBack() }
 
-    CompositionLocalProvider(LocalIcons provides icons, LocalDrag provides pick) {
+    val dots by io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots) {
         BoxWithConstraints(Modifier.fillMaxSize().followDrags(pick)) {
             val height = with(LocalDensity.current) { maxHeight.toPx() }
             // A drag is followed here, at once; the drawer's animated position catches up a frame later. Reading the

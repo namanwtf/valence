@@ -183,7 +183,7 @@ fun Drawer(
                             if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })
                         }
                     },
-                ) { AppIcon(app) }
+                ) { AppIconWithDot(app) }
             }
             if (searching) {
                 if (results.apps.isEmpty()) {

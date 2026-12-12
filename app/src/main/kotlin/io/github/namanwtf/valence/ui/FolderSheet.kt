@@ -72,7 +72,7 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
                                 )
                             },
                             modifier = Modifier.weight(1f),
-                        ) { AppIcon(app) }
+                        ) { AppIconWithDot(app) }
                     }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
