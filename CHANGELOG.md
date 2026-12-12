@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (in development)
+## 0.2.0
 
 **App drawer**
 - Pause work apps from the drawer's Work tab, as on Pixel phones. While they are paused their icons and shortcuts are grey and the tab says so, with a button to turn them on. Apps Android cannot pause (an OEM's app twins) are left as they are, and Valence says so.
@@ -32,9 +32,9 @@
 - Turn on "Next calendar event" in Settings to see the event under way or coming up next. Only then does Valence ask for calendar access; the calendar is read on this phone only.
 
 **Now page: Engram's Discover**
+- The page left of the home screen is now a feed from Engram: a greeting under At a Glance, the cards that need you, then your memories (saved pages, screenshots, photos, notes, voice notes, events) by day, with what is coming up first.
 - Chips above the feed show one kind of memory at a time: notes, photos, saved pages, events and so on.
 - Share a memory from its menu (⋮): its title and text go to the app you pick. Sensitive memories cannot be shared.
-- The page left of the home screen is now a feed from Engram: a greeting under At a Glance, the cards that need you, then your memories (saved pages, screenshots, photos, notes, voice notes, events) by day, with what is coming up first.
 - Pictures from your memories show in the feed. They are read from Engram only while the page is on screen and kept in memory only, never written to storage; when the screen goes off they are dropped from that memory, and the ones on screen are read again when the page is next shown.
 - More memories are read as you scroll, and the feed ends ("You're all caught up") instead of going on forever. Pull down to read it again (or use TalkBack's Refresh action); if Engram does not answer, the page offers to try again. Hide a memory from the feed with its ⋮ menu; tap one to open Engram.
 - Unfolded, the cards sit on one side of the hinge and the feed on the other.
