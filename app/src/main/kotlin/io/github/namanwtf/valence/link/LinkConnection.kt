@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import io.github.namanwtf.cosmos.ICosmosProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One provider, bound on demand (spec section 6): [connect] binds with an explicit component, calls run off the main thread,
@@ -99,31 +102,46 @@ class LinkConnection(
      * Reads the file at [uri] (`open`, an attachment of an item) on binding [generation], whole, into memory: never to disk,
      * since the provider sends it decrypted. Null if the provider has no such file, refuses it (locked, busy, not allowed),
      * it is over [maxBytes], or it is not read in time; a provider that died ends this binding. Never on the main thread.
+     *
+     * A read nobody waits for any more (the caller was cancelled, or it timed out) closes its pipe at once, even one whose
+     * `open` is still under way, so the provider stops sending and its file slot is free again.
      */
     suspend fun readFile(uri: String, generation: Long, maxBytes: Long): ByteArray? = withContext(Dispatchers.IO) {
         val provider = synchronized(state) { binder.takeIf { this@LinkConnection.generation == generation } } ?: return@withContext null
         holdIdle()
-        var pipe: ParcelFileDescriptor? = null
-        try {
-            val read = scope.async(Dispatchers.IO) {
-                runCatching {
-                    val fd = provider.open(uri) ?: return@runCatching null
-                    pipe = fd
-                    ParcelFileDescriptor.AutoCloseInputStream(fd).use { input -> readAtMost(input, maxBytes) }
+        val pipe = AtomicReference<ParcelFileDescriptor?>(null)
+        val abandoned = AtomicBoolean(false)
+        fun abandon() {
+            abandoned.set(true)
+            pipe.getAndSet(null)?.let { runCatching { it.close() } }
+        }
+        val read = scope.async(Dispatchers.IO) {
+            runCatching {
+                val fd = provider.open(uri) ?: return@runCatching null
+                pipe.set(fd)
+                // left while open() was under way: close now rather than read a file nobody is waiting for
+                if (abandoned.get()) {
+                    abandon()
+                    return@runCatching null
                 }
+                ParcelFileDescriptor.AutoCloseInputStream(fd).use { input -> readAtMost(input, maxBytes) { !abandoned.get() } }
             }
+        }
+        try {
             val result = withTimeoutOrNull(FILE_TIMEOUT_MS) { read.await() }
             if (result == null) {
-                // not read in time: closing our end stops the provider's sender and ends the read
-                runCatching { pipe?.close() }
+                abandon() // not read in time
                 return@withContext null
             }
             result.getOrElse { e ->
                 // the provider's own text is never logged
-                Log.w(TAG, "a file could not be read: ${e::class.java.simpleName}")
+                if (!abandoned.get()) Log.w(TAG, "a file could not be read: ${e::class.java.simpleName}")
                 if (e is DeadObjectException) dropGeneration(generation)
                 null
             }
+        } catch (e: CancellationException) {
+            abandon()
+            throw e
         } finally {
             armIdle()
         }
@@ -225,14 +243,18 @@ class LinkConnection(
 
     companion object {
         private const val TAG = "ValenceLink"
+        const val IDLE_MS = 60_000L
+        const val BIND_TIMEOUT_MS = 3_000L
+        const val CALL_TIMEOUT_MS = 10_000L
         const val FILE_TIMEOUT_MS = 15_000L
 
-        /** The whole stream, or null when it is longer than [max] bytes. */
-        internal fun readAtMost(input: InputStream, max: Long): ByteArray? {
+        /** The whole stream; null when it is longer than [max] bytes, or [wanted] turns false between chunks. */
+        internal fun readAtMost(input: InputStream, max: Long, wanted: () -> Boolean = { true }): ByteArray? {
             val out = ByteArrayOutputStream()
             val buf = ByteArray(64 * 1024)
             var total = 0L
             while (true) {
+                if (!wanted()) return null
                 val n = input.read(buf)
                 if (n < 0) return out.toByteArray()
                 total += n
@@ -240,8 +262,5 @@ class LinkConnection(
                 out.write(buf, 0, n)
             }
         }
-        const val IDLE_MS = 60_000L
-        const val BIND_TIMEOUT_MS = 3_000L
-        const val CALL_TIMEOUT_MS = 10_000L
     }
 }

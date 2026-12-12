@@ -45,6 +45,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import io.github.namanwtf.cosmos.Card
 import io.github.namanwtf.cosmos.CardAction
 import io.github.namanwtf.cosmos.CardKind
@@ -106,7 +111,11 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     PullToRefreshBox(
         isRefreshing = ui.loading,
         onRefresh = { model.refresh(force = true) },
-        modifier = modifier.fillMaxSize().semantics { contentDescription = "Now" },
+        modifier = modifier.fillMaxSize().semantics {
+            contentDescription = "Now"
+            // pulling is a gesture TalkBack cannot make
+            customActions = listOf(CustomAccessibilityAction("Refresh") { model.refresh(force = true); true })
+        },
     ) {
         if (ranges.size >= 2) {
             // unfolded: what needs you on one side of the hinge, the feed on the other
@@ -136,14 +145,17 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     }
 }
 
-/** The day, large, and a greeting for the time of day. Read again each minute while shown. */
+/** The day, large, and a greeting for the time of day. Read again each minute while the home screen is started. */
 @Composable
 private fun Header() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000L - now % 60_000L)
-            now = System.currentTimeMillis()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(60_000L - now % 60_000L)
+            }
         }
     }
     val date = remember(now / 60_000L) { DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString() }
@@ -154,7 +166,7 @@ private fun Header() {
         in 17..21 -> "Good evening"
         else -> "Good night"
     }
-    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp).semantics(mergeDescendants = true) {}) {
+    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp).semantics(mergeDescendants = true) { heading() }) {
         Text(greeting, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize, textAlign = TextAlign.Start))
         Text(date, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize, lineHeight = MaterialTheme.typography.headlineMedium.lineHeight, textAlign = TextAlign.Start))
     }
@@ -168,12 +180,13 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
         NowResult.Locked -> "Engram is locked. Open it to see your cards and memories here."
         is NowResult.NeedsApproval -> "Engram is waiting for you to let Valence show its cards and memories."
         NowResult.NotAllowed -> "Engram does not let Valence show its cards. You can change that in Engram's privacy settings."
-        is NowResult.Failed -> "Engram did not answer this time. Pull down to try again."
+        is NowResult.Failed -> "Engram did not answer this time."
         is NowResult.Cards -> null
     }
     if (empty != null) {
         if (empty.isNotEmpty()) item(key = "quiet") { Quiet(empty) }
         val r = ui.result
+        if (r is NowResult.Failed) item(key = "retry") { TextButton(onClick = { model.refresh(force = true) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Try again") } }
         if (r is NowResult.NeedsApproval && r.approve != null) {
             item(key = "approve") {
                 FilledTonalButton(onClick = { onApprove(r.approve) }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Allow in Engram") }
@@ -207,8 +220,13 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
     }
     item(key = "feed-end") {
         when {
+            ui.feedFailed -> Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Engram did not send more just now.", style = wallpaperLabel.copy(textAlign = TextAlign.Start), modifier = Modifier.weight(1f))
+                TextButton(onClick = { model.retryFeed() }) { Text("Try again") }
+            }
             ui.feedMore -> {
-                LaunchedEffect(ui.sections) { model.loadMore() }
+                // asked again after each page, even one that added nothing to show
+                LaunchedEffect(ui.feedPages) { model.loadMore() }
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     if (ui.feedLoading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
@@ -246,7 +264,7 @@ private fun MemoryCard(item: Item, model: NowModel, onOpen: () -> Unit, modifier
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val widthPx = with(LocalDensity.current) { 360.dp.roundToPx() }
-    val picture by produceState<ImageBitmap?>(null, item.id) { value = model.picture(item, widthPx) }
+    val picture by produceState<ImageBitmap?>(null, item.id) { value = model.picture(item, widthPx, widthPx * 9 / 16) }
     val now = remember { System.currentTimeMillis() }
     val due = item.dueAt
     val meta = buildList {
@@ -259,7 +277,7 @@ private fun MemoryCard(item: Item, model: NowModel, onOpen: () -> Unit, modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(scheme.surfaceContainer.copy(alpha = 0.92f))
-            .clickable(enabled = model.canOpen, onClickLabel = "Open in Engram", onClick = onOpen),
+            .then(if (model.canOpen) Modifier.clickable(onClickLabel = "Open in Engram", onClick = onOpen) else Modifier),
     ) {
         if (FeedRules.picture(item) != null) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(scheme.surfaceContainerHighest)) {
@@ -270,7 +288,7 @@ private fun MemoryCard(item: Item, model: NowModel, onOpen: () -> Unit, modifier
             Text(meta, style = MaterialTheme.typography.labelLarge, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) {
-                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More for this memory", tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More for " + item.title.ifBlank { "this memory" }, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(20.dp)) {
                     if (model.canOpen) DropdownMenuItem(text = { Text("Open in Engram") }, onClick = { menu = false; onOpen() })

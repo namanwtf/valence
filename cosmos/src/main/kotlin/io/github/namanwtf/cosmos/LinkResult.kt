@@ -47,6 +47,9 @@ sealed interface LinkError {
     /** -32005: unknown id or uri. */
     data object NotFound : LinkError
 
+    /** -32006 (Engram): this app already has a search or card list running there; try again in a moment. */
+    data object Busy : LinkError
+
     /** -32601: the provider does not know the method (or tool). */
     data object UnknownMethod : LinkError
 

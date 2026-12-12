@@ -52,10 +52,14 @@ object FeedRules {
 
     /** The picture a feed shows for [item]: its first image attachment no bigger than [MAX_IMAGE_BYTES]; null if none. */
     fun picture(item: Item): Attachment? =
-        item.attachments.firstOrNull { it.mime.startsWith("image/") && it.size in 0..MAX_IMAGE_BYTES }
+        item.attachments.firstOrNull { it.mime.startsWith("image/", ignoreCase = true) && it.size in 0..MAX_IMAGE_BYTES }
 
-    /** The site a saved page is from ("example.com"), from the first web address in its text or title; null if none. */
+    /**
+     * The site a saved page is from ("example.com"), from the first web address in its text or title; null if none, or the
+     * memory is not a saved page (a message with a link in it is still a message).
+     */
     fun site(item: Item): String? {
+        if (item.kind != ItemKind.WEB && item.kind != ItemKind.OTHER) return null
         val m = URL.find(item.text) ?: URL.find(item.title) ?: return null
         return m.groupValues[1].lowercase().removePrefix("www.").takeIf { it.contains('.') }
     }

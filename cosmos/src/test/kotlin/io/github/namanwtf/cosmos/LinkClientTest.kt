@@ -263,6 +263,7 @@ class LinkClientTest {
             -32002 to LinkError.NotAllowed,
             -32004 to LinkError.TooLarge,
             -32005 to LinkError.NotFound,
+            -32006 to LinkError.Busy,
             -32601 to LinkError.UnknownMethod,
             -32602 to LinkError.InvalidParams("bad limit"),
             -32603 to LinkError.Internal("bad limit"),

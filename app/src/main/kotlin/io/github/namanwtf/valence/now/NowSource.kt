@@ -30,6 +30,9 @@ sealed interface FeedResult {
     data class Page(val items: List<Item>, val nextCursor: String?) : FeedResult
 
     data class Unavailable(val reason: NowResult) : FeedResult
+
+    /** The cursor is no longer known to the provider (it restarted): the feed starts again from its newest. */
+    data object Expired : FeedResult
 }
 
 /** What acting on a card did. */

@@ -71,6 +71,7 @@ class FeedRulesTest {
     fun theSiteComesFromTheFirstWebAddress() {
         assertEquals("example.com", FeedRules.site(Item(id = "w", text = "Read later https://www.Example.com/a?b=c and more")))
         assertNull(FeedRules.site(Item(id = "n", text = "no address here")))
+        assertNull(FeedRules.site(Item(id = "m", kind = ItemKind.MESSAGE, text = "look https://example.com")))
     }
 
     @Test

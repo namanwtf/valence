@@ -295,10 +295,15 @@ The owner asked for a page like Google Discover, filled by Engram. It keeps the 
   grants Valence) in sections: Coming up (due in the next 14 days), Today, Yesterday, This week, Earlier. Sensitive items
   are left out (Valence is not granted them, and a feed shows nothing that would need blurring).
 - The feed has an end: pages of 20 are read only when the end of what is shown comes into view, up to 200 items, then
-  "You're all caught up". Nothing is read in the background or ahead of time; pulling down reads it again.
+  "You're all caught up". More pages and pictures are read only while the page is on screen (it can be composed beside
+  the home page, so reads wait until it is shown); pulling down, or TalkBack's Refresh action, reads it again.
+- One request goes to Engram at a time: a refresh gives up on a page still being read and waits for it, since Engram
+  answers one search or card list per app at once; a `busy` answer is asked again twice, half a second apart. A page that
+  fails leaves what is shown and offers "Try again"; a cursor Engram forgot (it restarted) starts the feed again.
 - Pictures come over Cosmos Link `open(uri)`, at most two at a time (Engram serves four), 8 MB at most each, read wholly
-  into memory and decoded scaled down. Engram sends them decrypted, so they are never written to disk; the cache is
-  emptied when Engram is locked, not allowed or gone.
+  into memory and decoded scaled down to fill their box, at most twice its pixels. A read given up on (scrolled away, or
+  too slow) closes its pipe at once, so it does not hold one of Engram's file slots. Engram sends them decrypted, so they
+  are never written to disk; the cache is emptied when the screen goes off, and when Engram is locked, not allowed or gone.
 - A tap opens Engram (it has no link to one memory yet). "Hide from Now" hides a memory on this phone for 30 days, like
   dismissing a card; it stays in Engram.
 - Unfolded, the cards are on one side of the hinge and the feed on the other.

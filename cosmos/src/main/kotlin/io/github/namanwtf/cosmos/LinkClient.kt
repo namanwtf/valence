@@ -183,6 +183,7 @@ class LinkClient(private val transport: LinkTransport, private val providerPacka
                 ?: LinkError.NotAllowed
             -32004 -> LinkError.TooLarge
             -32005 -> LinkError.NotFound
+            -32006 -> LinkError.Busy
             -32601 -> LinkError.UnknownMethod
             -32602 -> LinkError.InvalidParams(message)
             -32603 -> LinkError.Internal(message)

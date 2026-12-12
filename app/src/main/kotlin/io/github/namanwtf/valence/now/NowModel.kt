@@ -1,27 +1,29 @@
 package io.github.namanwtf.valence.now
 
-import io.github.namanwtf.cosmos.Card
-import io.github.namanwtf.cosmos.CardAction
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.namanwtf.cosmos.Card
+import io.github.namanwtf.cosmos.CardAction
 import io.github.namanwtf.cosmos.CardRules
 import io.github.namanwtf.cosmos.FeedRules
 import io.github.namanwtf.cosmos.Item
+import java.time.ZoneId
+import java.util.Calendar
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.time.ZoneId
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import java.util.Calendar
 
 /** What the Now page shows. */
 data class NowUi(
@@ -38,13 +40,17 @@ data class NowUi(
     /** Another page may be read when the end of the feed comes into view. */
     val feedMore: Boolean = false,
     val feedLoading: Boolean = false,
+    /** The last page could not be read: the end of the feed offers to try again. */
+    val feedFailed: Boolean = false,
+    /** Counts the pages read, so the end of the feed asks for the next one even when a page added nothing to show. */
+    val feedPages: Int = 0,
     /** The provider's package, opened when a memory is tapped; null for samples. */
     val provider: String? = null,
 )
 
 /**
- * The Now page's state. Cards are asked for when the page is shown ([refresh]) and kept for a minute; nothing runs while the
- * page is not visible.
+ * The Now page's state. Cards are asked for when the page is shown ([refresh]) and kept for a minute, then the feed's first
+ * page; more pages and pictures are read only while the page is on screen. One request goes to the provider at a time.
  */
 class NowModel(
     private val scope: CoroutineScope,
@@ -60,12 +66,22 @@ class NowModel(
     private var feedJob: Job? = null
     private var feedItems: List<Item> = emptyList()
     private var feedCursor: String? = null
+    private var feedPages = 0
+
+    /** Changes with each refresh and stop: a page asked for before it is not applied after it. */
+    private var feedEpoch = 0
+
+    /** The source the last refresh found, for the pages and pictures after it (null until then, and after [stop]). */
+    private var lastSource: NowSource? = null
+
+    /** Whether the page is on screen: from [refresh] until [onHidden] or [stop]. */
+    private val shown = MutableStateFlow(false)
 
     // pictures of memories, decoded, in memory only (the provider sends them decrypted: they never go to disk)
     private val pictures = object : LruCache<String, ImageBitmap>(pictureCacheBytes()) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
-    private val reading = Semaphore(2) // the provider sends at most four files at once
+    private val reading = Semaphore(2) // the provider sends at most four files at once (and a read given up on closes at once)
 
     /**
      * Called when the page becomes visible. Asks the source again if the last cards are older than a minute; an answer that
@@ -73,15 +89,23 @@ class NowModel(
      */
     fun refresh(force: Boolean = false) {
         active = true
+        shown.value = true
         val now = clock()
         if (!force && now - lastLoad < FRESH_FOR && _ui.value.result is NowResult.Cards) {
             applyRules()
+            applyFeed() // the sections again, in case the day changed
             return
         }
         if (job?.isActive == true) return
+        // a page still being read is given up on, and waited for: the provider answers one list per caller at a time
+        val reading = feedJob
+        feedJob = null
+        val epoch = ++feedEpoch
         _ui.update { it.copy(loading = true) }
         job = scope.launch {
+            reading?.cancelAndJoin()
             val src = source()
+            lastSource = src
             val result = if (src == null) NowResult.NoProvider
             else try {
                 src.cards()
@@ -90,26 +114,30 @@ class NowModel(
             } catch (e: Exception) {
                 NowResult.Failed(e::class.java.simpleName)
             }
-            lastLoad = clock()
             _ui.update { it.copy(loading = false, result = result, provider = src?.packageName) }
             applyRules()
-            // the feed comes after the cards, one request at a time (the provider answers one list per caller at once)
-            if (src != null && result is NowResult.Cards) loadFeed(src, first = true) else clearFeed()
+            // the feed comes after the cards, one request at a time
+            if (src != null && result is NowResult.Cards) loadFeed(src, first = true, epoch) else clearFeed()
+            lastLoad = clock() // only once the first page is in: a load cut short is not kept for a minute
         }
     }
 
     /** The end of the feed came into view: the next page is read, if there is one. */
     fun loadMore() {
-        if (!active || job?.isActive == true || feedJob?.isActive == true) return
+        if (!active || !shown.value || job?.isActive == true || feedJob?.isActive == true) return
         if (!FeedRules.mayLoadMore(feedItems.size, feedCursor)) return
-        feedJob = scope.launch {
-            val src = source() ?: return@launch
-            loadFeed(src, first = false)
-        }
+        val src = lastSource ?: return
+        val epoch = feedEpoch
+        feedJob = scope.launch { loadFeed(src, first = false, epoch) }
     }
 
-    private suspend fun loadFeed(src: NowSource, first: Boolean) {
-        _ui.update { it.copy(feedLoading = true) }
+    /** "Try again" at the end of the feed: the page that failed, or the whole page if the first one did. */
+    fun retryFeed() {
+        if (feedCursor == null) refresh(force = true) else loadMore()
+    }
+
+    private suspend fun loadFeed(src: NowSource, first: Boolean, epoch: Int) {
+        _ui.update { it.copy(feedLoading = true, feedFailed = false) }
         val page = try {
             src.feed(if (first) null else feedCursor)
         } catch (e: CancellationException) {
@@ -118,15 +146,23 @@ class NowModel(
         } catch (e: Exception) {
             FeedResult.Unavailable(NowResult.Failed(e::class.java.simpleName))
         }
+        if (epoch != feedEpoch) return // a refresh or stop came meanwhile: its own first page replaces this one
+        var failed = false
         when (page) {
             is FeedResult.Page -> {
                 feedItems = if (first) page.items else feedItems + page.items
                 feedCursor = page.nextCursor
             }
-            // a page that could not be read leaves what is shown; the next refresh tries again
-            is FeedResult.Unavailable -> if (first) feedCursor = null
+            // the provider restarted and forgot the cursor: read the feed again from its newest
+            FeedResult.Expired -> if (!first) return loadFeed(src, first = true, epoch)
+            // a page that could not be read leaves what is shown, and the end of the feed offers to try again
+            is FeedResult.Unavailable -> {
+                failed = true
+                if (first) feedCursor = null
+            }
         }
-        _ui.update { it.copy(feedLoading = false) }
+        feedPages += 1
+        _ui.update { it.copy(feedLoading = false, feedFailed = failed, feedPages = feedPages) }
         applyFeed()
     }
 
@@ -134,7 +170,7 @@ class NowModel(
         feedItems = emptyList()
         feedCursor = null
         pictures.evictAll() // locked, not allowed or gone: nothing it sent stays in memory
-        _ui.update { it.copy(sections = emptyList(), feedMore = false) }
+        _ui.update { it.copy(sections = emptyList(), feedMore = false, feedFailed = false) }
     }
 
     private fun applyFeed() {
@@ -150,24 +186,35 @@ class NowModel(
     }
 
     /**
-     * The picture of [item], at most [maxPx] wide, read from the provider when first asked and kept in memory; null if it
-     * has none or it cannot be read now.
+     * The picture of [item], scaled to fill a [width] by [height] box, read from the provider when first asked and kept in
+     * memory; null if it has none or it cannot be read now. Waits while the page is off screen (it may be composed beside
+     * the home page), so nothing is read for a page nobody is looking at.
      */
-    suspend fun picture(item: Item, maxPx: Int): ImageBitmap? {
+    suspend fun picture(item: Item, width: Int, height: Int): ImageBitmap? {
         val att = FeedRules.picture(item) ?: return null
         pictures.get(att.uri)?.let { return it }
-        if (!active) return null
-        val src = source() ?: return null
+        shown.first { it }
+        val src = lastSource ?: return null
         return reading.withPermit {
             pictures.get(att.uri) ?: run {
-                val bytes = runCatching { src.picture(att.uri, FeedRules.MAX_IMAGE_BYTES) }.getOrNull() ?: return@run null
-                withContext(Dispatchers.Default) { decodeScaled(bytes, maxPx) }?.also { pictures.put(att.uri, it) }
+                if (!active) return@run null
+                val bytes = try {
+                    src.picture(att.uri, FeedRules.MAX_IMAGE_BYTES)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } ?: return@run null
+                withContext(Dispatchers.Default) { decodeScaled(bytes, width, height) }?.also { pictures.put(att.uri, it) }
             }
         }
     }
 
-    /** The page was left: sensitive cards are hidden again. */
-    fun onHidden() = _ui.update { it.copy(revealed = emptySet(), note = null) }
+    /** The page was left: sensitive cards are hidden again, and no more pages or pictures are read until it is back. */
+    fun onHidden() {
+        shown.value = false
+        _ui.update { it.copy(revealed = emptySet(), note = null) }
+    }
 
     /**
      * Whether the page may reach its source: from [refresh] (the page shown on a started home screen) until [stop]. The
@@ -180,15 +227,19 @@ class NowModel(
     /** The home screen stopped: a load still under way is cancelled, and nothing binds until the page is shown again. */
     fun stop() {
         active = false
+        shown.value = false
+        feedEpoch += 1
+        lastSource = null
         job?.cancel()
         job = null
         feedJob?.cancel()
         feedJob = null
+        pictures.evictAll() // the screen is off: nothing Engram sent decrypted stays in memory
         _ui.update { it.copy(loading = false, feedLoading = false) }
     }
 
     /** A tapped memory can be opened in its provider (not for samples). */
-    val canOpen: Boolean get() = _ui.value.provider != null
+    val canOpen: Boolean get() = ui.value.provider != null
 
     fun reveal(id: String) = _ui.update { it.copy(revealed = it.revealed + id) }
 
@@ -231,13 +282,22 @@ class NowModel(
 
         private fun pictureCacheBytes(): Int = (Runtime.getRuntime().maxMemory() / 16).coerceAtMost(48L * 1024 * 1024).toInt()
 
-        /** Decodes [bytes] scaled down by powers of two to at most [maxPx] wide; null if they are not a picture. */
-        private fun decodeScaled(bytes: ByteArray, maxPx: Int): ImageBitmap? {
+        /**
+         * Decodes [bytes] scaled down by powers of two to just fill a [width] by [height] box (the picture is cropped to it),
+         * and never to more than twice the box's pixels, so a long screenshot stays small; null if they are not a picture.
+         */
+        internal fun sampleFor(w: Int, h: Int, width: Int, height: Int): Int {
+            var sample = 1
+            while (w / (sample * 2) >= width && h / (sample * 2) >= height) sample *= 2
+            while ((w / sample).toLong() * (h / sample) > 2L * width * height) sample *= 2
+            return sample
+        }
+
+        private fun decodeScaled(bytes: ByteArray, width: Int, height: Int): ImageBitmap? {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxPx) sample *= 2
+            val sample = sampleFor(bounds.outWidth, bounds.outHeight, width.coerceAtLeast(1), height.coerceAtLeast(1))
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
         }
