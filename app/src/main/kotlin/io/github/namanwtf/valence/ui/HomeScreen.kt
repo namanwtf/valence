@@ -278,8 +278,10 @@ internal fun Panes(ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modi
         // the ranges are in window dp; this box may be inset (side insets), so scale them into its own width
         val total = ranges.last().endInclusive
         val scale = if (total > 0f) maxWidth.value / total else 1f
+        // each pane is as tall as its content: a page fills the height it is given, the date and search row only takes
+        // what it needs (filling the height there would leave the pages under it no room at all)
         for ((i, r) in ranges.withIndex()) {
-            Box(Modifier.offset(x = (r.start * scale).dp).width(((r.endInclusive - r.start) * scale).dp).fillMaxHeight()) { content(i) }
+            Box(Modifier.offset(x = (r.start * scale).dp).width(((r.endInclusive - r.start) * scale).dp)) { content(i) }
         }
     }
 }

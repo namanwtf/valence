@@ -139,9 +139,11 @@ class Shortcuts(private val context: Context, private val catalog: AppCatalog) :
         }
     }
 
-    override fun available(owner: ShortcutOwner): Boolean {
-        val user = catalog.userOf(owner.user) ?: return true // a profile that is gone: nothing to wait for
-        return !catalog.isQuietMode(user) && context.getSystemService(android.os.UserManager::class.java).isUserUnlocked(user)
+    override fun gone(user: Long): Boolean = catalog.userOf(user) == null
+
+    override fun available(user: Long): Boolean {
+        val handle = catalog.userOf(user) ?: return false
+        return !catalog.isQuietMode(handle) && context.getSystemService(android.os.UserManager::class.java).isUserUnlocked(handle)
     }
 
     override fun heldIds(owner: ShortcutOwner): Set<String>? {

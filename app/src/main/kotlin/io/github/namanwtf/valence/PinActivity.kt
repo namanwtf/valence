@@ -1,5 +1,8 @@
 package io.github.namanwtf.valence
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import android.content.pm.LauncherApps
 import android.os.Bundle
 import android.util.Log
@@ -25,7 +28,6 @@ import io.github.namanwtf.valence.core.ShortcutItem
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
 import kotlinx.coroutines.Dispatchers
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,8 +66,10 @@ class PinActivity : ComponentActivity() {
                         }.getOrNull()
                     }
                 }
+                var adding by remember { mutableStateOf(false) }
                 AlertDialog(
-                    onDismissRequest = ::finish,
+                    // once Add is tapped the dialog waits for the add to finish: it cannot be left half way
+                    onDismissRequest = { if (!adding) finish() },
                     icon = { icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(56.dp)) } },
                     title = { Text("Add to the home screen?") },
                     text = {
@@ -78,41 +82,50 @@ class PinActivity : ComponentActivity() {
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
+                        TextButton(enabled = !adding, onClick = {
+                            adding = true
                             add(request, ShortcutItem("", shortcut.`package`, shortcut.id, graph.catalog.serialOf(shortcut.userHandle), label))
                         }) { Text("Add") }
                     },
-                    dismissButton = { TextButton(onClick = ::finish) { Text("Cancel") } },
+                    dismissButton = { TextButton(enabled = !adding, onClick = ::finish) { Text("Cancel") } },
                 )
             }
         }
     }
 
-    // off the main thread: the system's shortcut service and the layout file can both be slow; the dialog closes when done
-    private fun add(request: LauncherApps.PinItemRequest, item: ShortcutItem) = lifecycleScope.launch {
-        withContext(Dispatchers.IO) {
-            // a shortcut the home screen already holds is not added twice
-            val doc = graph.home.doc.value
-            val already = doc.items.values.any { it is ShortcutItem && it.packageName == item.packageName && it.shortcutId == item.shortcutId && it.user == item.user }
-            if (already) return@withContext
-            // accepting pins it for Valence; the layout then holds it, so the next change of that app's pins keeps it
+    // off the main thread, and in a scope of its own: once Add is tapped the add is finished even if the dialog goes (Home
+    // pressed), so a pin Android holds is never left out of the layout
+    private fun add(request: LauncherApps.PinItemRequest, item: ShortcutItem) {
+        val app = applicationContext
+        val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
+        adds.launch {
             val accepted = try {
                 request.accept()
             } catch (e: RuntimeException) {
                 Log.w("Valence", "pin request not accepted: ${e.javaClass.simpleName}")
                 false
             }
-            if (!accepted) return@withContext
             // only a pin Android really holds now goes on the home screen: a request another app made up holds none
-            if (!graph.shortcuts.holds(item.packageName, item.user, item.shortcutId)) {
+            if (accepted && app.graph.shortcuts.holds(item.packageName, item.user, item.shortcutId)) {
+                val home = app.graph.home
+                home.edit { d ->
+                    // already on this screen: Android holds the pin again, nothing is added twice
+                    val shown = d.items.values.any {
+                        it is ShortcutItem && it.packageName == item.packageName && it.shortcutId == item.shortcutId &&
+                            it.user == item.user && d.screen(screen).shows(it.id)
+                    }
+                    if (shown) null else home.edits.addShortcut(d, screen, item)
+                }
+                // written now: this may be the last thing the process does for a while
+                home.saveNow()
+            } else if (accepted) {
                 Log.w("Valence", "pin request not held by the system: ignored")
-                return@withContext
             }
-            val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
-            graph.home.edit { d -> graph.home.edits.addShortcut(d, screen, item) }
-            // written now: this screen may be the last thing the process does for a while
-            graph.home.saveNow()
+            withContext(Dispatchers.Main) { finish() }
         }
-        finish()
+    }
+
+    private companion object {
+        val adds = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     }
 }

@@ -2,6 +2,7 @@ package io.github.namanwtf.valence.data
 
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.HomeEdits
+import io.github.namanwtf.valence.core.PinBook
 import io.github.namanwtf.valence.core.ShortcutOwner
 import io.github.namanwtf.valence.core.WidgetItem
 import kotlinx.coroutines.CoroutineScope
@@ -47,60 +48,55 @@ class HomeRepository(private val store: LayoutStore) {
     /** Told of the widgets an edit took off every screen, so their app widget ids are freed. */
     var onWidgetsGone: ((List<WidgetItem>) -> Unit)? = null
 
-    /** How the pins Valence holds with Android are read and set (see [syncPins]). */
+    /** How the pins Valence holds with Android are read and set (see [PinBook] for the rules). */
     interface Pins {
         fun allowed(): Boolean
 
-        /** The app's profile is there and running (not a paused work profile, not a locked space). */
-        fun available(owner: ShortcutOwner): Boolean
+        /** The profile is gone from the phone: its apps' pins went with it. */
+        fun gone(user: Long): Boolean
 
-        /** The ids of the app's shortcuts Valence holds pinned now; null if they cannot be read. */
+        /** The profile is there and running (not a paused work profile, not a locked space). */
+        fun available(user: Long): Boolean
+
+        /** The ids of the app's shortcuts Valence holds pinned now; null if they cannot be read now. */
         fun heldIds(owner: ShortcutOwner): Set<String>?
 
-        /** Sets an app's pins to exactly [ids]; false if Android could not be told (not the home app, a paused profile). */
+        /** Sets an app's pins to exactly [ids]; false if Android refused. */
         fun set(owner: ShortcutOwner, ids: Set<String>): Boolean
     }
 
     var pins: Pins? = null
 
-    // the apps whose last pin change Android refused: tried again later, and only those. A new process starts with the apps
-    // of the layout it read (a refusal before it may not have been put right); an unreadable layout gives none, so nothing
-    // Valence holds is ever unpinned because a file could not be read
-    private val failed = java.util.Collections.synchronizedSet(HashSet(HomeEdits.pinnedShortcuts(saved ?: HomeDoc()).keys))
+    // what is still to be told to Android; a new process checks once that it holds every pin its layout has
+    private val book = PinBook().also { it.check(saved ?: HomeDoc()) }
 
     /**
-     * Makes the pins of [owners] match the layout as it is when this runs, one change after the other: a later layout
-     * always wins, whatever order the edits came in. Only an edit of the layout ever removes a pin. An app named in items
-     * this version cannot read only gains pins, never loses one, as this version cannot tell which of them those items hold.
+     * Tells Android what [owners] still need, one change after the other, against the layout as it is when this runs. An
+     * app whose profile is paused, or that Android refused, stays in the book for the next try; nothing else is touched.
      */
     private fun syncPins(owners: Collection<ShortcutOwner>) = scope.launch(pinning) {
         val p = pins ?: return@launch
-        val doc = _doc.value
-        val wanted = HomeEdits.pinnedShortcuts(doc)
-        val unmanaged = HomeEdits.unmanagedPackages(doc)
+        if (owners.isEmpty() || !p.allowed()) return@launch
+        val available = HashMap<Long, Boolean>() // one check per profile
         for (owner in owners) {
-            var ids = wanted[owner].orEmpty()
-            if (owner.packageName in unmanaged) {
-                val held = p.heldIds(owner) ?: continue
-                if (held.containsAll(ids)) continue
-                ids = held + ids
+            if (p.gone(owner.user)) {
+                synchronized(book) { book.done(owner) }
+                continue
             }
-            if (p.set(owner, ids)) failed -= owner else failed += owner
+            if (!available.getOrPut(owner.user) { p.available(owner.user) }) continue
+            val held = p.heldIds(owner) ?: continue
+            val target = synchronized(book) { book.target(owner, held, _doc.value) }
+            if (target == null || p.set(owner, target)) synchronized(book) { book.done(owner) }
         }
     }
 
     /**
-     * The home screen started, or a profile came back: the apps whose pin change Android refused are tried again, once their
-     * profile is running and Valence is the home app. Nothing at all happens when no change was refused.
+     * The home screen started, or a profile came back: what is still to be told to Android is tried again. Nothing at all
+     * happens when everything was told.
      */
     fun repairPins() {
-        if (failed.isEmpty()) return
-        scope.launch(pinning) {
-            val p = pins ?: return@launch
-            if (!p.allowed()) return@launch
-            val ready = synchronized(failed) { failed.toList() }.filter { p.available(it) }
-            if (ready.isNotEmpty()) syncPins(ready)
-        }
+        val owners = synchronized(book) { book.pending() }
+        if (owners.isNotEmpty()) syncPins(owners)
     }
 
     /** Applies [change]; a null result (an edit that does not apply) leaves the layout as it was. */
@@ -122,8 +118,8 @@ class HomeRepository(private val store: LayoutStore) {
         if (before == null || after == null || before === after) return
         val removed = HomeEdits.removedWidgets(before, after)
         if (removed.isNotEmpty()) onWidgetsGone?.invoke(removed)
-        val changed = HomeEdits.changedPins(before, after)
-        if (changed.isNotEmpty()) syncPins(changed.keys)
+        val changed = synchronized(book) { book.edited(before, after) }
+        if (changed.isNotEmpty()) syncPins(changed)
     }
 
     /** Writes the layout now (when the home screen stops); blocks for the few milliseconds a write takes. */
