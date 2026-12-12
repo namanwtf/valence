@@ -65,8 +65,9 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
     // an app picked up here is carried out onto the home screen: the folder closes under it, the drag goes on (the home
     // screen's root follows the finger)
     val drag = LocalDrag.current
+    val folderId by rememberUpdatedState(folder.id)
     LaunchedEffect(drag) {
-        if (drag != null) snapshotFlow { drag.source }.collect { if (it is DragSource.FolderApp && it.folderId == folder.id) vm.openFolder(null) }
+        if (drag != null) snapshotFlow { drag.source }.collect { if (it is DragSource.FolderApp && it.folderId == folderId) vm.openFolder(null) }
     }
     Box(
         Modifier

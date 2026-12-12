@@ -18,7 +18,7 @@ import io.github.namanwtf.valence.core.ScreenClass
  * - On a dock slot: the same, in the dock.
  * - On the remove zone: the item leaves the home screen (the app stays installed).
  * - An app carried out of an open folder leaves the folder first (a folder left with one app becomes that app), then lands
- *   like an app from the drawer; on the remove zone it only leaves the folder.
+ *   like an app from the drawer; on the remove zone it only leaves the folder; back on its own folder nothing changes.
  *
  * A drop that cannot be made (no room, a widget in the way) changes nothing, except that an app from the drawer is still
  * added, at the first free place: the user asked for it to be on the home screen.
@@ -36,11 +36,25 @@ object Drops {
         data object Remove : Where
     }
 
+    private fun occupantOf(doc: HomeDoc, screen: ScreenClass, where: Where): String? {
+        val layout = doc.screen(screen)
+        return when (where) {
+            is Where.OnCell -> {
+                val c = where.cell
+                if (c.page !in 0 until layout.pages || c.row !in 0 until layout.grid.rows || c.col !in 0 until layout.grid.columns) null
+                else GridEngine.occupancy(layout, c.page)[c.row][c.col]
+            }
+            is Where.OnDock -> layout.dock.getOrNull(where.slot)
+            Where.Remove -> null
+        }
+    }
+
     fun apply(edits: HomeEdits, doc: HomeDoc, screen: ScreenClass, what: What, where: Where): HomeDoc? {
         if (where == Where.Remove) {
             return when (what) {
                 is What.Item -> edits.remove(doc, screen, what.id)
-                is What.FromFolder -> edits.removeFromFolder(doc, what.folderId, what.app)
+                is What.FromFolder ->
+                    if (doc.screen(screen).shows(what.folderId)) edits.removeFromFolder(doc, what.folderId, what.app) else null
                 is What.NewApp -> null
             }
         }
@@ -52,6 +66,8 @@ object Drops {
                 val base = if (what is What.FromFolder) {
                     // the folder must still be on this screen and hold the app: a drop from a stale sheet changes nothing
                     if (!doc.screen(screen).shows(what.folderId)) return null
+                    // let go back on its own folder: a change of mind, the folder stays as it was (its name and order too)
+                    if (occupantOf(doc, screen, where) == what.folderId) return null
                     edits.removeFromFolder(doc, what.folderId, what.app) ?: return null
                 } else doc
                 val app = if (what is What.FromFolder) what.app else (what as What.NewApp).app

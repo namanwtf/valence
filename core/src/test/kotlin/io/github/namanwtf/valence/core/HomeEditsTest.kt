@@ -75,6 +75,29 @@ class HomeEditsTest {
         assertConsistent(d)
     }
 
+    @Test fun anAppTakenOutOfAFolderGoesNowhereElse() {
+        var d = docWith(3)
+        val (a, b, c) = d.screen(cover).placed.map { it.itemId }
+        d = edits.dropOnto(d, cover, b, a, "Work")!!
+        val folderId = d.items.values.single { it is FolderItem }.id
+        d = edits.dropOnto(d, cover, c, folderId)!!
+        val at = d.screen(cover).find(folderId)!!.cell
+        // three: it leaves, the folder keeps its name, its place and the others' order
+        val two = edits.removeFromFolder(d, folderId, app(1))!!
+        assertEquals(FolderItem(folderId, "Work", listOf(app(0), app(2))), two.items[folderId])
+        assertTrue(two.items.values.none { it is AppItem }, "the app is not put anywhere")
+        assertConsistent(two)
+        // two: the one left takes the folder's place, on both screens
+        val one = edits.removeFromFolder(two, folderId, app(2))!!
+        val left = one.items.values.single()
+        assertEquals(app(0), (left as AppItem).app)
+        assertEquals(at, one.screen(cover).find(left.id)!!.cell)
+        assertConsistent(one)
+        // an app the folder does not hold, or a folder that is gone: nothing
+        assertNull(edits.removeFromFolder(two, folderId, app(9)))
+        assertNull(edits.removeFromFolder(two, "gone", app(0)))
+    }
+
     @Test fun widgetsCannotGoIntoFoldersOrTheDock() {
         var d = edits.addWidget(HomeDoc(), cover, 7, "com.w/.P", 0, Span(2, 2), null)
         d = edits.addApp(d, cover, app(1))

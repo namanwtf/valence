@@ -129,7 +129,7 @@ class HomeEdits(private val newId: () -> String) {
         if (app !in folder.apps) return null
         val rest = folder.apps - app
         return when (rest.size) {
-            0 -> prune(ScreenClass.entries.fold(doc) { d, c -> if (d.screen(c).shows(folderId)) d.withScreen(c, GridEngine.remove(d.screen(c), folderId)) else d })
+            0 -> finishAll(ScreenClass.entries.fold(doc) { d, c -> if (d.screen(c).shows(folderId)) d.withScreen(c, GridEngine.remove(d.screen(c), folderId)) else d })
             1 -> unwrapFolder(doc.copy(items = doc.items + (folderId to folder.copy(apps = rest))), folderId, rest.single())
             else -> doc.copy(items = doc.items + (folderId to folder.copy(apps = rest)))
         }

@@ -34,7 +34,8 @@ import io.github.namanwtf.valence.R
 import kotlin.math.roundToInt
 
 /**
- * Drawn over everything while an icon is carried: the remove zone along the top (for an item already on the home screen),
+ * Drawn over everything while an icon is carried: the remove zone along the top (for an item already on the home screen, or
+ * an app carried out of a folder, which then only leaves the folder),
  * and the icon itself, a little larger and lifted, under the finger.
  */
 @Composable

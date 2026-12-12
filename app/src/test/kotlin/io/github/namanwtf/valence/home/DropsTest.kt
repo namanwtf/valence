@@ -142,13 +142,22 @@ class DropsTest {
     }
 
     @Test
-    fun anAppCarriedOutOfAFolderBackOntoItRejoinsIt() {
-        val doc = folderOf(a, b, c)
+    fun anAppLetGoBackOnItsOwnFolderChangesNothing() {
+        for (apps in listOf(arrayOf(a, b), arrayOf(a, b, c))) {
+            var doc = folderOf(*apps)
+            val folder = doc.items.values.filterIsInstance<FolderItem>().single()
+            doc = assertNotNull(edits.renameFolder(doc, folder.id, "Work"))
+            val at = doc.screen(COVER).find(folder.id)!!.cell
+            assertNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, apps.last()), Where.OnCell(at)), "a folder of ${apps.size}")
+        }
+    }
+
+    @Test
+    fun anAppLetGoBackOnItsOwnFolderInTheDockChangesNothing() {
+        var doc = folderOf(a, b)
         val folder = doc.items.values.filterIsInstance<FolderItem>().single()
-        val at = doc.screen(COVER).find(folder.id)!!.cell
-        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, a), Where.OnCell(at)))
-        assertEquals(setOf(a, b, c), (out.items[folder.id] as FolderItem).apps.toSet())
-        assertTrue(out.items.values.none { it is AppItem })
-        consistent(out)
+        doc = assertNotNull(Drops.apply(edits, doc, COVER, What.Item(folder.id), Where.OnDock(0)))
+        assertEquals(folder.id, doc.screen(COVER).dock[0])
+        assertNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, b), Where.OnDock(0)))
     }
 }

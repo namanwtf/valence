@@ -402,7 +402,8 @@ accessibility service (`GLOBAL_ACTION_LOCK_SCREEN`). Valence uses the second, ke
 
 Long-press an app in an open folder and move the finger: the folder closes and the app follows the finger over the home
 screen, as an app from the drawer does. Let go on a cell or a dock slot and it lands there (on an app it makes a folder,
-on a folder it joins it, back on its own folder it goes back in); on Remove it only leaves the folder; anywhere else it
-goes to the first free place, so it is never lost. A folder left with one app becomes that app, in the folder's place.
+on a folder it joins it; back on its own folder nothing changes, its name and order included); on Remove it only leaves
+the folder; let go over nothing (the status bar, the drawer's edge) it stays in the folder; where it cannot go (no room)
+it goes to the first free place, so it is never lost. A folder left with one app becomes that app, in the folder's place.
 The rules are in `Drops` (FromFolder) and unit tested; a drop from a folder that is no longer on the screen changes
 nothing.

@@ -363,7 +363,7 @@ private fun HomePage(
         val ch = maxHeight / layout.grid.rows
         LaunchedEffect(screen, cw, ch) { vm.setCellSize(screen, cw.value, ch.value) }
         val carried = (drag?.source as? DragSource.HomeItem)?.itemId
-        if (carried != null || drag?.fromDrawer == true) LandingCell(drag, layout, page, carried, cw, ch)
+        if (carried != null || drag?.fromDrawer == true || drag?.source is DragSource.FolderApp) LandingCell(drag, layout, page, carried, cw, ch)
         for (p in layout.placedOn(page)) {
             val item = doc.items[p.itemId] ?: continue
             Box(
