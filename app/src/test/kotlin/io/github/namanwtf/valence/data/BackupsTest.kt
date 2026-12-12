@@ -18,7 +18,7 @@ class BackupsTest {
         iconSizePercent = 115,
         iconPack = "com.example.pack",
         hiddenApps = setOf("com.a/.Main#0", "com.b/.Main#10"),
-        swipeDownForNotifications = false,
+        swipeDown = SwipeDown.SEARCH,
         searchAtBottom = true,
         nowPage = false,
         suggestions = false,
@@ -81,5 +81,16 @@ class BackupsTest {
         )
         val restored = Backups.applyTo(Look(), BackupSettings(appNames = names)).appNames
         assertEquals(mapOf("a/.A#0" to "Web", "c/.C#0" to "twolines", "e/.E#0" to "x".repeat(39)), restored)
+    }
+
+    @Test
+    fun aBackupFromBeforeTheSwipeDownChoiceKeepsItsOnOrOff() {
+        assertEquals(SwipeDown.NOTHING, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false)).swipeDown)
+        assertEquals(SwipeDown.NOTIFICATIONS, Backups.applyTo(Look(swipeDown = SwipeDown.SEARCH), BackupSettings(swipeDownForNotifications = true)).swipeDown)
+        // the choice wins over the old switch; a choice this version does not know falls back to it
+        assertEquals(SwipeDown.QUICK_SETTINGS, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "QUICK_SETTINGS")).swipeDown)
+        assertEquals(SwipeDown.NOTHING, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "SHAKE")).swipeDown)
+        // older versions read the old switch: on only for notifications
+        assertEquals(false, Backups.settingsOf(Look(swipeDown = SwipeDown.SEARCH)).swipeDownForNotifications)
     }
 }

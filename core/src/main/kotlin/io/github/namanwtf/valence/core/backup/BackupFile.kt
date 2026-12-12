@@ -30,7 +30,10 @@ data class BackupSettings(
     val iconSizePercent: Int? = null,
     val iconPack: String? = null,
     val hiddenApps: List<String>? = null,
+    /** Kept for older versions, which know only on (notifications) or off; [swipeDown] wins when known. */
     val swipeDownForNotifications: Boolean? = null,
+    /** "NOTIFICATIONS", "QUICK_SETTINGS", "SEARCH" or "NOTHING"; one this version does not know is ignored. */
+    val swipeDown: String? = null,
     val searchAtBottom: Boolean? = null,
     val nowPage: Boolean? = null,
     val suggestions: Boolean? = null,
@@ -142,6 +145,7 @@ object BackupFile {
                 (el as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
             },
             swipeDownForNotifications = bool("swipeDownForNotifications"),
+            swipeDown = string("swipeDown"),
             searchAtBottom = bool("searchAtBottom"),
             nowPage = bool("nowPage"),
             suggestions = bool("suggestions"),

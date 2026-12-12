@@ -184,7 +184,12 @@ fun HomeScreen(
         .homeSwipes(
             onDrag = onDrag,
             onDragEnd = onDragEnd,
-            onSwipeDown = if (look.swipeDownForNotifications) ({ SystemActions.expandNotifications(context) }) else null,
+            onSwipeDown = when (look.swipeDown) {
+                io.github.namanwtf.valence.data.SwipeDown.NOTIFICATIONS -> ({ SystemActions.expandNotifications(context) })
+                io.github.namanwtf.valence.data.SwipeDown.QUICK_SETTINGS -> ({ SystemActions.expandQuickSettings(context) })
+                io.github.namanwtf.valence.data.SwipeDown.SEARCH -> ({ vm.openDrawer(focusSearch = true) })
+                io.github.namanwtf.valence.data.SwipeDown.NOTHING -> null
+            },
         )
         .semantics { contentDescription = "Valence home" }
         // under the open drawer the home screen is not read out

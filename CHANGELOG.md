@@ -20,6 +20,9 @@
 - Apps can offer to add their widgets to the home screen ("Add widget" in a weather or music app). Valence shows the widget first and adds it only if you tap Add.
 - Turn on "Double-tap to lock" (Settings, Gestures) to lock the phone by double-tapping empty space on the home screen. Android asks you to allow it once; the service only locks the screen and reads nothing.
 
+**Gestures**
+- Choose what a swipe down on the home screen does: notifications, quick settings, search, or nothing (Settings, Gestures).
+
 **At a Glance**
 - Under the date, at the top of the home screen and the Now page: your next alarm (within 12 hours) and the battery while charging. Each opens its app when tapped.
 - Turn on "Next calendar event" in Settings to see the event under way or coming up next. Only then does Valence ask for calendar access; the calendar is read on this phone only.

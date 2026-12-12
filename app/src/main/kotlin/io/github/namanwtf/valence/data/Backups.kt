@@ -36,7 +36,8 @@ object Backups {
         iconSizePercent = look.iconSizePercent,
         iconPack = look.iconPack.orEmpty(),
         hiddenApps = look.hiddenApps.sorted(),
-        swipeDownForNotifications = look.swipeDownForNotifications,
+        swipeDownForNotifications = look.swipeDown == SwipeDown.NOTIFICATIONS,
+        swipeDown = look.swipeDown.name,
         searchAtBottom = look.searchAtBottom,
         nowPage = look.nowPage,
         suggestions = look.suggestions,
@@ -63,7 +64,9 @@ object Backups {
             else -> pack.takeIf { it.length <= 255 && PACKAGE_NAME.matches(it) } ?: look.iconPack
         },
         hiddenApps = s.hiddenApps?.asSequence()?.filter { it.isNotEmpty() && it.length <= 1024 }?.take(MAX_HIDDEN)?.toSet() ?: look.hiddenApps,
-        swipeDownForNotifications = s.swipeDownForNotifications ?: look.swipeDownForNotifications,
+        swipeDown = s.swipeDown?.let { name -> SwipeDown.entries.firstOrNull { it.name == name } }
+            ?: s.swipeDownForNotifications?.let { if (it) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING }
+            ?: look.swipeDown,
         searchAtBottom = s.searchAtBottom ?: look.searchAtBottom,
         nowPage = s.nowPage ?: look.nowPage,
         suggestions = s.suggestions ?: look.suggestions,

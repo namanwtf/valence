@@ -28,6 +28,16 @@ object SystemActions {
         }
     }
 
+    /** Opens Android's quick settings (the full shade with its tiles). */
+    fun expandQuickSettings(context: Context) {
+        try {
+            val sbm = context.getSystemService("statusbar") ?: return
+            sbm.javaClass.getMethod("expandSettingsPanel").invoke(sbm)
+        } catch (e: Exception) {
+            Log.i("Valence", "quick settings cannot be opened from here: ${e.javaClass.simpleName}")
+        }
+    }
+
     fun appInfo(context: Context, app: AppInfo, bounds: Rect?) {
         try {
             context.getSystemService(LauncherApps::class.java).startAppDetailsActivity(app.component, app.user, bounds, null)

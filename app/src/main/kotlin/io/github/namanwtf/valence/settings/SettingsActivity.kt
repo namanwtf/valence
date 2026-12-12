@@ -77,6 +77,8 @@ import io.github.namanwtf.valence.core.backup.BackupRead
 import io.github.namanwtf.valence.data.Backups
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.IconShape
+import io.github.namanwtf.valence.data.SwipeDown
+import androidx.compose.foundation.layout.FlowRow
 import io.github.namanwtf.valence.core.compat.Compat
 import io.github.namanwtf.valence.graph
 import io.github.namanwtf.valence.home.PhoneCheck
@@ -341,7 +343,21 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("Gestures") }
-            item { Toggle("Swipe down for notifications", null, look.swipeDownForNotifications) { v -> update { it.copy(swipeDownForNotifications = v) } } }
+            item {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text("Swipe down", style = MaterialTheme.typography.bodyLarge)
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((choice, name) in listOf(
+                            SwipeDown.NOTIFICATIONS to "Notifications",
+                            SwipeDown.QUICK_SETTINGS to "Quick settings",
+                            SwipeDown.SEARCH to "Search",
+                            SwipeDown.NOTHING to "Nothing",
+                        )) {
+                            FilterChip(selected = look.swipeDown == choice, onClick = { update { it.copy(swipeDown = choice) } }, label = { Text(name) })
+                        }
+                    }
+                }
+            }
             item {
                 val on by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
                 var allowed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) }

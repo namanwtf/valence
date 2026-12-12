@@ -16,7 +16,8 @@ data class Look(
     val hiddenApps: Set<String> = emptySet(),
     /** Apps the person renamed: [io.github.namanwtf.valence.core.AppKey] as text to the name they chose. */
     val appNames: Map<String, String> = emptyMap(),
-    val swipeDownForNotifications: Boolean = true,
+    /** What a swipe down on the home screen does. */
+    val swipeDown: SwipeDown = SwipeDown.NOTIFICATIONS,
     val searchAtBottom: Boolean = false,
     /** The Now page, left of the first home page. Shows nothing until a Cosmos memory app (Engram) provides cards. */
     val nowPage: Boolean = true,
@@ -57,7 +58,9 @@ class Prefs(context: Context) {
             val at = e.indexOf(NAME_SEPARATOR)
             if (at <= 0 || at == e.length - 1) null else e.substring(0, at) to e.substring(at + 1)
         }.toMap(),
-        swipeDownForNotifications = sp.getBoolean("swipeDownForNotifications", true),
+        // before there was a choice it was on or off: that setting still counts until a choice is made
+        swipeDown = sp.getString("swipeDown", null)?.let { n -> SwipeDown.entries.firstOrNull { it.name == n } }
+            ?: if (sp.getBoolean("swipeDownForNotifications", true)) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING,
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
@@ -83,7 +86,7 @@ class Prefs(context: Context) {
             .putString("iconPack", next.iconPack)
             .putStringSet("hiddenApps", next.hiddenApps)
             .putStringSet("appNames", next.appNames.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
-            .putBoolean("swipeDownForNotifications", next.swipeDownForNotifications)
+            .putString("swipeDown", next.swipeDown.name)
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
@@ -117,3 +120,6 @@ fun cleanAppName(name: String): String {
     if (Character.isHighSurrogate(plain[end - 1])) end--
     return plain.substring(0, end).trim()
 }
+
+/** What a swipe down on the home screen does (D29). */
+enum class SwipeDown { NOTIFICATIONS, QUICK_SETTINGS, SEARCH, NOTHING }

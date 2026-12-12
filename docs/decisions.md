@@ -472,3 +472,16 @@ gets an icon on each screen, folded and unfolded (once, when the layouts are lin
   were found within half an hour. That is a phone being restored or a work profile being set up; the count goes on while
   it runs, so a long restore places at most its first few, and an install after a quiet half hour is placed again.
 - Work apps count like any other, so installing one work app adds its icon.
+
+## D29. What a swipe down does
+
+The home screen's swipe down was on (the notification shade) or off. It is now a choice: notifications (the default, as
+before), quick settings, search (the drawer opens with the keyboard up, as on Lawnchair and Nova), or nothing.
+
+- Quick settings uses the same status bar call as notifications (`expandSettingsPanel`, allowed by the normal
+  EXPAND_STATUS_BAR permission Valence already has). A phone that refuses it does nothing and logs one line.
+- Settings from before keep their meaning: off reads as nothing. Backups carry the choice and still write the old switch
+  (on only for notifications), so an older Valence restoring a newer backup keeps the closest meaning; a choice this
+  version does not know falls back to the old switch.
+- Swipe up stays the drawer and double-tap stays the lock (D24): those are what people expect, and one choice is enough
+  to keep the settings short.
