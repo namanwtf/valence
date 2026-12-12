@@ -13,7 +13,11 @@ import io.github.namanwtf.valence.core.Continuity
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.BuildConfig
 import io.github.namanwtf.valence.graph
+import io.github.namanwtf.valence.now.DemoSource
+import io.github.namanwtf.valence.now.NowMemory
+import io.github.namanwtf.valence.now.NowModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +40,8 @@ data class HomeUi(
     /** The drawer was opened to type: its search field takes the focus and the keyboard shows. */
     val focusSearch: Boolean = false,
     val openFolder: String? = null,
+    /** The Now page is showing (left of the first home page). */
+    val onNow: Boolean = false,
 ) {
     fun page(c: ScreenClass = screen): Int = pages[c] ?: 0
 }
@@ -88,9 +94,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onStart() {
         catalog.start()
         refreshApps()
+        if (_ui.value.onNow) now.refresh()
     }
 
     fun onStop() {
+        now.onHidden()
         catalog.stop()
         home.saveNow()
     }
@@ -105,7 +113,24 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setPage(page: Int) = _ui.update { it.copy(pages = it.pages + (it.screen to page)) }
+    fun setPage(page: Int) {
+        if (_ui.value.onNow) now.onHidden()
+        _ui.update { it.copy(onNow = false, pages = it.pages + (it.screen to page)) }
+    }
+
+    /** The Now page came into view: ask for its cards (kept for a minute). */
+    fun showNow() {
+        _ui.update { it.copy(onNow = true) }
+        now.refresh()
+    }
+
+    /** Cards come from Engram over Cosmos Link (to come) or, in test builds with the setting on, from made-up samples. */
+    val now = NowModel(
+        scope = viewModelScope,
+        source = { if (prefs.look.value.demoCards && BuildConfig.BUILD_TYPE != "release") demo else null },
+        memory = NowMemory(app),
+    )
+    private val demo by lazy { DemoSource() }
 
     /** State changes, for the emulator tests' logs: events only, never an app name or a search text. */
     private fun trace(event: String) = android.util.Log.d("ValenceUi", event)
@@ -135,7 +160,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 !alreadyOnHome -> it.copy(openFolder = null, drawerOpen = false, focusSearch = false, query = "")
                 it.openFolder != null -> it.copy(openFolder = null)
                 it.drawerOpen -> it.copy(drawerOpen = false, focusSearch = false, query = "")
-                else -> it.copy(pages = it.pages + (it.screen to 0))
+                else -> it.copy(onNow = false, pages = it.pages + (it.screen to 0))
             }
         }
     }

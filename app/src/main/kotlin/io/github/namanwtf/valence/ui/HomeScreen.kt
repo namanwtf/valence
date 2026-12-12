@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.core.AppItem
@@ -124,14 +125,21 @@ fun HomeScreen(
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val look = LocalIcons.current.look
 
-    val pageCount by rememberUpdatedState(pagerPages)
-    val pager = remember(ui.screen, perView) { PagerState(currentPage = (ui.page() / perView).coerceIn(0, pagerPages - 1)) { pageCount } }
-    LaunchedEffect(pager, pager.settledPage) { vm.setPage(pager.settledPage * perView) }
-    LaunchedEffect(pager, ui.page()) {
-        val want = (ui.page() / perView).coerceIn(0, pagerPages - 1)
+    // the Now page, when on, is the pager's first page, left of the first home page
+    val off = if (look.nowPage) 1 else 0
+    val total = pagerPages + off
+    fun pagerIndex() = if (ui.onNow && off == 1) 0 else (ui.page() / perView).coerceIn(0, pagerPages - 1) + off
+    val pageCount by rememberUpdatedState(total)
+    val pager = remember(ui.screen, perView, off) { PagerState(currentPage = pagerIndex()) { pageCount } }
+    LaunchedEffect(pager, pager.settledPage) {
+        val i = pager.settledPage
+        if (off == 1 && i == 0) vm.showNow() else vm.setPage((i - off) * perView)
+    }
+    LaunchedEffect(pager, ui.page(), ui.onNow) {
+        val want = pagerIndex()
         if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
     }
-
+    val nowUi by vm.now.ui.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val gestures = Modifier
         .graphicsLayer {
@@ -150,14 +158,18 @@ fun HomeScreen(
 
     val glance = @Composable { m: Modifier -> Glance(m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), onTap = { SystemActions.openCalendar(context) }) }
     val pages = @Composable { m: Modifier ->
-        HorizontalPager(pager, modifier = m, beyondViewportPageCount = 1, key = { it }) { index ->
+        HorizontalPager(pager, modifier = m, beyondViewportPageCount = 1, key = { it - off }) { index ->
+            if (index < off) {
+                NowPage(vm.now, nowUi, panes.pageRanges, Modifier.fillMaxSize())
+                return@HorizontalPager
+            }
             Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
-                val page = index * perView + i
+                val page = (index - off) * perView + i
                 if (page < layout.pages) HomePage(vm, doc, layout, page, byKey, Modifier.fillMaxSize())
             }
         }
     }
-    val dots = @Composable { m: Modifier -> PageDots(pagerPages, pager.currentPage, m.padding(vertical = 8.dp)) }
+    val dots = @Composable { m: Modifier -> PageDots(total, pager.currentPage, m.padding(vertical = 8.dp)) }
     val search = @Composable { m: Modifier -> SearchPill(onTap = { vm.openDrawer(focusSearch = true) }, m.padding(horizontal = 12.dp)) }
     val dockRow = @Composable { m: Modifier ->
         if (panes.split.sideBySide && layout.dockSlots >= 2) {
@@ -215,7 +227,7 @@ fun HomeScreen(
  * come from the pane split, so a pane's content ends where the hinge begins.
  */
 @Composable
-private fun Panes(ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modifier, content: @Composable (Int) -> Unit) {
+internal fun Panes(ranges: List<ClosedFloatingPointRange<Float>>, modifier: Modifier, content: @Composable (Int) -> Unit) {
     if (ranges.size == 1) {
         Box(modifier) { content(0) }
         return
