@@ -6,7 +6,6 @@ import android.content.IntentFilter
 import android.content.BroadcastReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,8 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -79,8 +76,6 @@ import io.github.namanwtf.valence.home.SystemActions
  */
 @Composable
 fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>, spread: Boolean, drawerProgress: Float, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit) {
-    val latestDrag by rememberUpdatedState(onDrag)
-    val latestDragEnd by rememberUpdatedState(onDragEnd)
     val context = LocalContext.current
     val layout = doc.screen(ui.screen)
     val perView = if (spread) 2 else 1
@@ -107,32 +102,11 @@ fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>,
                 scaleX = 1f - 0.04f * p
                 scaleY = 1f - 0.04f * p
             }
-            .pointerInput(look.swipeDownForNotifications) {
-                // the gesture outlives compositions: always call the latest callbacks, not the first ones
-                var total = 0f
-                val tracker = VelocityTracker()
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        total = 0f
-                        tracker.resetTracking()
-                    },
-                    onVerticalDrag = { change, dy ->
-                        tracker.addPosition(change.uptimeMillis, change.position)
-                        total += dy
-                        if (total < 0) {
-                            change.consume()
-                            latestDrag(dy)
-                        }
-                    },
-                    onDragEnd = {
-                        if (total > with(density) { 48.dp.toPx() } && look.swipeDownForNotifications) {
-                            SystemActions.expandNotifications(context)
-                        }
-                        latestDragEnd(if (total < 0) -tracker.calculateVelocity().y else 0f)
-                    },
-                    onDragCancel = { latestDragEnd(0f) },
-                )
-            }
+            .homeSwipes(
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
+                onSwipeDown = if (look.swipeDownForNotifications) ({ SystemActions.expandNotifications(context) }) else null,
+            )
             .windowInsetsPadding(WindowInsets.statusBars)
             .semantics { contentDescription = "Valence home" },
     ) {
