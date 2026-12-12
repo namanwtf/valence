@@ -313,6 +313,7 @@ private fun HomePage(
                 if (empty) menuAt = androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp())
             })
         }.semantics {
+            contentDescription = "Home screen page ${page + 1}"
             // the same menu for TalkBack and Switch Access, which cannot long-press empty space
             onLongClick(label = "Home screen menu") {
                 menuAt = androidx.compose.ui.unit.DpOffset(24.dp, 24.dp)
@@ -325,7 +326,8 @@ private fun HomePage(
         menuAt?.let { at ->
             Box(Modifier.offset(at.x, at.y)) {
                 DropdownMenu(expanded = true, onDismissRequest = { menuAt = null }, shape = RoundedCornerShape(20.dp)) {
-                    DropdownMenuItem(text = { Text("Widgets") }, onClick = {
+                    // a device without app widgets offers none
+                    if (vm.widgets.available) DropdownMenuItem(text = { Text("Widgets") }, onClick = {
                         menuAt = null
                         val col = (at.x / (pageWidth / layout.grid.columns)).toInt().coerceIn(0, layout.grid.columns - 1)
                         val row = (at.y / (pageHeight / layout.grid.rows)).toInt().coerceIn(0, layout.grid.rows - 1)
@@ -358,7 +360,7 @@ private fun HomePage(
                 contentAlignment = Alignment.Center,
             ) {
                 if (item is WidgetItem) {
-                    WidgetCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize().padding(4.dp))
+                    WidgetCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize())
                 } else {
                     ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.showLabels)
                 }
@@ -429,6 +431,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 onOpen = { vm.launch(app, view, it) },
                 dragSource = DragSource.HomeItem(item.id),
                 shortcuts = rememberShortcutMenu(vm, app),
+                hasNotifications = hasDot(app),
                 menu = {
                     buildList {
                         add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
@@ -440,14 +443,17 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
         }
         is FolderItem -> {
             val inside = item.apps.mapNotNull { byKey[it] }
+            val folderDot = anyHasDot(inside)
             Tile(
                 label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.openFolder(item.id) },
                 dragSource = DragSource.HomeItem(item.id),
+                hasNotifications = folderDot,
                 menu = {
                     buildList {
                         // a folder of two apps is also an app pair: both open at once, side by side
-                        if (inside.size == 2 && inside.none { it.isWork }) {
+                        // the folder itself holds two apps (not two of three that are still installed)
+                        if (item.apps.size == 2 && inside.size == 2 && inside.none { it.isWork }) {
                             add(MenuAction("Open side by side") { vm.launchPair(inside[0], inside[1], view, it) })
                         }
                         add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
@@ -457,7 +463,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 val base = LocalIcons.current.baseSize
                 Box(Modifier.size(base)) {
                     FolderFace(inside, base)
-                    if (inside.any { hasDot(it) }) NotificationDot(Modifier.align(Alignment.TopEnd), base)
+                    if (folderDot) NotificationDot(Modifier.align(Alignment.TopEnd), base)
                 }
             }
         }
@@ -538,7 +544,7 @@ private fun Glance(modifier: Modifier, onTap: () -> Unit) {
                         addAction(Intent.ACTION_TIMEZONE_CHANGED)
                         addAction(Intent.ACTION_TIME_CHANGED)
                     }
-                    context.registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED)
+                    androidx.core.content.ContextCompat.registerReceiver(context, receiver, f, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
                     registered = true
                 }
                 Lifecycle.Event.ON_STOP -> if (registered) {

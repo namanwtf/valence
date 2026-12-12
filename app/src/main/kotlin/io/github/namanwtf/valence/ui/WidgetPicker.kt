@@ -86,12 +86,13 @@ fun WidgetPicker(vm: HomeViewModel, onDismiss: () -> Unit) {
                     val q = filter.trim()
                     val groups = remember(all, q) {
                         all.filter { q.isEmpty() || it.appLabel.contains(q, true) || it.label.contains(q, true) }
-                            .groupBy { it.appLabel to it.user }
+                            // by app and profile: two apps with the same name stay apart
+                            .groupBy { it.packageName to it.user }
                             .toList()
                     }
                     LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-                        items(groups, key = { (k, _) -> "${k.first}#${k.second}" }) { (k, widgets) ->
-                            AppWidgets(vm, k.first, widgets)
+                        items(groups, key = { (k, _) -> "${k.first}#${k.second.hashCode()}" }) { (_, widgets) ->
+                            AppWidgets(vm, widgets.first().appLabel, widgets)
                         }
                     }
                 }

@@ -22,6 +22,12 @@ data class AppInfo(
     val user: UserHandle,
     val isWork: Boolean,
     val activity: LauncherActivityInfo,
+    /**
+     * Where the installed version of the app lives (its APK's path, which Android changes with each install and update). Part
+     * of the icon cache's key, so an app read again after an update draws its new icon, even when the update happened while
+     * the home screen was stopped and not listening.
+     */
+    val build: String = activity.applicationInfo?.sourceDir.orEmpty(),
 ) {
     val component: ComponentName get() = activity.componentName
 }

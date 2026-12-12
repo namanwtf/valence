@@ -24,7 +24,7 @@ object SystemActions {
             val sbm = context.getSystemService("statusbar") ?: return
             sbm.javaClass.getMethod("expandNotificationsPanel").invoke(sbm)
         } catch (e: Exception) {
-            Log.i("Valence", "the notification shade cannot be opened from here", e)
+            Log.i("Valence", "the notification shade cannot be opened from here: ${e.javaClass.simpleName}")
         }
     }
 
@@ -32,7 +32,8 @@ object SystemActions {
         try {
             context.getSystemService(LauncherApps::class.java).startAppDetailsActivity(app.component, app.user, bounds, null)
         } catch (e: Exception) {
-            Log.w("Valence", "no app info screen", e)
+            // the exception's message names the app: only its class is logged
+            Log.w("Valence", "no app info screen: ${e.javaClass.simpleName}")
         }
     }
 
@@ -83,9 +84,10 @@ object SystemActions {
         try {
             context.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            Log.i("Valence", "nothing handles $intent")
+            // never the intent itself: it prints the package and data it carries
+            Log.i("Valence", "nothing handles this: ${e.javaClass.simpleName}")
         } catch (e: SecurityException) {
-            Log.w("Valence", "not allowed: $intent", e)
+            Log.w("Valence", "not allowed: ${e.javaClass.simpleName}")
         }
     }
 }

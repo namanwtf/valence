@@ -184,6 +184,7 @@ fun Drawer(
                     onOpen = { vm.launch(app, view, it) },
                     dragSource = DragSource.DrawerApp(app),
                     shortcuts = rememberShortcutMenu(vm, app),
+                    hasNotifications = hasDot(app),
                     menu = {
                         buildList {
                             add(MenuAction("Add to home") { vm.addToHome(app) })

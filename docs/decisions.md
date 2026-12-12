@@ -76,6 +76,8 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
 - Apps come from LauncherApps, read again each time the home screen starts and on package changes while it is started;
   nothing listens while it is stopped. No QUERY_ALL_PACKAGES.
 - Icons are drawn off the main thread (two worker threads at most) into a memory cache sized to the device, never to disk.
+  An icon is cached under its app and the installed build (the APK's path, new with every update), so an app updated
+  while the home screen was stopped draws its new icon once the apps are read again.
 - The layout is one JSON file in the app's private storage, written half a second after the last change and when the home
   screen stops. It is not part of Android backups (backup is off); backups are made by hand (D12).
 - Uninstall opens the system's own confirmation (normal permission REQUEST_DELETE_PACKAGES); Valence never removes an app.
@@ -99,7 +101,8 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
   (locked, not allowed, no answer) is not kept. There is at most one binding: it is dropped 60 seconds after the last call,
   when the home screen stops, and when the provider dies (it is not restarted behind Valence's back); nothing binds while the
   home screen is stopped, and a call with no answer after 10 seconds is given up. Every new binding starts its own Link
-  session with `initialize`. Nothing is polled.
+  session with `initialize`. Nothing is polled. When another provider is chosen, or the home screen goes away, the old
+  connection is closed for good: a bind of it already under way does not complete.
 - Logs never carry the provider's package, its error text or anything from a card.
 - At most five cards. Sensitive cards, the reason they are there included, are blurred until tapped (TalkBack reads only
   "Sensitive card, tap to show"), and blurred again when the page is left, by a swipe, Home or the screen going off. Each
@@ -192,10 +195,23 @@ widget's app is not woken for a screen nobody sees. Widgets go on pages only, ne
 - Resizing uses handles on the right edge, the bottom edge and the corner, snapped to whole cells within the widget's own
   smallest and largest sizes. The size is kept for each screen class: folded and unfolded each keep their own, and a fold
   never resizes a widget on the other screen. The widget is told the size it is drawn at.
-- A fold or unfold keeps the widget's view while the home screen is started, so it does not draw itself again from
-  nothing.
+- A widget is drawn 4 dp in from the edges of its cells and told that inner size, the size it is really drawn at. The
+  smallest size it may be resized to follows the platform: a minimum resize size larger than the widget's minimum size is
+  ignored. The list leaves out widgets their app hides from widget lists, and groups widgets by app and profile, so two
+  apps with the same name stay apart.
+- What the widget's provider says about it is read again when the installed providers change and each time the home screen
+  starts, so a widget whose app was updated or came back shows its content again. Its view is not kept between
+  compositions: the host updates the latest view made for each widget.
 - Ids no widget uses any more (removed, uninstalled, a setup left half way) are freed. A widget restored from a backup made
-  on another phone cannot be bound again there: it shows that, and can be removed.
+  on another phone cannot be bound again there: it shows that, and can be removed. An item this version cannot read (a
+  widget from a newer version) keeps its id: every `appWidgetId` number inside it counts as used.
+- Android can stop Valence's process while the widget's setup screen or the system's dialog is open. Unused ids are
+  therefore freed only when the home screen is resumed, after the results of those screens have come back, and what is in
+  use is read on the main thread, where widgets are placed. A result that comes back to a home screen that no longer
+  knows of the widget names it (or, when it names none, the one bound but unused id is it): a widget bound here carries on
+  and goes to the first free place from the current page; a refused one is freed. The system's dialog uses a fixed request
+  code for the same reason: the home activity keeps no saved state, so a generated one would be forgotten.
+- A rare device without app widgets gets a home screen without them: "Widgets" is not offered, nothing crashes.
 
 Widget previews are read only while the list is open and drawn at most 320 px wide.
 
@@ -207,6 +223,11 @@ folder. Where the phone does not split the screen for a launcher, the second app
 fallback, as Android gives other launchers no way to ask for split screen directly. Work apps cannot be paired yet: they
 are started through the system's launcher service, which has no way to ask for the side.
 
+Only a folder that itself holds two apps is a pair: a folder of three where one app is gone is not. The second app is
+opened without `FLAG_ACTIVITY_MULTIPLE_TASK`, so an app already open is brought beside the first instead of piling up
+another task. It is not opened at all when the first did not start, or when the home screen came back to the front in the
+moment between the two (the home button, or the first app closing at once).
+
 ## D16. Notification dots
 Dots are off until the user turns them on in Valence's settings; Android then asks the user to allow notification
 access. The listener is disabled in the manifest, so with dots off Android never starts it, and turning them off disables
@@ -214,6 +235,12 @@ it again. It keeps only which app and which profile have a notification, in memo
 written to disk, nothing logged. It skips ongoing notifications, foreground services, group summaries and any the app
 or the user says should not show a dot. There is no count, only a dot, and no work happens between notifications: a
 quiet default in line with the attention budget. A folder shows a dot when any app in it has one.
+
+Whether a notification may show a dot is read again each time Android re-ranks notifications, so a dot the user turns off
+for an app in Android goes at once. The dots are cleared when the listener stops, and from the moment dots are turned off
+in Valence nothing the listener still hears is shown. Turning dots off does not take back Android's notification access
+(only Android can): the setting says so plainly, and links to Android's page to remove it. TalkBack reads "new
+notifications" after the name of an app or folder with a dot. Only the icons whose dot came or went are drawn again.
 
 ## D17. App shortcuts
 An app's long-press menu, on the home screen, in the drawer and in folders, lists up to four of its shortcuts (the app's

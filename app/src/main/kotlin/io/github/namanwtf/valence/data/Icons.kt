@@ -199,9 +199,10 @@ class IconCache(
     /** [pack]: the icon pack's package, or null for Valence's own icons. */
     data class IconLook(val sizePx: Int, val shape: IconShape, val themed: ThemedColors?, val legacyBackground: Int, val pack: String? = null)
 
-    // with a pack the day is part of the key: calendar icons show the date
+    // Starts with the app's package and "/" (see forget). The installed build is part of it, so an app read again after an
+    // update misses the cache and draws its new icon; with a pack the day is too: calendar icons show the date.
     private fun keyOf(app: AppInfo, look: IconLook) =
-        "${app.key}|${look.sizePx}|${look.shape}|${look.themed}|${look.legacyBackground}" +
+        "${app.key}|${app.build}|${look.sizePx}|${look.shape}|${look.themed}|${look.legacyBackground}" +
             (look.pack?.let { "|$it|${LocalDate.now().dayOfMonth}" } ?: "")
 
     fun peek(app: AppInfo, look: IconLook): ImageBitmap? = cache.get(keyOf(app, look))

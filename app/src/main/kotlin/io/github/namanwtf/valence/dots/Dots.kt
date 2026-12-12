@@ -27,6 +27,15 @@ object Dots {
         _apps.value = apps
     }
 
+    /**
+     * False from the moment dots are turned off in Valence. Android takes a moment to stop the listener once its component
+     * is disabled; what the listener hears meanwhile is not published. A new process starts true: Android only runs the
+     * listener while it is enabled.
+     */
+    @Volatile
+    internal var listening = true
+        private set
+
     fun component(context: Context) = ComponentName(context, DotsListener::class.java)
 
     /** The user turned dots on in Valence (the listener component is enabled). */
@@ -38,6 +47,7 @@ object Dots {
         context.getSystemService(NotificationManager::class.java)?.isNotificationListenerAccessGranted(component(context)) == true
 
     fun setOn(context: Context, on: Boolean) {
+        listening = on
         context.packageManager.setComponentEnabledSetting(
             component(context),
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,

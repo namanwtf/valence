@@ -10,7 +10,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.dots.Dots
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.data.Look
 import io.github.namanwtf.valence.data.ThemedColors
@@ -69,12 +73,33 @@ fun AppIcon(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.c
     }
 }
 
-/** The apps with a notification dot ("package#profile serial"), empty while dots are off. */
-val LocalDots = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+private val NoDots: State<Set<String>> = mutableStateOf(emptySet())
 
-/** Whether [app] has a notification dot now. */
+/**
+ * The apps with a notification dot ("package#profile serial"), empty while dots are off. The state itself is provided, not
+ * its set: a change of the set recomposes only the icons whose dot came or went (see [hasDot]), not everything under it.
+ */
+val LocalDots = staticCompositionLocalOf { NoDots }
+
+private fun dotKey(app: AppInfo) = Dots.keyOf(app.component.packageName, app.key.user)
+
+/** Whether [app] has a notification dot now. Its caller recomposes when that answer changes, not on every change of the set. */
 @Composable
-fun hasDot(app: AppInfo): Boolean = io.github.namanwtf.valence.dots.Dots.keyOf(app.component.packageName, app.key.user) in LocalDots.current
+fun hasDot(app: AppInfo): Boolean {
+    val dots = LocalDots.current
+    val key = dotKey(app)
+    val has by remember(dots, key) { derivedStateOf { key in dots.value } }
+    return has
+}
+
+/** Whether any of [apps] (a folder's) has a notification dot now. */
+@Composable
+fun anyHasDot(apps: List<AppInfo>): Boolean {
+    val dots = LocalDots.current
+    val keys = remember(apps) { apps.map(::dotKey) }
+    val has by remember(dots, keys) { derivedStateOf { dots.value.let { set -> keys.any { it in set } } } }
+    return has
+}
 
 /** An app's icon with its notification dot, when it has one. */
 @Composable

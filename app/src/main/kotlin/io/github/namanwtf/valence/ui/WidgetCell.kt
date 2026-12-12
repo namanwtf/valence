@@ -1,5 +1,6 @@
 package io.github.namanwtf.valence.ui
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -13,7 +14,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,24 +46,28 @@ import io.github.namanwtf.valence.home.HomeViewModel
 /** The corner radius of widgets on the home screen, close to the system's own for widget backgrounds. */
 val WidgetShape = RoundedCornerShape(22.dp)
 
+/** The space around a widget inside its cells. */
+private val WidgetInset = 4.dp
+
 /**
- * A widget on the home screen, at its size in dp. Touches go to the widget, except a long press: that opens the widget's
- * menu (resize, its own settings, remove), and moving the finger after it picks the widget up like an icon.
+ * A widget on the home screen, over cells [width] by [height] dp; it is drawn inside them, [WidgetInset] in from each side,
+ * and told that inner size. Touches go to the widget, except a long press: that opens the widget's menu (resize, its own
+ * settings, remove), and moving the finger after it picks the widget up like an icon.
  */
 @Composable
 fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modifier: Modifier = Modifier) {
-    // a binder call to the widget service, made again only when the id changes
-    val info = remember(item.appWidgetId) { vm.widgets.info(item.appWidgetId) }
+    val info = rememberWidgetInfo(vm, item.appWidgetId)
     val drag = LocalDrag.current
     val haptics = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
     val placed = remember { WidgetPlaced() }
-    val w by rememberUpdatedState(width)
-    val h by rememberUpdatedState(height)
+    val w by rememberUpdatedState((width - WidgetInset * 2).coerceAtLeast(0.dp))
+    val h by rememberUpdatedState((height - WidgetInset * 2).coerceAtLeast(0.dp))
     val label = info?.let { remember(it) { it.loadLabel(vm.getApplication<android.app.Application>().packageManager) } } ?: "Widget"
 
     Box(
         modifier
+            .padding(WidgetInset)
             .onGloballyPositioned { placed.coordinates = it }
             .pointerInput(item.id, drag) {
                 awaitEachGesture {
@@ -107,11 +114,14 @@ fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modif
         if (info == null) {
             Unavailable(Modifier.fillMaxSize())
         } else {
-            AndroidView(
-                factory = { ctx -> vm.widgets.viewFor(ctx, item.appWidgetId, info) },
-                update = { view -> Widgets.reportSize(view, w.value, h.value) },
-                modifier = Modifier.fillMaxSize().clip(WidgetShape),
-            )
+            // a new view when the widget is first shown, or once its provider can be read again (say, its app was updated)
+            key(item.appWidgetId, info.provider) {
+                AndroidView(
+                    factory = { ctx -> vm.widgets.viewFor(ctx, item.appWidgetId, info) ?: android.view.View(ctx) },
+                    update = { view -> if (view is AppWidgetHostView) Widgets.reportSize(view, w.value, h.value) },
+                    modifier = Modifier.fillMaxSize().clip(WidgetShape),
+                )
+            }
         }
         if (menuOpen) {
             DropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(20.dp)) {
@@ -130,6 +140,16 @@ fun WidgetCell(vm: HomeViewModel, item: WidgetItem, width: Dp, height: Dp, modif
             }
         }
     }
+}
+
+/**
+ * What the provider of [appWidgetId] says about it: a binder call to the widget service, made again when the id changes and
+ * when the installed providers may have changed, so a widget whose app comes back shows its content again.
+ */
+@Composable
+fun rememberWidgetInfo(vm: HomeViewModel, appWidgetId: Int): AppWidgetProviderInfo? {
+    val providers by vm.widgets.providers.collectAsState()
+    return remember(appWidgetId, providers) { vm.widgets.info(appWidgetId) }
 }
 
 private class WidgetPlaced {

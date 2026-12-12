@@ -49,6 +49,12 @@ fun Modifier.homeSwipes(
                     if (dragging) end(0f)
                     break
                 }
+                if (dragging && !change.pressed && change.isConsumed) {
+                    // cancelled (the system took the touch back): a cancel comes as a lift already consumed. The drawer
+                    // settles where it is, with no fling and no swipe down
+                    end(0f)
+                    break
+                }
                 if (!dragging && change.isConsumed) break // a child took this gesture
                 val dy = change.position.y - change.previousPosition.y
                 tracker.addPosition(change.uptimeMillis, change.position)

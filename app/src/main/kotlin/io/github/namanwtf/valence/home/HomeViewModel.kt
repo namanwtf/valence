@@ -14,11 +14,11 @@ import android.content.Intent
 import io.github.namanwtf.valence.core.AppItem
 import io.github.namanwtf.valence.core.Cell
 import io.github.namanwtf.valence.core.Span
-import io.github.namanwtf.valence.core.WidgetItem
 import io.github.namanwtf.valence.data.WidgetChoice
 import io.github.namanwtf.valence.data.Widgets
 import io.github.namanwtf.valence.core.Continuity
 import io.github.namanwtf.valence.core.HomeDoc
+import io.github.namanwtf.valence.core.HomeEdits
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.search.Atom
@@ -145,18 +145,26 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onStart() {
+        // back on the home screen: a pair's second app, not opened yet, stays closed
+        cancelPair()
         widgets.startListening()
-        // ids left from a setup that never finished (the process was stopped half way) are given back
-        viewModelScope.launch(Dispatchers.Default) {
-            val used = home.doc.value.items.values.mapNotNullTo(HashSet()) { (it as? WidgetItem)?.appWidgetId }
-            widgets.deleteUnused(used, keep = setup?.appWidgetId)
-        }
         catalog.start()
         refreshApps()
         checkAtom()
         checkIconPack()
         icons.checkDay()
         if (_ui.value.onNow) now.refresh()
+    }
+
+    /**
+     * Gives back the app widget ids left from a setup that never finished (the process was stopped half way). Called when the
+     * home screen is resumed, after the results of the widget dialogs have come back: a widget they place is on the home
+     * screen by then, so its id is not freed. What is in use is read here, on the main thread, where widgets are placed.
+     */
+    fun freeUnusedWidgets() {
+        val used = HomeEdits.widgetIds(home.doc.value)
+        val keep = setup?.appWidgetId
+        viewModelScope.launch(Dispatchers.Default) { widgets.deleteUnused(used, keep) }
     }
 
     /** The chosen icon pack was uninstalled while the home screen was away: back to the normal icons. */
@@ -180,13 +188,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onStop() {
         widgets.stopListening()
         now.onHidden()
-        now.stop() // before the link is closed: from here on nothing binds
-        link?.close()
+        now.stop() // before the link is dropped: from here on nothing binds
+        link?.disconnect()
         catalog.stop()
         home.saveNow()
     }
 
     override fun onCleared() {
+        cancelPair()
         // synchronous: the view model's scope is already cancelled here
         link?.close()
     }
@@ -227,6 +236,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (!providers.anyPinned) return null
         val component = withContext(Dispatchers.Default) { providers.find() } ?: return null
         engram?.let { (c, s) -> if (c == component) return s }
+        // another provider: the old link ends for good, even a bind of it under way
         link?.close()
         val conn = LinkConnection(getApplication(), component, viewModelScope, mayBind = { now.active })
         link = conn
@@ -256,6 +266,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun onHomeIntent(alreadyOnHome: Boolean) {
         trace("home intent, already on home: $alreadyOnHome")
+        cancelPair()
         val wasOnNow = _ui.value.onNow
         _ui.update {
             when {
@@ -364,7 +375,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val pick = _ui.value.widgetPick
         closeWidgetPicker()
         setup?.let { widgets.delete(it.appWidgetId) }
-        val id = widgets.allocate()
+        setup = null
+        val id = widgets.allocate() ?: return WidgetStep.Done.also { trace("widget: no id") }
         setup = Setup(id, choice, pick?.cell, _ui.value.screen)
         trace("widget: allocated")
         if (widgets.bindIfAllowed(id, choice)) return afterBind()
@@ -376,13 +388,48 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun widgetBound(allowed: Boolean): WidgetStep = if (allowed) afterBind() else abandonWidget()
+    /** The system's dialog answered; [appWidgetId] is the id its result names, if any. */
+    fun widgetBound(allowed: Boolean, appWidgetId: Int? = null): WidgetStep = when {
+        setup == null -> recoverWidget(allowed, appWidgetId, configured = false)
+        allowed -> afterBind()
+        else -> abandonWidget()
+    }
 
-    fun widgetConfigured(done: Boolean): WidgetStep = if (done) placeWidget() else abandonWidget()
+    /** The widget's setup screen answered; [appWidgetId] is the id its result names, if any. */
+    fun widgetConfigured(done: Boolean, appWidgetId: Int? = null): WidgetStep = when {
+        setup == null -> recoverWidget(done, appWidgetId, configured = true)
+        done -> placeWidget()
+        else -> abandonWidget()
+    }
+
+    /**
+     * A result for a widget being added came back to a home screen that no longer knew of it: Android stopped Valence's process
+     * while the system's dialog or the widget's setup screen was open. The widget is the one the result names or, when it
+     * names none, the one id this host holds bound but unused. A widget bound here carries on (its setup screen, if it still
+     * needs one) and goes to the first free place from the current page; one that was refused or is not bound is freed.
+     */
+    private fun recoverWidget(ok: Boolean, named: Int?, configured: Boolean): WidgetStep {
+        val used = HomeEdits.widgetIds(home.doc.value)
+        val id = named?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            ?: widgets.boundButUnused(used).singleOrNull()
+            ?: return WidgetStep.Done
+        if (id in used) return WidgetStep.Done
+        val info = widgets.info(id)
+        if (!ok || info == null) {
+            widgets.delete(id)
+            trace("widget: abandoned after a restart")
+            return WidgetStep.Done
+        }
+        val ui = _ui.value
+        setup = Setup(id, WidgetChoice(info, "", ""), Cell(page = ui.page(), col = 0, row = 0), ui.screen)
+        trace("widget: recovered after a restart")
+        return if (configured) placeWidget() else afterBind()
+    }
 
     private fun afterBind(): WidgetStep {
         val s = setup ?: return WidgetStep.Done
-        val info = widgets.info(s.appWidgetId) ?: s.choice.info
+        // the dialog said yes; the widget is only set up if it really is bound now
+        val info = widgets.info(s.appWidgetId) ?: return abandonWidget()
         val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
         return if (info.configure != null && !optional) WidgetStep.Configure(s.appWidgetId) else placeWidget()
     }
@@ -416,16 +463,29 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
 
-    fun launch(app: AppInfo, view: View?, bounds: Rect?) {
+    /** Opens [app]; false when it could not be started. */
+    fun launch(app: AppInfo, view: View?, bounds: Rect?): Boolean {
         val launcher = getApplication<Application>().getSystemService(LauncherApps::class.java)
         val opts = if (view != null && bounds != null) {
             ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
         } else null
-        try {
+        return try {
             launcher.startMainActivity(app.component, app.user, bounds, opts)
+            true
         } catch (e: Exception) {
             Log.w("Valence", "could not start an app: ${e.javaClass.simpleName}")
+            false
         }
+    }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** The second app of a pair, waiting for the first to be on its way. */
+    private var pendingPair: Runnable? = null
+
+    private fun cancelPair() {
+        pendingPair?.let(main::removeCallbacks)
+        pendingPair = null
     }
 
     /**
@@ -435,19 +495,26 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun launchPair(first: AppInfo, second: AppInfo, view: View?, bounds: Rect?) {
         trace("pair open")
-        launch(first, view, bounds)
+        cancelPair()
+        // the first did not open: the second is not opened alone
+        if (!launch(first, view, bounds)) return
+        // no FLAG_ACTIVITY_MULTIPLE_TASK: an app already open is brought beside the first, not opened again in a new task
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(second.component)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-        // after the first is on its way, so the second has something to open beside
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        // after the first is on its way, so the second has something to open beside; cancelled if the home screen comes back
+        // to the front first (onStart, the home button)
+        val open = Runnable {
+            pendingPair = null
             try {
                 getApplication<Application>().startActivity(intent)
             } catch (e: RuntimeException) {
                 Log.w("Valence", "the second app of a pair did not open (${e.javaClass.simpleName})")
             }
-        }, PAIR_DELAY_MS)
+        }
+        pendingPair = open
+        main.postDelayed(open, PAIR_DELAY_MS)
     }
 
     fun edit(change: (HomeDoc) -> HomeDoc?) = home.edit(change)

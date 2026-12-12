@@ -29,7 +29,9 @@ import java.io.IOException
  * There is never more than one binding. Every way it can end (the idle minute, [close], the provider dying or its binding
  * dying, a bind that fails, times out or is cancelled) unbinds it, and a callback only ever ends its own binding. Each new
  * binding gets the next [connect] generation, so the owner can open a fresh session on it. [mayBind] is asked just before
- * binding: once the home screen has stopped, nothing binds.
+ * binding: once the home screen has stopped, nothing binds. [disconnect] drops the binding for now (the home screen stopped);
+ * [close] ends this connection for good (another provider was chosen, or Valence is going away): nothing binds after it, not
+ * even a bind that was already under way.
  */
 class LinkConnection(
     private val context: Context,
@@ -47,6 +49,7 @@ class LinkConnection(
     private var binder: ICosmosProvider? = null
     private var generation = 0L
     private var idle: Job? = null
+    private var closed = false
 
     /** The link failed: not bound, the binding ended, or the provider threw or did not answer in time. */
     class Unavailable(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -107,7 +110,8 @@ class LinkConnection(
         }
         val intent = Intent(io.github.namanwtf.cosmos.CosmosLink.ACTION_LINK).setComponent(component)
         synchronized(state) {
-            // checked with the lock held, so a close() for a stopping home screen cannot slip in between
+            // checked with the lock held, so a close() or a stopping home screen cannot slip in between
+            if (closed) throw Unavailable("closed")
             if (!mayBind()) throw Unavailable("not started")
             val ok = try {
                 context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
@@ -169,10 +173,16 @@ class LinkConnection(
         if (conn != null && binder != null && this.generation == generation) dropConnection(conn)
     }
 
-    /** Drops the connection now (the home screen stopped, or Valence is going away). Synchronous; any thread. */
-    fun close() = synchronized(state) {
+    /** Drops the connection now (the home screen stopped); the next [connect] binds again. Synchronous; any thread. */
+    fun disconnect() = synchronized(state) {
         holdIdle()
         connection?.let { dropConnection(it) }
+    }
+
+    /** Drops the connection and ends this one for good: no bind after it, not even one already under way. Synchronous; any thread. */
+    fun close() = synchronized(state) {
+        closed = true
+        disconnect()
     }
 
     companion object {

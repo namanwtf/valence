@@ -11,74 +11,128 @@ import android.os.UserHandle
 import android.util.Log
 import android.util.SizeF
 import io.github.namanwtf.valence.core.Span
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlin.math.ceil
 
 /** A widget an app offers, as the picker lists it. */
 class WidgetChoice(val info: AppWidgetProviderInfo, val appLabel: String, val label: String) {
     val provider: ComponentName get() = info.provider
+    val packageName: String get() = info.provider.packageName
     val user: UserHandle get() = info.profile
 }
 
 /**
  * The widgets on the home screen, through one [AppWidgetHost]. It listens for updates only while the home screen is started:
- * a widget's app is not woken for a screen nobody sees.
+ * a widget's app is not woken for a screen nobody sees. On a device without app widgets (no widget service) [available] is
+ * false and every call does nothing: the home screen works, it simply offers no widgets.
  */
 class Widgets(context: Context, private val catalog: AppCatalog) {
     private val app = context.applicationContext
-    private val manager: AppWidgetManager = AppWidgetManager.getInstance(app)
-    private val host = AppWidgetHost(app, HOST_ID)
+    private val manager: AppWidgetManager? = runCatching { AppWidgetManager.getInstance(app) }.getOrNull()
+    private val host: AppWidgetHost? = manager?.let { runCatching { Host(app) }.getOrNull() }
+
+    /** Whether widgets can be added and shown on this device. */
+    val available: Boolean get() = host != null
+
+    private val _providers = MutableStateFlow(0)
+
+    /**
+     * Bumped when the installed widget providers may have changed (an app with widgets installed, updated or removed, and each
+     * time the home screen starts): what was read of a widget's provider is read again.
+     */
+    val providers: StateFlow<Int> = _providers
+
+    private inner class Host(context: Context) : AppWidgetHost(context, HOST_ID) {
+        override fun onProvidersChanged() {
+            super.onProvidersChanged()
+            _providers.update { it + 1 }
+        }
+    }
 
     fun startListening() {
+        val host = host ?: return
         // a phone short of memory, or a widget app gone wrong, can make this throw: the home screen still works
         runCatching { host.startListening() }.onFailure { Log.w(TAG, "could not listen for widget updates: ${it.javaClass.simpleName}") }
+        // providers that changed while the home screen was stopped were not reported
+        _providers.update { it + 1 }
     }
 
     fun stopListening() {
-        runCatching { host.stopListening() }
-        synchronized(views) { views.clear() }
+        host?.let { runCatching { it.stopListening() } }
     }
 
     /** What the provider of an app widget id says about it, or null when the id is not bound here (a backup from another phone). */
-    fun info(appWidgetId: Int): AppWidgetProviderInfo? = runCatching { manager.getAppWidgetInfo(appWidgetId) }.getOrNull()
+    fun info(appWidgetId: Int): AppWidgetProviderInfo? = manager?.let { runCatching { it.getAppWidgetInfo(appWidgetId) }.getOrNull() }
 
-    // The last view made for each widget, while the home screen is started. A fold or unfold lays the page out again; the
-    // widget keeps its view and its content instead of drawing itself from nothing. Let go when the home screen stops.
-    private val views = HashMap<Int, AppWidgetHostView>()
-
-    /** A view showing the widget, the one it already has when that one is free. [context] (the home screen) themes it. */
-    fun viewFor(context: Context, appWidgetId: Int, info: AppWidgetProviderInfo): AppWidgetHostView {
-        synchronized(views) { views[appWidgetId] }?.takeIf { it.parent == null && it.context === context }?.let { return it }
-        return host.createView(context, appWidgetId, info).also { synchronized(views) { views[appWidgetId] = it } }
-    }
+    /**
+     * A new view showing the widget; [context] (the home screen) themes it. Not kept: the composable that shows it holds it
+     * for as long as it is on screen, and the host updates the latest view made for each id.
+     */
+    fun viewFor(context: Context, appWidgetId: Int, info: AppWidgetProviderInfo): AppWidgetHostView? =
+        host?.let { runCatching { it.createView(context, appWidgetId, info) }.getOrNull() }
 
     /** Opens the widget's own setup screen; its answer comes to [activity]'s onActivityResult with [requestCode]. */
-    fun startConfigure(activity: android.app.Activity, appWidgetId: Int, requestCode: Int) =
+    fun startConfigure(activity: android.app.Activity, appWidgetId: Int, requestCode: Int) {
+        val host = host ?: throw IllegalStateException("no widget host")
         host.startAppWidgetConfigureActivityForResult(activity, appWidgetId, 0, requestCode, null)
+    }
 
-    fun allocate(): Int = host.allocateAppWidgetId()
+    // Ids allocated by this process and not freed since. deleteUnused runs off the main thread with what the home screen
+    // used a moment before; an id allocated meanwhile (a widget added at once) is not in it, and must not be freed.
+    private val madeHere = HashSet<Int>()
+
+    /** A new app widget id, or null when none can be had (no widget service, or it failed). */
+    fun allocate(): Int? {
+        val host = host ?: return null
+        return synchronized(madeHere) {
+            runCatching { host.allocateAppWidgetId() }.getOrNull()?.also { madeHere += it }
+        }
+    }
 
     /** Binds [appWidgetId] to [choice] if the user already allowed Valence to add widgets; false means asking first. */
     fun bindIfAllowed(appWidgetId: Int, choice: WidgetChoice): Boolean =
-        runCatching { manager.bindAppWidgetIdIfAllowed(appWidgetId, choice.user, choice.provider, Bundle()) }.getOrDefault(false)
+        manager?.let { runCatching { it.bindAppWidgetIdIfAllowed(appWidgetId, choice.user, choice.provider, Bundle()) }.getOrNull() } ?: false
 
     fun delete(appWidgetId: Int) {
-        synchronized(views) { views.remove(appWidgetId) }
+        val host = host ?: return
+        synchronized(madeHere) { madeHere -= appWidgetId }
         runCatching { host.deleteAppWidgetId(appWidgetId) }
     }
 
-    /** The ids this host holds that no widget on the home screen uses (one whose setup was left half way), freed. */
+    /**
+     * The ids this host holds that nothing on the home screen uses ([used]) and that are not being added ([keep], and any id
+     * allocated since this process started), freed: what is left of a setup that never finished.
+     */
     fun deleteUnused(used: Set<Int>, keep: Int?) {
-        val held = runCatching { host.appWidgetIds }.getOrNull() ?: return
-        for (id in held) if (id !in used && id != keep) delete(id)
+        val held = host?.let { runCatching { it.appWidgetIds }.getOrNull() } ?: return
+        for (id in held) {
+            if (id in used || id == keep) continue
+            val free = synchronized(madeHere) { id !in madeHere }
+            if (free) delete(id)
+        }
     }
 
-    /** Every widget offered by the apps of the main and work profiles, sorted by app and then by name. */
+    /** The ids this host holds, bound to a widget, that are not in [used]: widgets being added when the process was stopped. */
+    fun boundButUnused(used: Set<Int>): List<Int> {
+        val held = host?.let { runCatching { it.appWidgetIds }.getOrNull() } ?: return emptyList()
+        return held.filter { it !in used && info(it) != null }
+    }
+
+    /**
+     * Every widget offered by the apps of the main and work profiles, sorted by app and then by name. Widgets their app asks
+     * to keep out of widget lists are left out.
+     */
     fun choices(): List<WidgetChoice> {
+        val manager = manager ?: return emptyList()
+        if (host == null) return emptyList()
         val pm = app.packageManager
         val out = ArrayList<WidgetChoice>()
         for (user in catalog.profiles()) {
             val infos = runCatching { manager.getInstalledProvidersForProfile(user) }.getOrNull() ?: continue
             for (info in infos) {
+                if (info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER != 0) continue
                 val appLabel = runCatching {
                     @Suppress("DEPRECATION")
                     pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
@@ -101,8 +155,9 @@ class Widgets(context: Context, private val catalog: AppCatalog) {
 
         /** The smallest span the user may resize the widget to, and whether it resizes at all in each direction. */
         fun minSpan(info: AppWidgetProviderInfo, cellWidthDp: Float, cellHeightDp: Float, density: Float): Span {
-            val w = if (info.minResizeWidth > 0) info.minResizeWidth else info.minWidth
-            val h = if (info.minResizeHeight > 0) info.minResizeHeight else info.minHeight
+            // as the platform does: a minimum resize size larger than the minimum size is ignored
+            val w = if (info.minResizeWidth > 0) minOf(info.minResizeWidth, info.minWidth) else info.minWidth
+            val h = if (info.minResizeHeight > 0) minOf(info.minResizeHeight, info.minHeight) else info.minHeight
             return Span(cellsFor(w / density, cellWidthDp), cellsFor(h / density, cellHeightDp))
         }
 

@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -123,7 +124,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
     // backups: a file the person picks, written and read on IO
     var pending by remember { mutableStateOf<Backup?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var linking by remember { mutableStateOf(false) }
+    // kept across a rotation or a fold, so the question is still there
+    var linking by rememberSaveable { mutableStateOf(false) }
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val saved = Backups.save(context, graph, uri)
@@ -229,7 +231,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     Toggle(
                         "Notification dots",
                         when {
-                            !on -> "A dot on apps with new notifications. Android will ask you to allow it; Valence only learns which app, never what a notification says."
+                            // turning dots off does not take back Android's permission: say so, and where to remove it
+                            !on && allowed -> "Off, and Valence hears of no notifications. Access stays allowed in Android until you remove it there."
+                            !on -> "A dot on apps with new notifications. You allow it once in Android; Valence only learns which app, never what a notification says."
                             allowed -> "On. Valence keeps only which apps have notifications, in memory."
                             else -> "Not allowed in Android yet, so no dots show."
                         },
@@ -240,6 +244,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         if (v && !Dots.isAllowed(context)) openDotsSettings(context)
                     }
                     if (on && !allowed) Action("Allow in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
+                    if (!on && allowed) Action("Remove access in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
                 }
             }
 
@@ -378,7 +383,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
 /** An installed icon pack with its icon, for the picker. */
 private class PackChoice(val info: IconPackInfo, val icon: ImageBitmap?)
 
-/** "12 Dec 2026" for a backup's "2026-12-12", in the phone's language; null when it is not a date. */
+/** Android's page for Valence's notification access: the one for its listener, else the list of every app with access. */
 private fun openDotsSettings(context: android.content.Context) {
     val exact = Dots.allowIntent(context)
     val general = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
@@ -391,6 +396,7 @@ private fun openDotsSettings(context: android.content.Context) {
     }
 }
 
+/** "12 Dec 2026" for a backup's "2026-12-12", in the phone's language; null when it is not a date. */
 private fun readableDay(iso: String): String? = runCatching {
     val day = LocalDate.parse(iso)
     DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant()))

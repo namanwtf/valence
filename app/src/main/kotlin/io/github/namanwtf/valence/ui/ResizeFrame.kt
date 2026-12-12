@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun BoxScope.ResizeFrame(vm: HomeViewModel, widget: WidgetItem, placed: Placed, grid: Grid, cw: Dp, ch: Dp) {
-    val info = remember(widget.appWidgetId) { vm.widgets.info(widget.appWidgetId) }
+    val info = rememberWidgetInfo(vm, widget.appWidgetId)
     val density = LocalDensity.current
     val min = info?.let { Widgets.minSpan(it, cw.value, ch.value, density.density) } ?: Span()
     val max = info?.let { Widgets.maxSpan(it, cw.value, ch.value, density.density) } ?: Span()

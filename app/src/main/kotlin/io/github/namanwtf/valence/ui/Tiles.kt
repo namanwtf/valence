@@ -119,6 +119,8 @@ fun Tile(
     dragSource: DragSource? = null,
     /** The app's shortcuts, read when the menu opens; shown above [menu]'s entries. */
     shortcuts: (suspend () -> List<MenuShortcut>)? = null,
+    /** The app, or an app in the folder, has a notification dot: said after the label, as the dot is not seen. */
+    hasNotifications: Boolean = false,
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
@@ -205,7 +207,7 @@ fun Tile(
                     }
                 }
                 .semantics(mergeDescendants = true) {
-                    contentDescription = label
+                    contentDescription = if (hasNotifications) "$label, new notifications" else label
                     onClick { open(bounds.rect); true }
                     onLongClick { menuOpen = true; true }
                 }

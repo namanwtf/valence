@@ -88,8 +88,12 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 carriedOut = true
                 vm.closeDrawer()
                 scope.launch {
-                    progress.snapTo(0f)
-                    carriedOut = false
+                    // in a finally: a snap cancelled by another animation must not leave the drawer hidden yet taking touches
+                    try {
+                        progress.snapTo(0f)
+                    } finally {
+                        carriedOut = false
+                    }
                 }
             }
         }
@@ -113,7 +117,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
     BackHandler(enabled = true) { vm.onBack() }
 
-    val dots by io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
+    // the state, not its value: HomeRoot does not read the set, so a new dot recomposes only the icons it changes
+    val dots = io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots) {
         BoxWithConstraints(Modifier.fillMaxSize().followDrags(pick)) {
             val height = with(LocalDensity.current) { maxHeight.toPx() }

@@ -1,6 +1,7 @@
 package io.github.namanwtf.valence
 
 import android.app.role.RoleManager
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -11,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -31,16 +33,15 @@ class HomeActivity : ComponentActivity() {
     private companion object {
         const val CONFIGURE_WIDGET = 0x7a1
         const val RECONFIGURE_WIDGET = 0x7a2
+        // The system's dialog that lets Valence add widgets, asked once. A fixed request code, not an activity result
+        // launcher: the home activity keeps no saved state, so after Android stops the process while the dialog is open
+        // a launcher's generated code would be forgotten and its result lost.
+        const val BIND_WIDGET = 0x7a3
     }
 
     private val vm: HomeViewModel by viewModels()
     private val isDefault = mutableStateOf(false)
     private val fold = mutableStateOf<Fold?>(null)
-
-    /** The system's dialog that lets Valence add widgets, asked once. */
-    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        take(vm.widgetBound(it.resultCode == RESULT_OK))
-    }
 
     private val requestHomeRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         isDefault.value = isDefaultHome()
@@ -71,12 +72,14 @@ class HomeActivity : ComponentActivity() {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
-        registerReceiver(newDay, days, RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, newDay, days, ContextCompat.RECEIVER_NOT_EXPORTED)
         vm.onStart()
     }
 
     override fun onResume() {
         super.onResume()
+        // after onActivityResult: a widget whose setup has just finished is placed before unused ids are freed
+        vm.freeUnusedWidgets()
         // the insets are known once the window is laid out
         window.decorView.post { PhoneCheck.read(this) }
     }
@@ -109,7 +112,8 @@ class HomeActivity : ComponentActivity() {
     private fun take(step: WidgetStep) {
         when (step) {
             is WidgetStep.AskToBind -> try {
-                bindWidget.launch(step.intent)
+                @Suppress("DEPRECATION")
+                startActivityForResult(step.intent, BIND_WIDGET)
             } catch (e: ActivityNotFoundException) {
                 take(vm.widgetBound(false))
             }
@@ -128,11 +132,15 @@ class HomeActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
-            CONFIGURE_WIDGET -> take(vm.widgetConfigured(resultCode == RESULT_OK))
+            BIND_WIDGET -> take(vm.widgetBound(resultCode == RESULT_OK, data?.widgetId()))
+            CONFIGURE_WIDGET -> take(vm.widgetConfigured(resultCode == RESULT_OK, data?.widgetId()))
             RECONFIGURE_WIDGET -> Unit
             else -> super.onActivityResult(requestCode, resultCode, data)
         }
     }
+
+    private fun Intent.widgetId(): Int? =
+        getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID).takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
 
     private fun isDefaultHome(): Boolean {
         val roles = getSystemService(RoleManager::class.java) ?: return false
