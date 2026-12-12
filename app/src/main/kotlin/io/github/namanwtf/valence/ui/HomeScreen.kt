@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -297,24 +298,41 @@ private fun HomePage(
     val drag = LocalDrag.current
     val grid = layout.grid
     val currentLayout by rememberUpdatedState(layout)
+    // double-tap to lock, when turned on in Settings: read again each time the home screen comes back
+    var lockOn by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        lockOn = io.github.namanwtf.valence.lock.ScreenLock.isOn(context)
+        onPauseOrDispose { }
+    }
+    val lockOnNow by rememberUpdatedState(lockOn)
     BoxWithConstraints(
         modifier.dropTarget("page $page") { DropTarget.Page(page, grid, it) }.pointerInput(Unit) {
             // a long press on empty space: the home screen's own menu. Icons and widgets see the same press and have their
             // own menus, so a press on a cell that holds something is theirs.
-            detectTapGestures(onLongPress = { at ->
+            fun emptyAt(at: androidx.compose.ui.geometry.Offset): Boolean {
                 val l = currentLayout
                 val col = (at.x / (size.width.toFloat() / l.grid.columns)).toInt().coerceIn(0, l.grid.columns - 1)
                 val row = (at.y / (size.height.toFloat() / l.grid.rows)).toInt().coerceIn(0, l.grid.rows - 1)
-                val empty = page >= l.pages || io.github.namanwtf.valence.core.GridEngine.occupancy(l, page)[row][col] == null
-                // this handler's own density: a fold can move to a screen of another density without a new handler
-                if (empty) menuAt = androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp())
-            })
+                return page >= l.pages || io.github.namanwtf.valence.core.GridEngine.occupancy(l, page)[row][col] == null
+            }
+            detectTapGestures(
+                onLongPress = { at ->
+                    // this handler's own density: a fold can move to a screen of another density without a new handler
+                    if (emptyAt(at)) menuAt = androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp())
+                },
+                // the page has no single-tap action, so listening for a second tap holds nothing back
+                onDoubleTap = { at -> if (lockOnNow && emptyAt(at)) lockScreen(context) },
+            )
         }.semantics {
             contentDescription = "Home screen page ${page + 1}"
             // the same menu for TalkBack and Switch Access, which cannot long-press empty space
             onLongClick(label = "Home screen menu") {
                 menuAt = androidx.compose.ui.unit.DpOffset(24.dp, 24.dp)
                 true
+            }
+            // TalkBack's own double tap activates things: locking is offered as an action instead
+            if (lockOn) {
+                customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Lock screen") { lockScreen(context); true })
             }
         },
     ) {
@@ -521,3 +539,8 @@ private fun SearchPill(onTap: () -> Unit, onLongPress: (() -> Unit)?, modifier: 
     }
 }
 
+/** Double-tap to lock: locks at once, or says how to allow it when Android does not run Valence's lock service yet. */
+private fun lockScreen(context: android.content.Context) {
+    if (io.github.namanwtf.valence.lock.ScreenLock.lock()) return
+    android.widget.Toast.makeText(context, "Allow double-tap to lock in Valence's settings first", android.widget.Toast.LENGTH_SHORT).show()
+}

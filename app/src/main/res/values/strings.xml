@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Valence</string>
+    <string name="lock_service_label">Valence: double-tap to lock</string>
+    <string name="lock_service_summary">Lock the screen with a double tap on the home screen</string>
+    <string name="lock_service_description">Lets Valence lock the screen when you double-tap empty space on the home screen. That is all it does: it reads nothing on screen, hears no events and sees nothing you type. Turn it off in Valence\'s settings at any time.</string>
 </resources>
