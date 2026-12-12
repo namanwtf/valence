@@ -94,6 +94,9 @@ data class Span(val cols: Int = 1, val rows: Int = 1) {
     }
 }
 
+/** This span clamped to what the largest grid can hold ([Grid.SIZES]): the most a widget's size is kept as. */
+fun Span.withinLargestGrid(): Span = Span(cols.coerceAtMost(Grid.SIZES.last), rows.coerceAtMost(Grid.SIZES.last))
+
 /** An item placed on a page. */
 @Serializable
 data class Placed(val itemId: String, val cell: Cell, val span: Span = Span())

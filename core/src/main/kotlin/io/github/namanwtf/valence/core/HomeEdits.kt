@@ -27,7 +27,7 @@ class HomeEdits(private val newId: () -> String) {
 
     /** Adds a widget at [cell] if it fits there, else at the first free place from that page. */
     fun addWidget(doc: HomeDoc, screen: ScreenClass, appWidgetId: Int, provider: String, user: Long, span: Span, cell: Cell?): HomeDoc {
-        val item = WidgetItem(newId(), appWidgetId, provider, user, mapOf(screen to span))
+        val item = WidgetItem(newId(), appWidgetId, provider, user, mapOf(screen to span.withinLargestGrid()))
         val base = doc.screen(screen)
         val clamped = GridEngine.spanOf(item, screen, base.grid)
         val layout = cell?.let { GridEngine.placeAt(base, item.id, it, clamped) } ?: GridEngine.add(base, item.id, clamped, cell?.page ?: 0)
@@ -61,7 +61,7 @@ class HomeEdits(private val newId: () -> String) {
         val layout = doc.screen(screen)
         val at = layout.find(itemId) ?: return null
         val next = GridEngine.placeAt(layout, itemId, at.cell, span) ?: return null
-        val updated = widget.copy(spans = widget.spans + (screen to span))
+        val updated = widget.copy(spans = widget.spans + (screen to span.withinLargestGrid()))
         return finish(doc.copy(items = doc.items + (itemId to updated)).withScreen(screen, next), screen)
     }
 
@@ -261,10 +261,11 @@ class HomeEdits(private val newId: () -> String) {
         if (shown.distinct().size == 1) return doc
         var cover = doc.screen(ScreenClass.COVER)
         val widgetIds = cover.itemIds().mapNotNullTo(HashSet()) { (doc.items[it] as? WidgetItem)?.appWidgetId }
+        val lastPage = cover.pages - 1 // from the cover's last page on, filling it before adding pages
         for (id in shown.flatten().distinct() - cover.itemIds()) {
             val item = doc.items[id]
             if (item is WidgetItem && !widgetIds.add(item.appWidgetId)) continue
-            cover = GridEngine.add(cover, id, GridEngine.spanOf(item, ScreenClass.COVER, cover.grid, fallback = Span(2, 2)), cover.pages)
+            cover = GridEngine.add(cover, id, GridEngine.spanOf(item, ScreenClass.COVER, cover.grid, fallback = Span(2, 2)), lastPage)
         }
         return Linking.syncFrom(doc.withScreen(ScreenClass.COVER, GridEngine.compact(cover, ScreenClass.COVER)), ScreenClass.COVER)
     }
@@ -279,20 +280,32 @@ class HomeEdits(private val newId: () -> String) {
         val byReading = layout.placed.indices.sortedWith(compareBy({ layout.placed[it].cell.page }, { layout.placed[it].cell.row }, { layout.placed[it].cell.col }))
         for (i in byReading) {
             val p = layout.placed[i]
-            if (p.itemId !in items || !shown.add(p.itemId) || !firstOfItsWidget(p.itemId)) continue
-            if (p.cell.page in 0 until layout.pages && GridEngine.fits(kept, p.cell, p.span)) {
+            if (p.itemId !in items || p.itemId in shown) continue
+            if (p.cell.page in 0 until layout.pages && GridEngine.fits(kept, p.cell, p.span) && firstOfItsWidget(p.itemId)) {
+                shown += p.itemId
                 keep += i
                 kept = kept.copy(placed = kept.placed + p)
             } else {
                 again += p
             }
         }
-        val dock = layout.dock.map { id -> id?.takeIf { it in items && shown.add(it) } }
-        dock.filterNotNull().filter { items[it] is WidgetItem && firstOfItsWidget(it) }.mapTo(again) { Placed(it, Cell(0, 0, 0)) }
+        // a dock slot comes before a place that has to be found again; a widget in the dock goes onto the pages
+        val dock = MutableList<String?>(layout.dockSlots) { null }
+        layout.dock.forEachIndexed { slot, id ->
+            when {
+                id == null || id !in items || id in shown -> Unit
+                items[id] is WidgetItem -> again += Placed(id, Cell(0, 0, 0))
+                else -> {
+                    shown += id
+                    dock[slot] = id
+                }
+            }
+        }
         // no more pages than those in use, so that an absurd page count costs nothing
         val pages = (kept.placed.maxOfOrNull { it.cell.page } ?: 0) + 1
-        kept = kept.copy(pages = pages, placed = keep.map { layout.placed[it] }, dock = dock.map { id -> id?.takeIf { items[it] !is WidgetItem } })
+        kept = kept.copy(pages = pages, placed = keep.map { layout.placed[it] }, dock = dock)
         for (p in again) {
+            if (!shown.add(p.itemId) || !firstOfItsWidget(p.itemId)) continue
             val span = when (val item = items[p.itemId]) {
                 is WidgetItem -> GridEngine.spanOf(item, screen, kept.grid, fallback = Span(2, 2))
                 is UnknownItem -> p.span // add clamps it to the grid

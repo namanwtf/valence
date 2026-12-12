@@ -164,8 +164,10 @@ class SerializationTest {
             .replace("\"items\":{", "\"items\":{\"junk\":\"app\",\"more\":[1],")
             .replace("\"placed\":[{", "\"placed\":[{\"itemId\":\"a\"},{\"itemId\":7,\"cell\":{}},{")
             .replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",{\"id\":1},\"s\",3]")
-        assertEquals(expected, decodeHomeDoc(bad))
-        assertEquals(expected, loadHomeDoc(bad))
+        val read = assertNotNull(decodeHomeDoc(bad))
+        assertEquals(expected.items, read.items)
+        assertEquals(Placed("a", Cell(0, -1, -1)), read.screen(cover).placed.first(), "an id without a cell is kept, outside the grid")
+        assertEquals(expected, loadHomeDoc(bad), "a's dock slot comes before a place found again")
 
         val badFields = current.replace("{\"columns\":4,\"rows\":6}", "\"big\"").replace("\"dockSlots\":4,\"pages\":1,", "\"dockSlots\":\"four\",\"pages\":null,")
         assertEquals(expected, decodeHomeDoc(badFields), "the cover's defaults")
@@ -296,5 +298,51 @@ class SerializationTest {
     ) { d ->
         assertNull(d.items["w2"])
         assertNotNull(d.screen(cover).find("w"))
+    }
+
+    @Test fun anEntryWithoutACellIsPlacedAgainNotLost() {
+        val noCell = current.replace(
+            "{\"itemId\":\"f\",\"cell\":{\"page\":0,\"col\":0,\"row\":2},\"span\":{\"cols\":1,\"rows\":1}}",
+            "{\"itemId\":\"f\",\"cell\":\"here\"}",
+        )
+        val d = assertNotNull(loadHomeDoc(noCell, counter()))
+        assertEquals(expected.items["f"], d.items["f"])
+        assertEquals(Cell(0, 0, 2), d.screen(cover).find("f")!!.cell)
+        assertEquals(emptyList(), GridEngine.problems(d))
+    }
+
+    @Test fun relinkingFillsTheCoversLastPage() {
+        val apps = (0 until 10).joinToString("") { "\"z$it\":{\"type\":\"app\",\"id\":\"z$it\",\"app\":{\"component\":\"com.example.z$it/.Main\"}}," }
+        val placed = (0 until 10).joinToString(",") { "{\"itemId\":\"z$it\",\"cell\":{\"page\":0,\"col\":${it % 4},\"row\":${it / 4}}}" }
+        val linked = current
+            .replace("{\"v\":1,\"linked\":false,", "{\"v\":1,\"linked\":true,")
+            .replace("\"items\":{", "\"items\":{$apps")
+            .replace("\"placed\":[],", "\"placed\":[$placed],")
+        val d = assertNotNull(loadHomeDoc(linked, counter()))
+        assertEquals(1, d.screen(cover).pages, "ten more apps fit the cover's one page")
+        assertEquals(d.screen(cover).itemIds(), d.screen(inner).itemIds())
+        assertEquals(emptyList(), GridEngine.problems(d))
+    }
+
+    @Test fun numbersOfUnknownPartsKeepTheirExactText() {
+        val numbers = "\"ratio\":1.50,\"big\":123456789012345678901234567890,\"tiny\":1e-400,\"flag\":true,\"none\":null"
+        val newer = current
+            .replace("\"items\":{", "\"items\":{\"x\":{\"type\":\"stack\",\"id\":\"x\",$numbers},")
+            .replace("\"screens\":{", "\"screens\":{\"WIDE\":{$numbers},")
+            .replace("\"spans\":{", "\"spans\":{\"WIDE\":{$numbers},")
+            .replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",\"x\",\"s\",null]")
+        val written = encodeHomeDoc(assertNotNull(loadHomeDoc(newer)))
+        assertEquals(3, Regex(Regex.escape(numbers)).findAll(written).count(), written)
+    }
+
+    @Test fun aWidgetIsKeptAtASizeThatSurvivesAWriteAndARead() {
+        val edits = HomeEdits(counter())
+        var d = edits.addWidget(HomeDoc(), cover, 7, "com.w/.P", 0, Span(Int.MAX_VALUE, 20), null)
+        val w = d.items.keys.single()
+        assertEquals(Span(12, 12), (d.items[w] as WidgetItem).spans[cover])
+        assertEquals(Span(4, 6), d.screen(cover).find(w)!!.span)
+        assertEquals(d, decodeHomeDoc(encodeHomeDoc(d)))
+        d = edits.resizeWidget(d, cover, w, Span(2, 2))!!
+        assertEquals(d, decodeHomeDoc(encodeHomeDoc(d)))
     }
 }

@@ -16,8 +16,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -77,7 +79,7 @@ internal object HomeDocSerializer : KSerializer<HomeDoc> {
     override fun serialize(encoder: Encoder, value: HomeDoc) {
         val json = (encoder as? JsonEncoder ?: throw SerializationException("home documents are written as JSON only")).json
         val screens = value.screens.entries.associate { (c, l) -> c.name to json.encodeToJsonElement(ScreenLayout.serializer(), l) }
-        encoder.encodeSerializableValue(Surrogate.serializer(), Surrogate(value.v, value.linked, value.items, JsonObject(screens + value.unknownScreens)))
+        encoder.encodeSerializableValue(Surrogate.serializer(), Surrogate(value.v, value.linked, value.items, JsonObject(screens + value.unknownScreens.mapValues { verbatim(it.value) })))
     }
 
     override fun deserialize(decoder: Decoder): HomeDoc {
@@ -98,6 +100,18 @@ internal object HomeDocSerializer : KSerializer<HomeDoc> {
 }
 
 private fun screenClassNamed(name: String): ScreenClass? = ScreenClass.entries.firstOrNull { it.name == name }
+
+/**
+ * [e] to be written exactly as it was read: kotlinx writes a number back through Long or Double (1.50 as 1.5, a big integer
+ * rounded), so each number (any primitive that is not a string or null) is written as its literal text instead.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+private fun verbatim(e: JsonElement): JsonElement = when (e) {
+    is JsonObject -> JsonObject(e.mapValues { verbatim(it.value) })
+    is JsonArray -> JsonArray(e.map(::verbatim))
+    is JsonNull -> e
+    is JsonPrimitive -> if (e.isString) e else JsonUnquotedLiteral(e.content)
+}
 
 /** [read]'s value, or null when what it reads cannot be read. */
 private inline fun <T> readOrNull(read: () -> T): T? = try {
@@ -145,9 +159,9 @@ internal object ItemSerializer : KSerializer<Item> {
             is FolderItem -> tagged(output.json, FolderItem.serializer(), value)
             is WidgetItem -> tagged(output.json, WidgetItem.serializer(), value).let { o ->
                 if (value.unknownSpans.isEmpty()) o
-                else JsonObject(o + (SPANS to JsonObject((o[SPANS] as? JsonObject).orEmpty() + value.unknownSpans)))
+                else JsonObject(o + (SPANS to JsonObject((o[SPANS] as? JsonObject).orEmpty() + value.unknownSpans.mapValues { verbatim(it.value) })))
             }
-            is UnknownItem -> value.json
+            is UnknownItem -> verbatim(value.json)
         }
         output.encodeJsonElement(obj)
     }
@@ -200,7 +214,7 @@ internal object SpanSerializer : KSerializer<Span> {
         encoder.encodeSerializableValue(Surrogate.serializer(), Surrogate(value.cols, value.rows))
 
     override fun deserialize(decoder: Decoder): Span =
-        decoder.decodeSerializableValue(Surrogate.serializer()).let { Span(it.cols.coerceIn(1, Grid.SIZES.last), it.rows.coerceIn(1, Grid.SIZES.last)) }
+        decoder.decodeSerializableValue(Surrogate.serializer()).let { Span(it.cols.coerceAtLeast(1), it.rows.coerceAtLeast(1)).withinLargestGrid() }
 }
 
 /**
@@ -232,7 +246,8 @@ internal object ScreenLayoutSerializer : KSerializer<ScreenLayout> {
     }
 
     /**
-     * Reads a layout part by part: a placed entry that cannot be read is skipped, a dock entry that is not an id is an empty slot,
+     * Reads a layout part by part: a placed entry that cannot be read is skipped (one with an id but no cell is kept outside the
+     * grid, for [HomeEdits.repair] to place again), a dock entry that is not an id is an empty slot,
      * and a field that cannot be read takes [default]'s value. A value that is not an object, or one with no grid and no
      * [default], gives [default].
      */
@@ -244,8 +259,19 @@ internal object ScreenLayoutSerializer : KSerializer<ScreenLayout> {
         val entries = (obj["dock"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         val slots = (field("dockSlots", Int.serializer()) ?: default?.dockSlots ?: entries.size).coerceIn(ScreenLayout.DOCK_SLOTS)
         val pages = (field("pages", Int.serializer()) ?: 1).coerceAtLeast(1)
-        val placed = (obj["placed"] as? JsonArray).orEmpty().mapNotNull { readOrNull { json.decodeFromJsonElement(Placed.serializer(), it) } }
+        val placed = (obj["placed"] as? JsonArray).orEmpty().mapNotNull { readPlaced(json, it) }
         val (dock, spill) = GridEngine.fitDock(entries, slots)
         return spill.fold(ScreenLayout(grid, slots, pages, placed, dock)) { l, id -> GridEngine.add(l, id) }
+    }
+
+    /** Where an entry with an id but no readable cell is kept: outside every grid, so that it is placed again. */
+    private val UNPLACED = Cell(0, -1, -1)
+
+    private fun readPlaced(json: Json, e: JsonElement): Placed? {
+        readOrNull { json.decodeFromJsonElement(Placed.serializer(), e) }?.let { return it }
+        val obj = e as? JsonObject ?: return null
+        val id = (obj["itemId"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val span = obj["span"]?.let { readOrNull { json.decodeFromJsonElement(Span.serializer(), it) } } ?: Span()
+        return Placed(id, UNPLACED, span)
     }
 }
