@@ -178,7 +178,7 @@ private fun Unavailable(modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            "This widget is not set up on this phone. Hold it to remove it, then add it again.",
+            if (LocalIcons.current.look.lockLayout) "This widget is not set up on this phone. Unlock the home screen in Settings to remove it and add it again." else "This widget is not set up on this phone. Hold it to remove it, then add it again.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

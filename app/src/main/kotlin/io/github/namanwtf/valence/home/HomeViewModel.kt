@@ -136,6 +136,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (gone.packageName == prefs.look.value.iconPack) checkIconPack()
             }
         }
+        // the lock going on (in Settings, or with a restored backup) closes a widget's resize frame and the widget list
+        viewModelScope.launch {
+            prefs.look.map { it.lockLayout }.distinctUntilChanged().filter { it }.collect {
+                _ui.update { it.copy(resizing = null, widgetPick = null) }
+            }
+        }
         // turning suggestions off forgets which apps were opened
         viewModelScope.launch {
             prefs.look.map { it.suggestions }.distinctUntilChanged().filter { !it }.collect { usage.clear() }
@@ -315,7 +321,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         look.copy(hiddenApps = if (hidden) look.hiddenApps + key else look.hiddenApps - key)
     }
 
-    fun addToHome(app: AppInfo) = edit { d -> edits.addApp(d, _ui.value.screen, app.key, _ui.value.page()) }
+    /**
+     * The home screen is locked (D26): the person's own changes to it are refused here as well as hidden in the UI, so a
+     * menu or frame left open when the lock went on changes nothing. Requests from other apps are still shown and asked.
+     */
+    private val locked: Boolean get() = prefs.look.value.lockLayout
+
+    fun addToHome(app: AppInfo) = if (locked) Unit else edit { d -> edits.addApp(d, _ui.value.screen, app.key, _ui.value.page()) }
 
     val shortcuts = graph.shortcuts
 
@@ -345,7 +357,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puts one of an app's shortcuts on the current page, or the first page after it with room. */
     fun pinShortcut(shortcut: io.github.namanwtf.valence.data.AppShortcut) =
-        edit { d -> edits.addShortcut(d, _ui.value.screen, shortcuts.itemOf(shortcut), _ui.value.page()) }
+        if (locked) Unit else edit { d -> edits.addShortcut(d, _ui.value.screen, shortcuts.itemOf(shortcut), _ui.value.page()) }
 
     /** Opens a shortcut, with the same reveal as an app. False when it is gone or cannot be opened now. */
     fun openShortcut(packageName: String, id: String, serial: Long, view: View?, bounds: Rect?): Boolean {
@@ -355,11 +367,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return shortcuts.start(packageName, id, serial, bounds, opts)
     }
 
-    fun removeFromHome(itemId: String) = edit { d -> edits.remove(d, _ui.value.screen, itemId) }
+    fun removeFromHome(itemId: String) = if (locked) Unit else edit { d -> edits.remove(d, _ui.value.screen, itemId) }
 
     /** An icon let go over the home screen: see [Drops] for what each drop does. */
     fun drop(what: Drops.What, where: Drops.Where) {
         trace("drop ${what::class.simpleName} on ${where::class.simpleName}")
+        if (locked) return
         edit { d -> Drops.apply(edits, d, _ui.value.screen, what, where) }
     }
 
@@ -374,7 +387,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cellSize(screen: ScreenClass = _ui.value.screen): Pair<Float, Float> = widgets.cellSize(screen)
 
-    fun openWidgetPicker(cell: Cell?) = _ui.update { it.copy(widgetPick = WidgetPick(cell), openFolder = null) }
+    fun openWidgetPicker(cell: Cell?) = if (locked) Unit else _ui.update { it.copy(widgetPick = WidgetPick(cell), openFolder = null) }
 
     fun closeWidgetPicker() = _ui.update { it.copy(widgetPick = null) }
 
@@ -478,12 +491,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return WidgetStep.Done
     }
 
-    fun startResize(itemId: String) = _ui.update { it.copy(resizing = itemId) }
+    fun startResize(itemId: String) = if (locked) Unit else _ui.update { it.copy(resizing = itemId) }
 
     fun endResize() = _ui.update { it.copy(resizing = null) }
 
     /** A widget let go at a new size; one that would cover something else keeps its size. */
-    fun resizeWidget(itemId: String, span: Span) = edit { d -> edits.resizeWidget(d, _ui.value.screen, itemId, span) }
+    fun resizeWidget(itemId: String, span: Span) = if (locked) Unit else edit { d -> edits.resizeWidget(d, _ui.value.screen, itemId, span) }
 
     fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
 

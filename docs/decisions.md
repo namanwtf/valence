@@ -421,7 +421,12 @@ nothing.
   Uninstall, and folders can still be renamed; the drawer offers no Add to home and nothing is carried out of it; the home
   screen's menu offers no Widgets. A request from another app to add a shortcut or a widget is still shown, since the
   person answers it. Carried in backups.
+- The view model refuses the person's own changes as well (add, pin a shortcut, remove, drop, resize, open the widget
+  list), and the lock going on closes a resize frame or widget list left open, so nothing left on screen gets round it.
+- What the lock does not cover, on purpose: Settings can still change the grids, the linked layout and restore a backup.
+  Those are deliberate choices made in Settings, not slips of a finger on the home screen.
 - "Wallpaper scrolls with pages" (Settings, Layout; on by default): as the home pages are swiped, Valence tells Android
   where the page is (`WallpaperManager.setWallpaperOffsets`), from the first home page at the left to the last at the
   right; the Now page keeps it at the left. Android moves the wallpaper; Valence draws nothing and nothing runs while the
-  pages are still. Off, it stays centred. Carried in backups.
+  pages are still. Off, it stays centred. Carried in backups. The empty page shown while an icon is carried is not
+  counted, so picking an icon up does not move the wallpaper, and in right-to-left languages the direction is mirrored.

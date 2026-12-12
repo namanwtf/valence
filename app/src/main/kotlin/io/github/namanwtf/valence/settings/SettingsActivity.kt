@@ -338,14 +338,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
             item {
                 val on by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
                 var allowed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) }
+                // Android keeps the permission while the toggle is off: turning it on again asks nothing
+                var listed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isListed(context)) }
                 LifecycleResumeEffect(Unit) {
                     allowed = io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)
+                    listed = io.github.namanwtf.valence.lock.ScreenLock.isListed(context)
                     onPauseOrDispose { }
                 }
                 Column {
                     Toggle(
                         "Double-tap to lock",
                         when {
+                            !on && listed -> "Double-tap empty space on the home screen to lock the phone. Already allowed in Android."
                             !on -> "Double-tap empty space on the home screen to lock the phone. Android asks you to allow it once, as an " +
                                 "accessibility service. Android's prompt lists everything such a service could do; Valence's only locks the screen."
                             allowed -> "On. Valence's service reads nothing on screen: it only locks the phone. Android may remind you now and then that it is on."

@@ -152,7 +152,8 @@ fun HomeScreen(
         val want = pagerIndex()
         if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
     }
-    WallpaperScroll(pager, off, look.wallpaperScroll)
+    // the home pages as the pager shows them, without the empty page an icon being carried adds: picking one up moves nothing
+    WallpaperScroll(pager, off, homePages = (layout.pages + perView - 1) / perView, on = look.wallpaperScroll)
     // resting against a side edge while carrying an icon turns the page, never onto the Now page
     if (drag != null) {
         val edgeBand = with(LocalDensity.current) { 28.dp.toPx() }
@@ -299,7 +300,7 @@ private fun HomePage(
     val drag = LocalDrag.current
     val grid = layout.grid
     val currentLayout by rememberUpdatedState(layout)
-    // double-tap to lock, when turned on in Settings: read again each time the home screen comes back
+    // double-tap to lock, when turned on in Settings: follows the setting and the service as they change
     val lockOn by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
     val lockOnNow by rememberUpdatedState(lockOn)
     BoxWithConstraints(
@@ -551,10 +552,11 @@ private fun lockScreen(context: android.content.Context) {
  * page keeps it at the left. Off, it stays centred. Only while the pages move: nothing runs otherwise.
  */
 @Composable
-private fun WallpaperScroll(pager: PagerState, off: Int, on: Boolean) {
+private fun WallpaperScroll(pager: PagerState, off: Int, homePages: Int, on: Boolean) {
     val view = LocalView.current
     val context = LocalContext.current
-    LaunchedEffect(pager, off, on, view) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    LaunchedEffect(pager, off, homePages, on, rtl, view) {
         val wm = runCatching { android.app.WallpaperManager.getInstance(context) }.getOrNull() ?: return@LaunchedEffect
         fun place(x: Float, steps: Float) {
             val token = view.windowToken ?: return
@@ -568,14 +570,22 @@ private fun WallpaperScroll(pager: PagerState, off: Int, on: Boolean) {
             place(0.5f, 1f)
             return@LaunchedEffect
         }
-        snapshotFlow { Triple(pager.currentPage, pager.currentPageOffsetFraction, pager.pageCount) }.collect { (page, fraction, count) ->
-            val homePages = count - off
-            if (homePages <= 1) {
-                place(0.5f, 1f)
-            } else {
-                val at = ((page - off) + fraction).coerceIn(0f, (homePages - 1).toFloat())
-                place(at / (homePages - 1), 1f / (homePages - 1))
-            }
+        snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { position ->
+            val (x, step) = wallpaperOffset(position, off, homePages, rtl)
+            place(x, step)
         }
     }
+}
+
+/**
+ * Where the wallpaper sits (0 = its left edge, 1 = its right) with the pager at [position] (page plus fraction), and the
+ * step between pages. [off] pages (the Now page) come before the [homePages]; one home page, or none, keeps it centred.
+ * Past the last home page (the empty page while an icon is carried) it stays at the last. Mirrored in right-to-left
+ * languages, where the first page is at the right.
+ */
+internal fun wallpaperOffset(position: Float, off: Int, homePages: Int, rtl: Boolean): Pair<Float, Float> {
+    if (homePages <= 1) return 0.5f to 1f
+    val last = (homePages - 1).toFloat()
+    val x = (position - off).coerceIn(0f, last) / last
+    return (if (rtl) 1f - x else x) to 1f / last
 }

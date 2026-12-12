@@ -33,6 +33,8 @@ fun rememberShortcutMenu(vm: HomeViewModel, app: AppInfo): suspend () -> List<Me
     val view = LocalView.current
     val context = LocalContext.current
     val current by rememberUpdatedState(app)
+    // a locked home screen takes no new shortcuts: the plus is not shown (D26)
+    val locked by rememberUpdatedState(LocalIcons.current.look.lockLayout)
     return remember(vm) {
         suspend {
             vm.shortcutsOf(current).map { s ->
@@ -42,9 +44,11 @@ fun rememberShortcutMenu(vm: HomeViewModel, app: AppInfo): suspend () -> List<Me
                     open = { bounds ->
                         if (!vm.openShortcut(s.packageName, s.id, s.serial, view, bounds)) notAvailable(context, null)
                     },
-                    pin = {
-                        vm.pinShortcut(s)
-                        Toast.makeText(context, "Added to the home screen", Toast.LENGTH_SHORT).show()
+                    pin = if (locked) null else {
+                        {
+                            vm.pinShortcut(s)
+                            Toast.makeText(context, "Added to the home screen", Toast.LENGTH_SHORT).show()
+                        }
                     },
                 )
             }
