@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /**
  * Edits of the whole home document, as the UI asks for them on one screen. Each keeps both screens consistent: when the
@@ -339,10 +340,6 @@ class HomeEdits(private val newId: () -> String) {
 
     companion object {
         /**
-         * The widgets of [before] whose app widget id no widget of [after] uses: after an edit (removing, unlinking, an
-         * uninstall), the UI frees their ids with the widget host.
-         */
-        /**
          * The shortcuts the home screen holds, by app and profile: what the launcher keeps pinned with the system. An app
          * whose set changed has its pins replaced with the new set (an empty set unpins them all).
          */
@@ -358,12 +355,48 @@ class HomeEdits(private val newId: () -> String) {
             return (old.keys + new.keys).filter { old[it] != new[it] }.associateWith { new[it].orEmpty() }
         }
 
+        /**
+         * The widgets of [before] whose app widget id nothing in [after] uses: after an edit (removing, unlinking, an
+         * uninstall), the UI frees their ids with the widget host.
+         */
         fun removedWidgets(before: HomeDoc, after: HomeDoc): List<WidgetItem> {
-            val kept = after.items.values.mapNotNullTo(HashSet()) { (it as? WidgetItem)?.appWidgetId }
+            val kept = widgetIds(after)
             return before.items.values.filterIsInstance<WidgetItem>().filter { it.appWidgetId !in kept }.distinctBy { it.appWidgetId }
+        }
+
+        /**
+         * Every app widget id the document holds: its widgets', and any "appWidgetId" number inside an item this version cannot
+         * read ([UnknownItem]: a widget written by a newer version, or one with fields this one does not know). The widget host
+         * frees only ids outside this set, so a widget kept unread is still there for the version that reads it.
+         */
+        fun widgetIds(doc: HomeDoc): Set<Int> {
+            val ids = HashSet<Int>()
+            for (item in doc.items.values) when (item) {
+                is WidgetItem -> ids += item.appWidgetId
+                is UnknownItem -> collectWidgetIds(item.json, ids)
+                else -> Unit
+            }
+            return ids
         }
     }
 }
+
+/**
+ * The integers under an "appWidgetId" key anywhere in [e] (a newer item may hold widgets inside it). A number written as a
+ * string counts too: keeping an id too many only costs a widget id, freeing one too many loses a widget.
+ */
+internal fun collectWidgetIds(e: JsonElement, into: MutableSet<Int>) {
+    when (e) {
+        is JsonObject -> for ((key, value) in e) {
+            if (key == WIDGET_ID_KEY && value is JsonPrimitive) value.intOrNull?.let { into += it }
+            else collectWidgetIds(value, into)
+        }
+        is JsonArray -> e.forEach { collectWidgetIds(it, into) }
+        is JsonPrimitive -> Unit
+    }
+}
+
+private const val WIDGET_ID_KEY = "appWidgetId"
 
 private fun collectStrings(e: JsonElement, into: MutableSet<String>) {
     when (e) {

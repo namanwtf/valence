@@ -1,5 +1,6 @@
 package io.github.namanwtf.valence.core
 
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -266,5 +267,29 @@ class HomeEditsTest {
 
         val uninstalled = edits.removeApp(both, "com.w", 0)
         assertEquals(listOf(8), HomeEdits.removedWidgets(both, uninstalled).map { it.appWidgetId })
+    }
+
+    @Test fun widgetIdsIncludeThoseOfItemsThisVersionCannotRead() {
+        val d = edits.addWidget(HomeDoc(), cover, 7, "com.w/.P", 0, Span(2, 2), null)
+        // a widget of a newer version (a field this one cannot read), and a newer kind of item holding widgets inside it
+        val newer = HomeJson.parseToJsonElement("""{"type":"widget","id":"n","appWidgetId":9,"provider":"com.w/.P","depth":{"x":1}}""")
+        val stack = HomeJson.parseToJsonElement(
+            """{"type":"stack","id":"s","title":"12","children":[{"appWidgetId":11},{"appWidgetId":"12"},{"appWidgetId":null},{"other":13}]}""",
+        )
+        val withUnknown = d.copy(
+            items = d.items + ("n" to UnknownItem("n", newer.jsonObject)) + ("s" to UnknownItem("s", stack.jsonObject)),
+        )
+        assertEquals(setOf(7, 9, 11, 12), HomeEdits.widgetIds(withUnknown), "a plain number elsewhere is not an id")
+        assertEquals(setOf(7), HomeEdits.widgetIds(d))
+        assertEquals(emptySet(), HomeEdits.widgetIds(HomeDoc()))
+    }
+
+    @Test fun aWidgetIdHeldByAnUnreadItemIsNotReportedAsRemoved() {
+        val d = edits.addWidget(HomeDoc(), cover, 7, "com.w/.P", 0, Span(2, 2), null)
+        val w = d.items.keys.single()
+        val removed = edits.remove(d, cover, w)
+        val unread = UnknownItem("u", HomeJson.parseToJsonElement("""{"type":"widget","id":"u","appWidgetId":7,"x":[]}""").jsonObject)
+        assertEquals(emptyList(), HomeEdits.removedWidgets(d, removed.copy(items = removed.items + ("u" to unread))))
+        assertEquals(listOf(7), HomeEdits.removedWidgets(d, removed).map { it.appWidgetId })
     }
 }
