@@ -35,7 +35,7 @@ class AppShortcut(
  * Only the default home app may read them; on any other the menus simply have none. Nothing is read in the background: a
  * menu asks when it opens, a pinned shortcut when it is drawn.
  */
-class Shortcuts(private val context: Context, private val catalog: AppCatalog) {
+class Shortcuts(private val context: Context, private val catalog: AppCatalog) : HomeRepository.Pins {
     private val apps = context.getSystemService(LauncherApps::class.java)
 
     private val _version = MutableStateFlow(0)
@@ -46,7 +46,7 @@ class Shortcuts(private val context: Context, private val catalog: AppCatalog) {
     fun changed() = _version.update { it + 1 }
 
     /** Valence is the home app, so Android lets it read and pin shortcuts. */
-    fun allowed(): Boolean = runCatching { apps.hasShortcutHostPermission() }.getOrDefault(false)
+    override fun allowed(): Boolean = runCatching { apps.hasShortcutHostPermission() }.getOrDefault(false)
 
     /** The shortcuts [activity] offers in its menu: the app's own first, then the dynamic ones, by rank; four at most. */
     suspend fun forActivity(activity: ComponentName, user: UserHandle): List<AppShortcut> = withContext(Dispatchers.IO) {
@@ -126,15 +126,30 @@ class Shortcuts(private val context: Context, private val catalog: AppCatalog) {
      * Makes the system keep exactly [ids] of an app pinned for Valence (the home screen's shortcuts of that app); an empty
      * set unpins them all. Android replaces the whole set on each call.
      */
-    fun setPinned(owner: ShortcutOwner, ids: Set<String>) {
-        if (!allowed()) return
-        val user = catalog.userOf(owner.user) ?: return
-        try {
+    override fun set(owner: ShortcutOwner, ids: Set<String>): Boolean {
+        if (!allowed()) return false
+        // a profile that is gone has no pins left to change
+        val user = catalog.userOf(owner.user) ?: return true
+        return try {
             apps.pinShortcuts(owner.packageName, ids.toList(), user)
-        } catch (e: RuntimeException) {
+            true
+        } catch (e: RuntimeException) { // IllegalStateException while the profile is paused or locked
             Log.w(TAG, "pins not changed: ${e.javaClass.simpleName}")
+            false
         }
     }
+
+    /** The apps Valence holds pinned shortcuts of, in every profile it can read now. */
+    override fun held(): Set<ShortcutOwner> {
+        val profiles = runCatching { apps.profiles }.getOrDefault(emptyList())
+        return profiles.flatMapTo(HashSet()) { user ->
+            val query = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            query(query, user).map { ShortcutOwner(it.packageName, it.serial) }
+        }
+    }
+
+    /** Whether Valence really holds this pin with Android (a request it accepted, say). */
+    suspend fun holds(packageName: String, serial: Long, id: String): Boolean = pinned(packageName, serial, listOf(id)).containsKey(id)
 
     /** A home-screen item for [shortcut]. */
     fun itemOf(shortcut: AppShortcut) = ShortcutItem("", shortcut.packageName, shortcut.id, shortcut.serial, shortcut.label)

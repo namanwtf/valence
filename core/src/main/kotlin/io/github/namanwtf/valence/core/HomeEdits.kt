@@ -369,6 +369,16 @@ class HomeEdits(private val newId: () -> String) {
          * read ([UnknownItem]: a widget written by a newer version, or one with fields this one does not know). The widget host
          * frees only ids outside this set, so a widget kept unread is still there for the version that reads it.
          */
+        /**
+         * Apps named anywhere in items this version cannot read (a newer version's shortcut, say): their pins are left as
+         * they are, since this version cannot tell which of them the layout still holds.
+         */
+        fun unmanagedPackages(doc: HomeDoc): Set<String> {
+            val names = HashSet<String>()
+            for (item in doc.items.values) if (item is UnknownItem) collectStrings(item.json, names)
+            return names
+        }
+
         fun widgetIds(doc: HomeDoc): Set<Int> {
             val ids = HashSet<Int>()
             for (item in doc.items.values) when (item) {

@@ -75,15 +75,6 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Valence $name (versionCode $code)"
 
-      # A published release without Engram's fingerprint would trust no provider: its Now page could never show a card.
-      - name: Check Engram's fingerprint
-        if: github.ref == 'refs/heads/main' && !endsWith(steps.version.outputs.name, '-dev')
-        run: |
-          set -euo pipefail
-          fp="$(printf '%s' "$ENGRAM_CERT_SHA256" | tr -d ': \t\n' | tr 'A-F' 'a-f')"
-          [[ "$fp" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The repository variable ENGRAM_CERT_SHA256 is missing or not a SHA-256; a release needs it."; exit 1; }
-          echo "Engram's fingerprint is set."
-
       # The keystore exists only in $RUNNER_TEMP and only for the steps below; "Remove the keystore" runs even on failure.
       - name: Load the release key
         id: key
@@ -197,6 +188,9 @@ jobs:
             echo "Release $tag already exists; bump the version in app/build.gradle.kts to publish a new one." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # a release built without Engram's fingerprint trusts no provider: its Now page could never show a card
+          fp="$(printf '%s' "$ENGRAM_CERT_SHA256" | tr -d ': \t\n' | tr 'A-F' 'a-f')"
+          [[ "$fp" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The repository variable ENGRAM_CERT_SHA256 is missing or not a SHA-256; a release needs it."; exit 1; }
           python3 -I tools/release_notes.py CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
           {
             echo

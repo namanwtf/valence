@@ -27,7 +27,7 @@ class LayoutStore(context: Context) {
         val text = try {
             file.readFully().decodeToString()
         } catch (e: Exception) {
-            Log.w(TAG, "home layout could not be read", e)
+            Log.w(TAG, "home layout could not be read: ${e.javaClass.simpleName}")
             return null
         }
         val doc = decode(text)
@@ -45,7 +45,7 @@ class LayoutStore(context: Context) {
             file.finishWrite(out)
         } catch (e: Exception) {
             file.failWrite(out)
-            Log.w(TAG, "could not save the home layout", e)
+            Log.w(TAG, "could not save the home layout: ${e.javaClass.simpleName}")
         }
     }
 

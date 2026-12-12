@@ -252,6 +252,12 @@ says why when tapped, until the person removes it: nothing on the home screen mo
 The pins Valence holds with Android always match the layout: each change of an app's shortcuts on the home screen sets
 that app's pins to exactly what the layout has (an empty set when the last one goes), one change after the other. Another
 app's "Add to home screen" request opens a small dialog with the shortcut's icon, name and app; it is added only on Add.
+A pin change Android refuses (Valence not the home app yet, a paused work profile) is put right the next time the home
+screen starts: every app's pins are set to the layout again and apps whose shortcuts it no longer holds are unpinned. That
+runs only after a failure or in a new process, not at every start. Apps named in items this version cannot read (a newer
+version's shortcut) keep their pins as they are. An add-to-home request is only added once Android holds the pin, so a
+request another app made up adds nothing; the layout is written at once. Pinned shortcuts are read again when the home
+screen starts, as they can change while it is in the background; one that read as gone is still tried when tapped.
 Search also finds shortcuts (three letters or more, four at most, under the apps): the shortcuts of the apps the
 drawer shows are read once when a search starts and let go when it ends; a hidden app's shortcuts stay hidden.
 Only the home app may read shortcuts: on a phone where Valence is not the home app, menus simply have none.

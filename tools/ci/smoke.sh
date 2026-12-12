@@ -53,7 +53,9 @@ grep -qF "$pkg/io.github.namanwtf.valence.HomeActivity" <<< "$resumed" || grep -
 # (the first time, the compatibility report covers it as a dialog: that counts as drawn, and it is dismissed further down)
 drawn=0
 for _ in 1 2 3 4 5 6 7 8; do
-  adb shell uiautomator dump /sdcard/home.xml > /dev/null 2>&1 && adb pull /sdcard/home.xml "$out/home.xml" > /dev/null 2>&1
+  # a fresh dump each time: a file left from an earlier run must never count
+  adb shell rm -f /sdcard/home.xml > /dev/null 2>&1; rm -f "$out/home.xml"
+  adb shell uiautomator dump /sdcard/home.xml 2>&1 | grep -q "dumped to" && adb pull /sdcard/home.xml "$out/home.xml" > /dev/null 2>&1
   grep -q 'content-desc="Valence home"\|text="Got it"' "$out/home.xml" 2>/dev/null && { drawn=1; break; }
   sleep 2
 done

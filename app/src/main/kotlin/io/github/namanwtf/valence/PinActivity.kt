@@ -25,12 +25,14 @@ import io.github.namanwtf.valence.core.ShortcutItem
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
  * Another app asks to put one of its shortcuts on the home screen. Valence shows its icon, name and app, and adds it to the
- * first place with room on the screen in use only when the person taps Add. A request Android did not send, or one for
- * something other than a shortcut, is refused at once.
+ * first place with room on the screen in use only when the person taps Add. A request for something other than a shortcut,
+ * or for a profile this phone does not have, is refused at once; one Android does not hold the pin for after Add (a request
+ * another app made up) is not added.
  */
 class PinActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +40,9 @@ class PinActivity : ComponentActivity() {
         val apps = getSystemService(LauncherApps::class.java)
         val request = runCatching { apps.getPinItemRequest(intent) }.getOrNull()
         val shortcut = request?.takeIf { it.isValid && it.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT }?.shortcutInfo
-        if (request == null || shortcut == null) {
+        // only a shortcut of a profile this phone has (Android's own requests always are)
+        val known = shortcut != null && runCatching { shortcut.userHandle in apps.profiles }.getOrDefault(false)
+        if (request == null || shortcut == null || !known) {
             finish()
             return
         }
@@ -93,7 +97,15 @@ class PinActivity : ComponentActivity() {
             false
         }
         if (!accepted) return
+        // only a pin Android really holds now goes on the home screen: a request another app made up holds none
+        val real = runBlocking(Dispatchers.IO) { graph.shortcuts.holds(item.packageName, item.user, item.shortcutId) }
+        if (!real) {
+            Log.w("Valence", "pin request not held by the system: ignored")
+            return
+        }
         val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
         graph.home.edit { d -> graph.home.edits.addShortcut(d, screen, item) }
+        // written now: this screen may be the last thing the process does for a while
+        graph.home.saveNow()
     }
 }

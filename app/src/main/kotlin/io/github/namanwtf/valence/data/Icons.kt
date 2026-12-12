@@ -271,12 +271,12 @@ class IconCache(
         return withContext(worker) {
             cache.get(key) ?: run {
                 val drawable = load() ?: return@run null
-                var bmp = try {
+                val bmp = try {
                     renderer.render(drawable, look.sizePx, look.shape, null, look.legacyBackground)
                 } catch (e: RuntimeException) {
                     return@run null
                 }
-                if (shortcut.user != android.os.Process.myUserHandle()) bmp = renderer.badged(bmp, shortcut.user)
+                // no work badge here: the app's own icon at the shortcut's corner carries it
                 bmp.asImageBitmap().also { cache.put(key, it) }
             }
         }

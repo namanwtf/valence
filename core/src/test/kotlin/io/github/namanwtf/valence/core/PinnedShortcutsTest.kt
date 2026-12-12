@@ -33,4 +33,18 @@ class PinnedShortcutsTest {
         )
         assertTrue(HomeEdits.changedPins(doc, doc).isEmpty())
     }
+
+    @Test
+    fun appsNamedInUnreadableItemsAreLeftAlone() {
+        val unknown = UnknownItem(
+            "u1",
+            kotlinx.serialization.json.buildJsonObject {
+                put("type", kotlinx.serialization.json.JsonPrimitive("shortcut2"))
+                put("packageName", kotlinx.serialization.json.JsonPrimitive("com.browser"))
+            },
+        )
+        val doc = HomeDoc(items = mapOf(unknown.id to unknown))
+        assertEquals(setOf("shortcut2", "com.browser"), HomeEdits.unmanagedPackages(doc))
+        assertTrue(HomeEdits.unmanagedPackages(HomeDoc()).isEmpty())
+    }
 }

@@ -47,8 +47,51 @@ class HomeRepository(private val store: LayoutStore) {
     /** Told of the widgets an edit took off every screen, so their app widget ids are freed. */
     var onWidgetsGone: ((List<WidgetItem>) -> Unit)? = null
 
-    /** Told, off the main thread, of the apps whose shortcuts on the home screen changed, with the set each has now. */
-    var onPinsChanged: ((Map<ShortcutOwner, Set<String>>) -> Unit)? = null
+    /** How the pins Valence holds with Android are read and set (see [syncPins]). */
+    interface Pins {
+        fun allowed(): Boolean
+
+        /** The apps Valence holds pinned shortcuts of now. */
+        fun held(): Set<ShortcutOwner>
+
+        /** Sets an app's pins to exactly [ids]; false if Android could not be told (not the home app, a paused profile). */
+        fun set(owner: ShortcutOwner, ids: Set<String>): Boolean
+    }
+
+    var pins: Pins? = null
+
+    // a pin change that could not be made (or a new process): put right at the next start, once Android allows it
+    @Volatile private var pinsDirty = true
+
+    /**
+     * Makes the pins of [owners] match the layout as it is when this runs, one change after the other: a later layout
+     * always wins, whatever order the edits came in. Apps named in items this version cannot read are left alone.
+     */
+    private fun syncPins(owners: Set<ShortcutOwner>) = scope.launch(pinning) {
+        val p = pins ?: return@launch
+        val doc = _doc.value
+        val wanted = HomeEdits.pinnedShortcuts(doc)
+        val unmanaged = HomeEdits.unmanagedPackages(doc)
+        for (owner in owners) {
+            if (owner.packageName in unmanaged) continue
+            if (!p.set(owner, wanted[owner].orEmpty())) pinsDirty = true
+        }
+    }
+
+    /**
+     * The home screen started: if a pin change failed before (or this is a new process), every app's pins are set to the
+     * layout again, and apps whose shortcuts the layout no longer holds are unpinned. Nothing happens otherwise.
+     */
+    fun repairPins() {
+        if (!pinsDirty) return
+        scope.launch(pinning) {
+            val p = pins ?: return@launch
+            if (!pinsDirty || !p.allowed()) return@launch
+            pinsDirty = false
+            val owners = HomeEdits.pinnedShortcuts(_doc.value).keys + p.held()
+            syncPins(owners)
+        }
+    }
 
     /** Applies [change]; a null result (an edit that does not apply) leaves the layout as it was. */
     fun edit(change: (HomeDoc) -> HomeDoc?) {
@@ -69,8 +112,8 @@ class HomeRepository(private val store: LayoutStore) {
         if (before == null || after == null || before === after) return
         val removed = HomeEdits.removedWidgets(before, after)
         if (removed.isNotEmpty()) onWidgetsGone?.invoke(removed)
-        val pins = HomeEdits.changedPins(before, after)
-        if (pins.isNotEmpty()) scope.launch(pinning) { onPinsChanged?.invoke(pins) }
+        val changed = HomeEdits.changedPins(before, after)
+        if (changed.isNotEmpty()) syncPins(changed.keys)
     }
 
     /** Writes the layout now (when the home screen stops); blocks for the few milliseconds a write takes. */

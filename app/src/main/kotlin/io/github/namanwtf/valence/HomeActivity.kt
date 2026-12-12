@@ -131,6 +131,8 @@ class HomeActivity : ComponentActivity() {
     @Deprecated("The widget host starts the setup screen with the activity's own request codes")
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        // after a restart this comes before the first frame: the screen in use is set first, so a recovered widget goes on it
+        vm.setScreen(io.github.namanwtf.valence.core.FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp))
         when (requestCode) {
             BIND_WIDGET -> take(vm.widgetBound(resultCode == RESULT_OK, data?.widgetId()))
             CONFIGURE_WIDGET -> take(vm.widgetConfigured(resultCode == RESULT_OK, data?.widgetId()))

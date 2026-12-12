@@ -12,6 +12,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -56,7 +58,7 @@ fun ShortcutIcon(vm: HomeViewModel, shortcut: AppShortcut, size: Dp, modifier: M
     val env = LocalIcons.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val look = env.lookFor(px)
-    val bitmap: ImageBitmap? by produceState(env.cache.peek(shortcut, look), shortcut.id, shortcut.info.lastChangedTimestamp, look) {
+    val bitmap: ImageBitmap? by produceState(env.cache.peek(shortcut, look), shortcut.packageName, shortcut.id, shortcut.serial, shortcut.info.lastChangedTimestamp, look) {
         value = env.cache.peek(shortcut, look) ?: env.cache.icon(shortcut, look) { vm.shortcuts.iconOf(shortcut) }
     }
     Box(modifier.size(size)) {
@@ -97,7 +99,8 @@ fun ShortcutTile(
     Tile(
         label = label, showLabel = showLabel, labelStyle = wallpaperLabel,
         onOpen = { bounds ->
-            val ok = usable && vm.openShortcut(item.packageName, item.shortcutId, item.user, view, bounds)
+            // a disabled shortcut is not tried; one that read as gone is (its profile may be back, its app updated)
+            val ok = there?.enabled != false && vm.openShortcut(item.packageName, item.shortcutId, item.user, view, bounds)
             if (!ok) notAvailable(context, there?.disabledMessage)
         },
         dragSource = dragSource,
@@ -108,6 +111,13 @@ fun ShortcutTile(
             when {
                 there != null -> ShortcutIcon(vm, there, base)
                 owner != null -> AppIcon(owner, size = base)
+                // neither the shortcut nor its app can be read: a plain tile in the icons' place, with the label below
+                else -> Box(
+                    Modifier
+                        .size(base)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(base * 0.3f))
+                        .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)),
+                )
             }
             // the app it belongs to, small at the corner, so two apps' "New message" are told apart
             if (there != null && owner != null) AppIcon(owner, Modifier.align(Alignment.BottomEnd), size = base * 0.4f)

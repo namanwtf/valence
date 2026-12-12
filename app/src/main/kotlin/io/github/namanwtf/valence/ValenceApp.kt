@@ -31,7 +31,7 @@ class Graph(context: Context) {
     val home by lazy {
         HomeRepository(LayoutStore(context)).also { repo ->
             repo.onWidgetsGone = { gone -> gone.forEach { widgets.delete(it.appWidgetId) } }
-            repo.onPinsChanged = { changed -> changed.forEach { (owner, ids) -> shortcuts.setPinned(owner, ids) } }
+            repo.pins = shortcuts
         }
     }
 

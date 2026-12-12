@@ -242,7 +242,7 @@ fun Tile(
                         leadingIcon = { Box(Modifier.size(24.dp)) { s.icon() } },
                         trailingIcon = s.pin?.let { pin ->
                             {
-                                PinButton {
+                                PinButton(s.label) {
                                     menuOpen = false
                                     pin()
                                 }
@@ -301,16 +301,16 @@ fun highlighted(text: String, ranges: List<IntRange>): AnnotatedString {
     }
 }
 
-/** "Add to home screen" beside a shortcut in a menu: a small plus in a ring, a 40 dp touch target. */
+/** "Add to home screen" beside a shortcut in a menu: a small plus in a ring, a 48 dp touch target. */
 @Composable
-private fun PinButton(onClick: () -> Unit) {
+private fun PinButton(name: String, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(onClickLabel = "Add to home screen", role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Add to home screen" },
+            .semantics { contentDescription = "Add $name to the home screen" },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(20.dp)) {

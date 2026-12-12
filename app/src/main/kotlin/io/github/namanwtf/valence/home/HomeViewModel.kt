@@ -117,6 +117,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         catalog.onChanged = {
             refreshApps()
             checkAtom()
+            // a profile paused or resumed, an app enabled: pinned shortcuts are read again
+            shortcuts.changed()
         }
         viewModelScope.launch {
             catalog.gone.collect { gone ->
@@ -149,6 +151,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         cancelPair()
         widgets.startListening()
         catalog.start()
+        // shortcuts may have changed while home was in the background (an app updated, a profile resumed)
+        shortcuts.changed()
+        home.repairPins()
         refreshApps()
         checkAtom()
         checkIconPack()
@@ -309,7 +314,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun shortcutIndex(): io.github.namanwtf.valence.search.ShortcutIndex {
         val shown = drawerApps.value.associateBy { it.component.packageName to it.key.user }
         val hits = shortcuts.all().mapNotNull { s ->
-            // an app's shortcuts belong to one of its launcher activities; the first shown one names them
+            // an app's shortcuts belong to one of its launcher activities; one of those names them
             shown[s.packageName to s.serial]?.let { io.github.namanwtf.valence.search.ShortcutHit(s, it) }
         }
         return withContext(Dispatchers.Default) { io.github.namanwtf.valence.search.ShortcutIndex(hits) }
