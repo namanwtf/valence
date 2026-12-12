@@ -1,7 +1,7 @@
 <h1 align="center">Valence</h1>
 
 <p align="center"><b>A fold-native home screen for Android that prepares your day instead of interrupting it.</b><br>
-Two designed layouts for folded and unfolded, a Now screen ready for Engram, nothing sent over the network, nothing running in the background unless you turn on notification dots or double-tap to lock.</p>
+Two designed layouts for folded and unfolded, a Now page that is your own Discover feed from Engram, nothing sent over the network, nothing running in the background unless you turn on notification dots or double-tap to lock.</p>
 
 <p align="center">
   <a href="https://github.com/namanwtf/valence/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namanwtf/valence/actions/workflows/ci.yml/badge.svg"></a>
@@ -14,7 +14,7 @@ pull requests; see [docs/design.md](docs/design.md) for how it works and [docs/d
 
 ## Status
 
-0.1.0 is the first release. Get it from [GitHub Releases](https://github.com/namanwtf/valence/releases), or add this
+0.2.0 is the latest release. Get it from [GitHub Releases](https://github.com/namanwtf/valence/releases), or add this
 repository to Obtainium for updates. It runs on Android 12 or newer, without root. See [CHANGELOG.md](CHANGELOG.md) for
 what it does.
 
