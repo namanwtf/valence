@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.namanwtf.valence.core.Fold
 import io.github.namanwtf.valence.core.FoldPolicy
 import io.github.namanwtf.valence.core.FolderItem
 import io.github.namanwtf.valence.core.ScreenClass
@@ -41,7 +42,7 @@ import kotlinx.coroutines.launch
  * (cover or inner) follows the window's smallest width, so a fold or unfold only lays the same state out again.
  */
 @Composable
-fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Unit) {
+fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefault: () -> Unit) {
     val doc by vm.doc.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val apps by vm.catalog.apps.collectAsStateWithLifecycle()
@@ -51,7 +52,6 @@ fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Uni
     val config = LocalConfiguration.current
     val screen = FoldPolicy.screenClass(config.smallestScreenWidthDp)
     LaunchedEffect(screen) { vm.setScreen(screen) }
-    val spread = screen == ScreenClass.INNER && config.screenWidthDp >= 640
 
     val icons = rememberIconEnv(vm.icons, look)
     val scope = rememberCoroutineScope()
@@ -87,8 +87,11 @@ fun HomeRoot(vm: HomeViewModel, isDefaultHome: Boolean, onMakeDefault: () -> Uni
                 } else if (open) vm.openDrawer() else vm.closeDrawer()
             }
 
+            val panes = remember(screen, fold, maxWidth, maxHeight) {
+                paneLayout(FoldPolicy.split(screen, maxWidth.value, maxHeight.value, fold), maxWidth.value)
+            }
             HomeScreen(
-                vm, doc, ui, apps, spread,
+                vm, doc, ui, apps, panes,
                 drawerProgress = progress.value,
                 onDrag = { dragBy(-it) },
                 onDragEnd = { settle(it) },
