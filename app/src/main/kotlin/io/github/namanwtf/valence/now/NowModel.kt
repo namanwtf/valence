@@ -29,7 +29,8 @@ data class NowUi(
  */
 class NowModel(
     private val scope: CoroutineScope,
-    private val source: () -> NowSource?,
+    /** The source to ask, found off the main thread each time (a package-manager query; null when there is none). */
+    private val source: suspend () -> NowSource?,
     private val memory: NowMemory,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -45,15 +46,12 @@ class NowModel(
             applyRules()
             return
         }
-        val src = source()
-        if (src == null) {
-            _ui.update { it.copy(loading = false, result = NowResult.NoProvider, cards = emptyList()) }
-            return
-        }
         if (job?.isActive == true) return
         _ui.update { it.copy(loading = true) }
         job = scope.launch {
-            val result = runCatching { src.cards() }.getOrElse { NowResult.Failed(it.message ?: "could not read cards") }
+            val src = source()
+            val result = if (src == null) NowResult.NoProvider
+            else runCatching { src.cards() }.getOrElse { NowResult.Failed(it.message ?: "could not read cards") }
             lastLoad = clock()
             _ui.update { it.copy(loading = false, result = result) }
             applyRules()
@@ -76,8 +74,8 @@ class NowModel(
     }
 
     fun act(card: Card, action: CardAction) {
-        val src = source() ?: return
         scope.launch {
+            val src = source() ?: return@launch
             when (val out = runCatching { src.act(card, action) }.getOrElse { ActOutcome.Failed(it.message ?: "failed") }) {
                 ActOutcome.Done -> {
                     memory.dismiss(card.id)
