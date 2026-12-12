@@ -85,3 +85,19 @@ such a GitHub merge commit, which is why its release run stopped at the guard.
   intent (so the `<queries>` for those intents), and leaves the pages empty: the person chooses what goes there.
 - Home pressed on the home screen closes the folder, then the drawer, then goes to the first page; pressed from another app
   it closes the drawer and folder but keeps the page.
+
+## D10. Now page and Cosmos Link
+
+- The Now page is on by default and sits left of the first home page. Without a trusted Engram it shows one quiet sentence,
+  nothing else: no filler, no feed, no prompt to install.
+- Cards come only from a Cosmos provider over Cosmos Link. Valence reads no notifications, messages or calendars itself.
+- Trust: Valence binds only to a service that answers the Link action, declares the provider meta-data, and is signed by a
+  certificate pinned at build time. Engram's release fingerprint comes from the repository variable `ENGRAM_CERT_SHA256`. A
+  debug build may also pin a debug Engram (`ENGRAM_DEBUG_CERT_SHA256`, from the developer's own environment). A release build
+  never contains that entry: it is left out when the config is generated, and the parser drops debug entries in release too.
+- Battery: the provider is asked when the page comes into view; answers are kept for a minute; the connection is dropped 60
+  seconds after the last call and when the home screen stops. Nothing is polled.
+- At most five cards. Sensitive cards are blurred until tapped, and blurred again when the page is left. Each card shows why
+  it is there. Dismiss hides a card for 30 days, snooze until a chosen time, on this phone only.
+- An action that may send, pay, book or delete asks first in Valence, and Engram asks again before it happens.
+- Test builds can show made-up sample cards (a setting), so the page can be tried before Engram has its provider.
