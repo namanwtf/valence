@@ -243,7 +243,13 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         on = v
                         if (v && !Dots.isAllowed(context)) openDotsSettings(context)
                     }
-                    if (on && !allowed) Action("Allow in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
+                    if (on && !allowed) {
+                        Action("Allow in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
+                        Note(
+                            "If Android says this setting is restricted (Valence was installed from a file, not a store), open " +
+                                "Valence's App info, tap ⋮ and choose Allow restricted settings, then try again.",
+                        )
+                    }
                     if (!on && allowed) Action("Remove access in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
                 }
             }
@@ -301,7 +307,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
             item {
                 Note(
                     "Valence has no internet permission: nothing it knows can leave the phone. It shows no ads, has no analytics and " +
-                        "no crash reporting, and does no work while you are not looking at it. Version ${BuildConfig.VERSION_NAME}.",
+                        "no crash reporting, and does no work while you are not looking at it, except keeping notification dots up to date " +
+                        "when you turn them on. Version ${BuildConfig.VERSION_NAME}.",
                 )
             }
         }

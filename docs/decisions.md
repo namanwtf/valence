@@ -116,7 +116,7 @@ The drawer's search ranks apps with the core `AppSearch` (prefix, word starts, i
 the matched letters in bold, and also matches the words of an app's package name. Hidden apps stay out of search. From three
 characters on it also offers pages of the phone's own Settings (a fixed list of public Settings actions with the words
 people type for them: "brightness" finds Display); opening one is a plain intent, and a page the phone lacks opens the main
-Settings screen. Contacts, app shortcuts and Engram's `memory.search` come later, each behind its own switch, since contacts
+Settings screen. App shortcuts were added later (D17). Contacts and Engram's `memory.search` come later, each behind its own switch, since contacts
 need a permission and memory search needs Engram's Link service.
 
 Under the results, two hand-offs, only on a tap: "Ask Atom about …" opens Atom with the words in its composer, not sent
@@ -274,8 +274,11 @@ released now, so it can be tried on a real foldable. These come in a later versi
 - contacts in search (asks for READ_CONTACTS only when turned on);
 - Engram's `memory.search` in search (needs Engram's Link service);
 - the optional Valence dock (overlay or accessibility, off by default);
-- dragging an app out of a folder;
-- widget requests from other apps.
+- dragging an app out of a folder, and a "Move" action for people who cannot drag;
+- widget requests from other apps;
+- renaming folders, and choosing the grid and dock sizes;
+- a note in the compatibility check about Android's restricted settings for apps installed from a file (the notification
+  dots setting already explains it).
 Until Engram ships its Link service, a release's Now page shows its one quiet sentence. Versions after 0.1.0 are named
 `x.y.z-dev` while in development; the release workflow publishes only versions without `-dev`, and never one whose tag
-already exists.
+already exists. Each release also raises `valenceVersionCode`, or Android and Obtainium will not update.

@@ -44,8 +44,8 @@ inner screen's own layout, with its own copies of the items, so a folder changed
 
 **Postures** (from `FoldingFeature`): flat, book (vertical hinge, half open) and tabletop (horizontal hinge, half open). The
 inner screen shows two panes (two home pages side by side, the drawer as search on one side and apps on the other) with the
-hinge's width as the gutter when the hinge separates the display. In tabletop the bottom half holds the controls (home grid,
-dock, search) and the top half shows the Now cards or the clock.
+hinge's width as the gutter when the hinge separates the display. In tabletop the top half shows the home pages and the
+bottom half holds search and the dock.
 
 **Continuity.** The view model keeps the UI state by identity, not by index: the current page by its id, the open folder by
 its id, the drawer's scroll position by the first visible app's key, and the search text. When the screen class changes, the
@@ -58,19 +58,21 @@ flickers.
   system taskbar or the gesture handle. Page swipes start outside the system gesture zones, so the back gesture always wins.
 - Valence detects whether a system taskbar is shown (tappable bottom inset on a large screen) and reports it on the
   compatibility screen.
-- Where the system shows no taskbar for third-party home apps, Valence offers its own **dock** (off by default): an
+- Planned (not in 0.1.0): where the system shows no taskbar for third-party home apps, Valence offers its own **dock** (off by default): an
   accessibility overlay with pinned apps, recent apps and app pairs, hidden for full-screen apps and while the keyboard is up.
   Recent apps come from the window changes the accessibility service already sees: no usage-access permission.
 - The first-run **compatibility check** says honestly what works on this phone: navigation mode, whether recents and gestures
-  are served by the system, taskbar, restricted settings, and the fallbacks.
+  are served by the system, taskbar, and the fallbacks. Restricted settings for apps installed from a file are explained
+  where they matter (notification dots); a line in the check itself is planned.
 
 ## Now screen
 
 The left-most page. At most five cards (replies owed, follow-ups, travel; later meetings, bills, parcels), each with the reason
 it appeared, dismiss and snooze, sensitive cards blurred until tapped, two columns on the inner screen. Data comes only through
 Cosmos Link from Engram (`cards.list`, `cards.act`); Valence reads no notifications for it. Without Engram the page explains
-what it would show and how to get it; a clearly labelled demo provider exists for trying it out. Search can also ask Engram
-(`memory.search`). A long-press on the search field hands the query to Atom with a plain intent.
+what it would show; test builds have clearly labelled sample cards for trying it out. Search asking Engram
+(`memory.search`) is planned. A long press on the search bar opens Atom as the assistant; "Ask Atom about…" in the results
+hands the typed words to Atom's composer with a plain intent.
 
 ## Performance budgets
 

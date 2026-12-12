@@ -1,13 +1,12 @@
 <h1 align="center">Valence</h1>
 
 <p align="center"><b>A fold-native home screen for Android that prepares your day instead of interrupting it.</b><br>
-Two designed layouts for folded and unfolded, a proactive Now screen, nothing sent anywhere, nothing running in the background.</p>
+Two designed layouts for folded and unfolded, a proactive Now screen, nothing sent over the network, nothing running in the background unless you turn on notification dots.</p>
 
 <p align="center">
   <a href="https://github.com/namanwtf/valence/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namanwtf/valence/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-blue"></a>
   <img alt="Network: none" src="https://img.shields.io/badge/network-none-brightgreen">
-  <img alt="Background work: none" src="https://img.shields.io/badge/background%20work-none-brightgreen">
 </p>
 
 Valence is the launcher of the Cosmos suite (Atom, Orbit, Kaon, Engram, Valence). It is being built in public, in small
