@@ -21,7 +21,9 @@ object Calculator {
             .replace("×", "*").replace("÷", "/").replace("−", "-")
             .replace(Regex("(?i)\\s*%\\s*of\\s*"), "%of")
         // a sum has an operator between two numbers: a lone number, or a word with an x in it, is not one
-        if (!Regex("[0-9.)%]\\s*([-+*/^x]|%of)\\s*[-(0-9.]").containsMatchIn(text)) return null
+        if (!Regex("[0-9.)%]\\s*([-+*/^xX]|%of)\\s*[-(0-9.]").containsMatchIn(text)) return null
+        // a phone number or a date ("555-1234", "2024-12-12") is not a sum
+        if (Regex("^\\d+(-\\d+){2,}$|^\\d+-\\d{4,}$|^\\d{4,}-\\d+$").matches(text)) return null
         val tokens = tokenize(text) ?: return null
         val parser = Parser(tokens)
         val value = runCatching { parser.expression() }.getOrNull() ?: return null
@@ -43,8 +45,9 @@ object Calculator {
                 c.isWhitespace() -> i++
                 c.isDigit() || c == '.' -> {
                     val start = i
-                    // digits, a decimal point, and thousands separators written as commas between digits
-                    while (i < s.length && (s[i].isDigit() || s[i] == '.' || (s[i] == ',' && i + 1 < s.length && s[i + 1].isDigit()))) i++
+                    // digits, a decimal point, and thousands separators: a comma followed by exactly three digits ("1,200").
+                    // Any other comma ("1,5", a decimal comma) is not read as a sum at all, rather than read wrongly
+                    while (i < s.length && (s[i].isDigit() || s[i] == '.' || (s[i] == ',' && thousands(s, i)))) i++
                     val number = s.substring(start, i).replace(",", "")
                     out += Token.Number(number.toBigDecimalOrNull() ?: return null)
                 }
@@ -57,7 +60,15 @@ object Calculator {
         return out
     }
 
-    /** expression := term (('+'|'-') term)*; term := factor (('*'|'/') factor)*; factor := unary ('^' factor)?. */
+    private fun thousands(s: String, comma: Int): Boolean {
+        val end = comma + 4
+        if (end > s.length) return false
+        if ((comma + 1 until end).any { !s[it].isDigit() }) return false
+        return end == s.length || !s[end].isDigit()
+    }
+
+    /** expression := term (('+'|'-') term)*; term := factor (('*'|'/') factor)*;
+     * factor := ('-'|'+') factor | power; power := primary '%'? ('^' factor)?. So "-2^2" is -4 and "2^-1" is 0.5. */
     private class Parser(val tokens: List<Token>) {
         var at = 0
 
@@ -101,19 +112,20 @@ object Calculator {
             }
         }
 
-        private fun factor(): BigDecimal {
-            val base = unary()
-            if (!op('^')) return base
-            val exp = factor()
-            val n = exp.toBigIntegerExact().toInt() // whole powers only
-            require(kotlin.math.abs(n) <= MAX_POWER) { "power too large" }
-            return if (n >= 0) base.pow(n, math) else BigDecimal.ONE.divide(base.pow(-n, math), math)
+        private fun factor(): BigDecimal = when {
+            op('-') -> factor().negate()
+            op('+') -> factor()
+            else -> power()
         }
 
-        private fun unary(): BigDecimal = when {
-            op('-') -> unary().negate()
-            op('+') -> unary()
-            else -> percent(primary())
+        private fun power(): BigDecimal {
+            val base = percent(primary())
+            if (!op('^')) return base
+            val exp = factor()
+            // whole powers only, and small ones: checked before it is made an Int, so a huge power cannot wrap around
+            require(exp.abs() <= BigDecimal(MAX_POWER)) { "power too large" }
+            val n = exp.intValueExact()
+            return if (n >= 0) base.pow(n, math) else BigDecimal.ONE.divide(base.pow(-n, math), math)
         }
 
         private fun percent(v: BigDecimal): BigDecimal {
@@ -140,8 +152,12 @@ object Calculator {
     }
 
     private fun format(v: BigDecimal): String? {
-        if (v.abs() > BigDecimal("1e15")) return v.round(MathContext(10)).toString().replace("E+", "e")
-        val rounded = v.setScale(10, RoundingMode.HALF_EVEN).stripTrailingZeros()
-        return if (rounded.signum() == 0) "0" else rounded.toPlainString()
+        if (v.signum() == 0) return "0"
+        val a = v.abs()
+        // very large or very small: ten significant digits and a power of ten ("1.152921505e18", "3.333333333e-11")
+        if (a >= BigDecimal("1e15") || a < BigDecimal("1e-6")) {
+            return v.round(MathContext(10)).stripTrailingZeros().toString().replace("E+", "e").replace("E-", "e-").replace("E", "e")
+        }
+        return v.setScale(10, RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString()
     }
 }

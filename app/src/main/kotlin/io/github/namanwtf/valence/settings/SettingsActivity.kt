@@ -250,14 +250,22 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             item {
+                // contacts access can be given or taken back in App info while Settings is open: read again on return
+                var contactsAllowed by remember { mutableStateOf(io.github.namanwtf.valence.search.Contacts.allowed(context)) }
+                LifecycleResumeEffect(Unit) {
+                    contactsAllowed = io.github.namanwtf.valence.search.Contacts.allowed(context)
+                    if (contactsAllowed) contactsRefused = false
+                    onPauseOrDispose { }
+                }
                 Column {
                     Toggle(
                         "Contacts in search",
                         "Drawer search also finds people in your contacts. Valence asks for contacts access when you turn this on; names stay on this phone.",
-                        look.contactSearch && io.github.namanwtf.valence.search.Contacts.allowed(context),
+                        look.contactSearch && contactsAllowed,
                     ) { v ->
                         if (!v) update { it.copy(contactSearch = false) }
                         else if (io.github.namanwtf.valence.search.Contacts.allowed(context)) {
+                            contactsAllowed = true
                             contactsRefused = false
                             update { it.copy(contactSearch = true) }
                         } else askContacts.launch(android.Manifest.permission.READ_CONTACTS)
@@ -437,7 +445,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
             onDismiss = { sizing = null },
         ) { grid, dock ->
             sizing = null
-            graph.home.edit { d -> graph.home.edits.resizeGrid(d, screen, grid, dock) }
+            // Apply with nothing changed leaves both screens as they are (a resize also re-packs a linked screen)
+            val now = doc.screen(screen)
+            if (grid != now.grid || dock != now.dockSlots) graph.home.edit { d -> graph.home.edits.resizeGrid(d, screen, grid, dock) }
         }
     }
 
@@ -543,7 +553,7 @@ private fun GridDialog(
             Column {
                 Stepper("Columns", columns, GRID_COLUMNS) { columns = it }
                 Stepper("Rows", rows, GRID_ROWS) { rows = it }
-                Stepper("In the dock", slots, DOCK_PLACES) { slots = it }
+                Stepper("Places in the dock", slots, DOCK_PLACES) { slots = it }
                 DialogNote("What no longer fits moves to the next free place, on a new page if need be. Nothing is removed.")
             }
         },
@@ -558,9 +568,9 @@ private fun GridDialog(
 private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        TextButton(onClick = { onChange(value - 1) }, enabled = value > range.first, modifier = Modifier.semantics { contentDescription = "Fewer $label".lowercase().replaceFirstChar { it.uppercase() } }) { Text("−") }
+        TextButton(onClick = { onChange(value - 1) }, enabled = value > range.first, modifier = Modifier.semantics { contentDescription = "$label: $value. One less" }) { Text("−") }
         Text(value.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(32.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        TextButton(onClick = { onChange(value + 1) }, enabled = value < range.last, modifier = Modifier.semantics { contentDescription = "More $label".lowercase().replaceFirstChar { it.uppercase() } }) { Text("+") }
+        TextButton(onClick = { onChange(value + 1) }, enabled = value < range.last, modifier = Modifier.semantics { contentDescription = "$label: $value. One more" }) { Text("+") }
     }
 }
 

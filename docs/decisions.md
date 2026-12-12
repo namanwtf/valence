@@ -355,8 +355,11 @@ does both its own way:
   need be (`HomeEdits.resizeGrid`). Grid sizes are part of the home layout, so backups carry them.
 - A sum typed into drawer search ("12*7", "1,200 / 3", "15% of 80", "(4+5)^2") is worked out on the phone and shown first;
   a tap copies the result. Only plain arithmetic, with whole powers, and only when the words are clearly a sum (an
-  operator between two numbers), so an app's name never shows one.
+  operator between two numbers), so an app's name never shows one. A comma counts only as a thousands separator ("1,200");
+  any other comma ("1,5", a decimal comma) gives no result rather than a wrong one, and a phone number or a date
+  ("555-1234", "2024-12-12") is not taken for a sum. "-2^2" is -4, as on a calculator.
 - "Contacts in search" (off until turned on) also finds up to four people whose name matches, from the phone's contacts
   (READ_CONTACTS, asked for only when the setting is turned on; refused, it stays off and says how to allow it). A tap
-  opens the person in the contacts app. Nothing is kept or logged, and the setting is not carried in backups, since it
+  opens the person in the contacts app. People are listed after the other results, with Engram's memories, since they
+  arrive a moment after typing stops and must not push the rows above them away. Nothing is kept or logged, and the setting is not carried in backups, since it
   needs a permission given on the phone.

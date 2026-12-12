@@ -280,16 +280,6 @@ fun Drawer(
                         )
                     }
                 }
-                if (people.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("People") }
-                    items(people, key = { "person:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { p ->
-                        ResultRow(
-                            leading = { PersonPhoto(p) },
-                            label = AnnotatedString(p.name),
-                            detail = "Contact",
-                        ) { SystemActions.start(context, Contacts.intent(p)) }
-                    }
-                }
                 if (shortcutHits.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Shortcuts") }
                     items(
@@ -330,7 +320,18 @@ fun Drawer(
                         ResultRow(R.drawable.ic_search, AnnotatedString("Search the web for “${query.trim()}”")) { SystemActions.webSearch(context, query.trim()) }
                     }
                 }
-                // memories come last: they arrive a moment after typing stops, and must not push the rows above away
+                // people and memories come last: they arrive a moment after typing stops, and must not push the rows above
+                // away. People first, as they come sooner (the phone's own contacts, not another app)
+                if (people.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("People") }
+                    items(people, key = { "person:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { p ->
+                        ResultRow(
+                            leading = { PersonPhoto(p) },
+                            label = AnnotatedString(p.name),
+                            detail = "Contact",
+                        ) { SystemActions.start(context, Contacts.intent(p)) }
+                    }
+                }
                 if (memories.items.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("From Engram") }
                     items(memories.items, key = { "memory:" + it.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { 4 }) { item ->

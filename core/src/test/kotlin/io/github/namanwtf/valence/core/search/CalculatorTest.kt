@@ -37,5 +37,30 @@ class CalculatorTest {
         assertNull(calc("(1+2"))
         assertNull(calc("1+2)"))
         assertNull(calc("1" + "+1".repeat(100)))
+        // a decimal comma, or a comma that is not a thousands separator, is not read wrongly
+        assertNull(calc("1,5+1"))
+        assertNull(calc("1,5 * 2"))
+        assertNull(calc("1,2345+1"))
+        // phone numbers and dates
+        assertNull(calc("555-1234"))
+        assertNull(calc("2024-12-12"))
+        // a power too large to work out is not wrapped around to a small one
+        assertNull(calc("2^4294967296"))
+        assertNull(calc("2^4294967297"))
+        assertNull(calc("2^(10^999)"))
+        assertNull(calc("2^((10^999)^999)"))
+    }
+
+    @Test fun signsPowersAndSizes() {
+        assertEquals("-4", calc("-2^2"))
+        assertEquals("4", calc("(-2)^2"))
+        assertEquals("0.5", calc("2^-1"))
+        assertEquals("512", calc("2^3^2"))
+        assertEquals("84", calc("12X7"))
+        assertEquals("1001", calc("1,000 + 1"))
+        assertEquals("1e16", calc("10^16"))
+        assertEquals("1.152921505e18", calc("2^60"))
+        assertEquals("3.333333333e-11", calc("1/30000000000"))
+        assertEquals("7", calc("10-3"))
     }
 }

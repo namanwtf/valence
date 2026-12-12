@@ -28,6 +28,12 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -113,6 +119,8 @@ private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Mod
             modifier = modifier
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClickLabel = "Rename folder") { editing = true }
+                .heightIn(min = 48.dp)
+                .wrapContentHeight()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
         return
@@ -123,13 +131,17 @@ private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Mod
     fun done() {
         if (!editing) return
         editing = false
-        val name = state.text.toString().trim().take(MAX_TITLE)
+        val name = state.text.toString().trim()
         if (name != title) onRename(name)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    // the sheet closed while the name was being typed (a tap outside, Home, Back): what was typed is kept
+    val latest by rememberUpdatedState(::done)
+    DisposableEffect(Unit) { onDispose { latest() } }
     BasicTextField(
         state = state,
         lineLimits = TextFieldLineLimits.SingleLine,
+        inputTransformation = InputTransformation.maxLength(MAX_TITLE),
         textStyle = style,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Words),
@@ -138,6 +150,8 @@ private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Mod
             .widthIn(min = 120.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .heightIn(min = 48.dp)
+            .wrapContentHeight()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .focusRequester(focus)
             .onFocusChanged { if (it.isFocused) focused = true else if (focused) done() }
