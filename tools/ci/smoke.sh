@@ -118,7 +118,7 @@ has ready "Valence home" || fail "the home screen was not drawn after Home"
 sleep 1
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
 w="${size% *}"; h="${size#* }"
-adb shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 2 / 10)) 250
+adb shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 250
 sleep 2
 dump drawer
 has drawer "App drawer" || fail "a swipe up did not open the drawer"
