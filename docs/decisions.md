@@ -116,7 +116,8 @@ The drawer's search ranks apps with the core `AppSearch` (prefix, word starts, i
 the matched letters in bold, and also matches the words of an app's package name. Hidden apps stay out of search. From three
 characters on it also offers pages of the phone's own Settings (a fixed list of public Settings actions with the words
 people type for them: "brightness" finds Display); opening one is a plain intent, and a page the phone lacks opens the main
-Settings screen. App shortcuts were added later (D17). Contacts and Engram's `memory.search` come later, each behind its own switch, since contacts
+Settings screen. App shortcuts were added later (D17). Contacts and Engram's `memory.search` come later, each behind its
+own switch, since contacts
 need a permission and memory search needs Engram's Link service.
 
 Under the results, two hand-offs, only on a tap: "Ask Atom about …" opens Atom with the words in its composer, not sent
@@ -241,6 +242,9 @@ for an app in Android goes at once. The dots are cleared when the listener stops
 in Valence nothing the listener still hears is shown. Turning dots off does not take back Android's notification access
 (only Android can): the setting says so plainly, and links to Android's page to remove it. TalkBack reads "new
 notifications" after the name of an app or folder with a dot. Only the icons whose dot came or went are drawn again.
+On Android 13 and newer, an app installed from a file (a browser download, a file manager) cannot get notification access
+until the person allows restricted settings in its App info. Valence checks its own install source
+(`getInstallSourceInfo().packageSource`, the condition Android uses) and, only then, explains the steps under the switch.
 
 ## D17. App shortcuts
 An app's long-press menu, on the home screen, in the drawer and in folders, lists up to four of its shortcuts (the app's

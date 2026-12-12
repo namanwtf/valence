@@ -1,7 +1,7 @@
 <h1 align="center">Valence</h1>
 
 <p align="center"><b>A fold-native home screen for Android that prepares your day instead of interrupting it.</b><br>
-Two designed layouts for folded and unfolded, a proactive Now screen, nothing sent over the network, nothing running in the background unless you turn on notification dots.</p>
+Two designed layouts for folded and unfolded, a Now screen ready for Engram, nothing sent over the network, nothing running in the background unless you turn on notification dots.</p>
 
 <p align="center">
   <a href="https://github.com/namanwtf/valence/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namanwtf/valence/actions/workflows/ci.yml/badge.svg"></a>

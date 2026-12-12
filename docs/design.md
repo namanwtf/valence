@@ -11,12 +11,13 @@ Priorities, in order: **privacy, design, battery**, then features.
 
 - **Nothing leaves the phone.** No INTERNET permission; CI checks every APK for permissions, network classes and tracker SDKs
   (`tools/privacy_check.py`).
-- **Nothing runs in the background.** No jobs, alarms, wake locks or boot receivers, and no service except the optional dock
-  (an accessibility service the user turns on, off by default). Work happens while the home screen
-  is visible. Package changes are listened for only while the home screen is started; on start the app list is diffed instead.
+- **Nothing runs in the background.** No jobs, alarms, wake locks or boot receivers. The only service is the notification
+  dots listener, off until the person turns dots on (and later the optional dock, also off by default). Work happens while
+  the home screen is visible. Package changes are listened for only while the home screen is started; on start the app list is diffed instead.
   Widget hosts listen only while started. Cosmos Link binds on demand and unbinds after 60 s idle.
 - **Ask late.** A permission or special access is requested only when the user turns on the feature that needs it, on a screen
-  that says why. Restricted settings for sideloaded apps are detected and explained.
+  that says why. Where Android restricts a setting for an app installed from a file (notification access), Valence detects
+  it and explains how to allow it.
 - **Quiet by default.** No badges, streaks or feeds Valence invents. Notification dots are off by default.
 - **One activity, never restarted.** The home activity handles every configuration change Android lets it declare (fold, unfold, rotation, density,
   theme, wallpaper colours), so its state lives in memory across a fold: page, open folder, drawer scroll and search text stay as they are.
@@ -27,7 +28,7 @@ Priorities, in order: **privacy, design, battery**, then features.
 | --- | --- | --- |
 | `:core` | pure Kotlin | layout model and grid engine, linked-layout reflow, fold and posture policy, search ranking, icon-pack parsing, compatibility rules |
 | `:cosmos` | pure Kotlin | Cosmos Link v1: JSON-RPC messages, cards and items, trust (certificate pinning) rules, client over an abstract transport |
-| `:app` | Android | activity, Compose UI, LauncherApps, icons, widgets host, persistence, Link binding (AIDL), optional dock service |
+| `:app` | Android | activity, Compose UI, LauncherApps, icons, widgets host, persistence, Link binding (AIDL), notification dots listener (later an optional dock service) |
 
 Pure modules have unit tests that run in seconds; Android behaviour is checked on emulators (`e2e.yml`).
 
@@ -58,12 +59,13 @@ flickers.
   system taskbar or the gesture handle. Page swipes start outside the system gesture zones, so the back gesture always wins.
 - Valence detects whether a system taskbar is shown (tappable bottom inset on a large screen) and reports it on the
   compatibility screen.
-- Planned (not in 0.1.0): where the system shows no taskbar for third-party home apps, Valence offers its own **dock** (off by default): an
+- Planned (not in 0.1.0): where the system shows no taskbar for third-party home apps, Valence offers its own **dock** (off
+  by default): an
   accessibility overlay with pinned apps, recent apps and app pairs, hidden for full-screen apps and while the keyboard is up.
   Recent apps come from the window changes the accessibility service already sees: no usage-access permission.
 - The first-run **compatibility check** says honestly what works on this phone: navigation mode, whether recents and gestures
-  are served by the system, taskbar, and the fallbacks. Restricted settings for apps installed from a file are explained
-  where they matter (notification dots); a line in the check itself is planned.
+  are served by the system, taskbar, and the fallbacks. Restricted settings for apps installed from a file are detected and
+  explained where they matter (notification dots); a line in the check itself is planned.
 
 ## Now screen
 
@@ -82,4 +84,4 @@ Measured in CI on emulators (and to be checked on the owner's phone):
   the budget in `tools/ci/budgets.env` for that emulator (software rendering: one budget per emulator image, about
   twice what was first measured there; 420 ms was measured on the API 34 phone), target 300 ms on a phone;
 - fold or unfold to the new layout's first frame: no activity restart, one recomposition, target under 100 ms;
-- no work while the home screen is not visible.
+- no work while the home screen is not visible (notification dots, when turned on, are the one exception).

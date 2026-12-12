@@ -72,7 +72,7 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
         Text("Now", style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize, textAlign = androidx.compose.ui.text.style.TextAlign.Start), modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp))
         val empty: String? = when (val r = ui.result) {
             null -> if (ui.loading) null else ""
-            NowResult.NoProvider -> "Replies you owe, things you promised and trips coming up will appear here from Engram, the Cosmos memory app, once it offers them to Valence. Valence reads nothing itself."
+            NowResult.NoProvider -> "Replies you owe, things you promised and trips coming up will appear here from Engram, the Cosmos memory app, once it offers them to Valence. Valence reads none of your messages for this."
             NowResult.Locked -> "Engram is locked. Open it to see your cards here."
             is NowResult.NeedsApproval -> "Engram is waiting for you to let Valence show its cards."
             NowResult.NotAllowed -> "Engram does not let Valence show its cards. You can change that in Engram's privacy settings."
