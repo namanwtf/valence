@@ -15,8 +15,9 @@ pull requests; see [docs/design.md](docs/design.md) for how it works and [docs/d
 
 ## Status
 
-Under construction. Releases appear on [GitHub Releases](https://github.com/namanwtf/valence/releases) (and in Obtainium)
-from 0.1.0 on.
+0.1.0 is the first release. Get it from [GitHub Releases](https://github.com/namanwtf/valence/releases), or add this
+repository to Obtainium for updates. It runs on Android 12 or newer, without root. See [CHANGELOG.md](CHANGELOG.md) for
+what it does.
 
 ## Privacy
 

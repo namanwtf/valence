@@ -266,3 +266,16 @@ any), as they can change while it is in the background; one that read as gone is
 Search also finds shortcuts (three letters or more, four at most, under the apps): the shortcuts of the apps the
 drawer shows are read once when a search starts and let go when it ends; a hidden app's shortcuts stay hidden.
 Only the home app may read shortcuts: on a phone where Valence is not the home app, menus simply have none.
+
+## D18. 0.1.0 is released before contacts search and the Valence dock
+
+The signing key and both certificate fingerprints are in place, and main passes CI and the emulator tests. 0.1.0 is
+released now, so it can be tried on a real foldable. These come in a later version, each behind its own switch:
+- contacts in search (asks for READ_CONTACTS only when turned on);
+- Engram's `memory.search` in search (needs Engram's Link service);
+- the optional Valence dock (overlay or accessibility, off by default);
+- dragging an app out of a folder;
+- widget requests from other apps.
+Until Engram ships its Link service, a release's Now page shows its one quiet sentence. Versions after 0.1.0 are named
+`x.y.z-dev` while in development; the release workflow publishes only versions without `-dev`, and never one whose tag
+already exists.
