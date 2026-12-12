@@ -100,6 +100,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _ui = MutableStateFlow(HomeUi())
 
     // declared before init, whose collectors may run at once
+    private val loading = kotlinx.coroutines.sync.Mutex()
     /** The app whose name is being changed (its dialog is open), or null. */
     private val _renaming = MutableStateFlow<AppInfo?>(null)
     val renaming: StateFlow<AppInfo?> = _renaming
@@ -137,9 +138,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 // an app that is updated is removed and added again: only drop it when it is really gone
                 val stillThere = runCatching { catalog.mainActivityOf(gone.packageName, catalog.userOf(gone.user) ?: return@collect) }.getOrNull()
                 if (stillThere == null) {
-                    installs.forget(gone.packageName, gone.user)
                     if (_renaming.value?.key?.let { it.packageName == gone.packageName && it.user == gone.user } == true) _renaming.value = null
-                    home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
+                    // after any read under way: an app that read found and placed is taken off again, and forgotten
+                    loading.withLock {
+                        installs.forget(gone.packageName, gone.user)
+                        home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
+                    }
                 }
                 if (gone.packageName == prefs.look.value.iconPack) checkIconPack()
             }
@@ -162,7 +166,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // the apps are read in onStart, which follows at once
     }
 
-    private val loading = kotlinx.coroutines.sync.Mutex()
 
     /**
      * Apps installed since the list was last read get an icon on the home screen, when that is on and the home screen is not
@@ -178,8 +181,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val keys = fresh.filter { it.key.toString() !in look.hiddenApps }.map { it.key }
         if (keys.isEmpty()) return
         trace("new apps ${keys.size}")
-        // an app uninstalled again while the list was read gets no icon
-        home.edit { d -> edits.addNewApps(d, keys.filter { catalog.find(it) != null }).takeIf { it != d } }
+        home.edit { d -> edits.addNewApps(d, keys).takeIf { it != d } }
     }
 
     /** Reads the apps again off the main thread. One read at a time, so an older list never replaces a newer one. */

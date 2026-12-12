@@ -71,13 +71,21 @@ class HomeEditsTest {
         assertEquals(2, d.items.values.count { (it as? AppItem)?.app == app(7) })
     }
 
-    @Test fun aNewAppLeavesTheFirstPageAsItIs() {
-        // the inner screen has two pages: page 0 has room, the app still goes to page 1
-        val d = edits.addNewApps(HomeDoc(), listOf(app(3)))
-        val id = d.screen(inner).placed.single().itemId
-        assertEquals(1, d.screen(inner).find(id)?.cell?.page)
-        // the cover has one page: there it goes
-        assertEquals(0, d.screen(cover).placed.single().cell.page)
+    @Test fun aNewAppLeavesTheFirstViewAsItIs() {
+        // the cover with two pages: page 0 has room, the app still goes to page 1
+        var start = edits.addApp(HomeDoc(), cover, app(1))
+        start = start.withScreen(cover, start.screen(cover).copy(pages = 2))
+        val d = edits.addNewApps(start, listOf(app(3)))
+        val id = d.screen(cover).itemIds().single { (d.items[it] as? AppItem)?.app == app(3) }
+        assertEquals(1, d.screen(cover).find(id)?.cell?.page)
+        // the inner screen's two pages are its first view, side by side: with no other, the app goes there
+        assertTrue(d.screen(inner).placed.single().cell.page in 0..1)
+        // with a second spread, it goes on that
+        var wide = edits.addApp(HomeDoc(), inner, app(9))
+        wide = wide.withScreen(inner, wide.screen(inner).copy(pages = 4))
+        val w = edits.addNewApps(wide, listOf(app(4)))
+        val wid = w.screen(inner).itemIds().single { (w.items[it] as? AppItem)?.app == app(4) }
+        assertEquals(2, w.screen(inner).find(wid)?.cell?.page)
     }
 
     @Test fun aNewAppAlreadyShownIsNotAddedAgain() {

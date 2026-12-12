@@ -455,8 +455,9 @@ backups, and keyed by the app and its profile, so a work app and its personal tw
 "Add new apps to home screen" (Settings, Layout; on by default, as on Pixel and Lawnchair): an app installed from now on
 gets an icon on each screen, folded and unfolded (once, when the layouts are linked).
 
-- Where: the first free cell from the second page, or the first page when there is only one, and a new page when all
-  are full. The first page is the one the person arranged to see first, so new apps leave it alone. Each screen gets
+- Where: the first free cell after the first view (the first page folded, the first two side by side unfolded), or in
+  it when there is nothing after it, and a new page when all are full. The first view is the one the person arranged to
+  see first, so new apps leave it alone when there is room elsewhere. Each screen gets
   its own item, as separate layouts never share one.
 - How a new app is found: Valence keeps the set of apps (package and profile) it has seen, on this phone only. Each time
   the app list is read (when the home screen comes back, and on Android's package callbacks while it is on screen), a
@@ -467,7 +468,7 @@ gets an icon on each screen, folded and unfolded (once, when the layouts are lin
   back. An app uninstalled while the home screen is on screen leaves the set, so installing it again adds it again; one
   uninstalled while Valence was away stays in it, and gets no new icon when reinstalled (it is in the drawer).
 - Not added: hidden apps, apps already shown on that screen (also inside a folder or the dock), anything while the home
-  screen is locked (D26), an app uninstalled again before its icon was placed, and anything once more than 8 new apps
+  screen is locked (D26), an app uninstalled while its icon was being placed (the uninstall waits for the read and takes the icon off), and anything once more than 8 new apps
   were found within half an hour. That is a phone being restored or a work profile being set up; the count goes on while
   it runs, so a long restore places at most its first few, and an install after a quiet half hour is placed again.
 - Work apps count like any other, so installing one work app adds its icon.

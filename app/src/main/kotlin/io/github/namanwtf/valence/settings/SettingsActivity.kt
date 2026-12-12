@@ -257,7 +257,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             item {
                 Toggle(
                     "Add new apps to home screen",
-                    "An app you install gets an icon after your first home page. Not while the home screen is locked, nor when many arrive at once.",
+                    "An app you install gets an icon on the home screen, after the first page when there are more. Not while the home screen is locked, nor when many arrive at once.",
                     look.addNewApps,
                 ) { v -> update { it.copy(addNewApps = v) } }
             }
