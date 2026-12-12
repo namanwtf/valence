@@ -1,6 +1,8 @@
 package io.github.namanwtf.valence.core.search
 
+import java.text.BreakIterator
 import java.text.Normalizer
+import java.util.Locale
 
 /**
  * Something the drawer can find: a [label] shown to the user, extra [keywords] that also match (package name words,
@@ -17,38 +19,48 @@ data class Match<T>(val value: T, val score: Int, val ranges: List<IntRange>)
 /**
  * Ranks app labels against what the user is typing, forgiving enough for a launcher drawer.
  *
- * Labels and query are folded the same way: Unicode NFD with combining diacritics dropped (é → e), lowercase, and
- * punctuation or whitespace treated as separators. Labels also gain word starts at camelCase and letter/digit
- * boundaries ("WhatsApp" → whats·app, "Note8" → note·8). Tiers, best first: exact, label prefix, word-start prefix,
- * initials ("gm" → Google Maps), substring, in-order fuzzy subsequence, and one-typo word prefix for queries of four or
- * more characters. Keywords match in the exact to substring tiers, ranked below the label tier of the same kind.
+ * Labels and query are folded the same way: Unicode NFKD (ligatures and fullwidth forms become plain letters) with
+ * accents dropped (é → e, Arabic harakat, Hebrew points, tatweel), lowercase, a few letters spelled out (ł → l,
+ * ß → ss, æ → ae, ...), and punctuation or whitespace treated as separators. Labels also gain word starts at camelCase
+ * and letter/digit boundaries ("WhatsApp" → whats·app, "Note8" → note·8).
  *
- * Normalised forms are computed once here, so [search] does no per-candidate allocation on its common paths. An
- * instance is immutable and safe to share between threads.
+ * Tiers, best first: exact, label prefix, word-start prefix, initials ("gm" → Google Maps), substring, in-order fuzzy
+ * subsequence, and one-typo word prefix (same first letter) for queries of four or more characters. A one-letter query
+ * only matches the exact, prefix and word-start tiers, unless it is a Han, kana or Hangul character, which is a word
+ * on its own and also matches as a substring. Keywords match queries of three or more characters, in the exact
+ * to substring tiers, and always rank below every label match; the package name words every app shares (com,
+ * android, google, ...) are ignored. Queries are cut to 64 characters, and fuzzy and typo matching look at the first
+ * 128 characters of a label.
+ *
+ * Normalised forms are computed once here, so [search] does little per-candidate allocation. An instance is immutable
+ * and safe to share between threads.
  */
 class AppSearch<T>(candidates: List<Candidate<T>>) {
     private class Entry<T>(val candidate: Candidate<T>, val label: Folded, val keywords: List<Folded>)
 
     private val entries: List<Entry<T>> = candidates.map { c ->
-        Entry(c, fold(c.label, splitWords = true), c.keywords.map { fold(it, splitWords = true) }.filter { it.text.isNotEmpty() })
+        val keywords = c.keywords.map { k ->
+            fold(k.split(NON_WORD).filterNot { it.lowercase() in STOP_WORDS }.joinToString(" "), splitWords = true)
+        }
+        Entry(c, fold(c.label, splitWords = true, graphemes = true), keywords.filter { it.text.isNotEmpty() })
     }
-    private val maxLength = entries.maxOfOrNull { it.label.text.length } ?: 0
+    private val scanLength = minOf(entries.maxOfOrNull { it.label.text.length } ?: 0, MAX_SCAN)
 
     /** The best [limit] matches for [query], best first; empty for a blank query. */
     fun search(query: String, limit: Int = 50): List<Match<T>> {
         if (limit <= 0) return emptyList()
-        val q = fold(query, splitWords = false)
+        val cut = if (query.length <= MAX_QUERY) MAX_QUERY else MAX_QUERY - (if (query[MAX_QUERY - 1].isHighSurrogate()) 1 else 0)
+        val q = fold(query.take(cut), splitWords = false)
         if (q.text.isEmpty()) return emptyList()
         val tokens = q.words()
-        val scratch = Scratch(minOf(q.text.length, maxLength + 1), maxLength) // longer queries match nothing
+        val scratch = Scratch(minOf(q.text.length, scanLength + 1), scanLength) // longer queries match nothing
         val found = ArrayList<Pair<Entry<T>, Match<T>>>()
         for (e in entries) {
             val hit = matchLabel(e.label, q.text, tokens, scratch)
             var best = hit?.let { Match(e.candidate.value, it.score, e.label.toOriginal(it.positions)) }
-            if (best != null && best.score >= EXACT - KEYWORD_PENALTY) { found += e to best; continue }
-            for (k in e.keywords) {
-                val score = matchKeyword(k, q.text, tokens) ?: continue
-                if (best == null || score > best.score) best = Match(e.candidate.value, score, emptyList())
+            if (best == null && q.text.length >= KEYWORD_MIN_LENGTH) {
+                val score = e.keywords.maxOfOrNull { matchKeyword(it, q.text, tokens) ?: 0 } ?: 0
+                if (score > 0) best = Match(e.candidate.value, score, emptyList())
             }
             if (best != null) found += e to best
         }
@@ -70,23 +82,25 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
         if (t == q) return Hit(EXACT, intArrayOf(0, q.length))
         if (t.startsWith(q)) return Hit(PREFIX, intArrayOf(0, q.length))
         wordPrefix(l, q, tokens)?.let { return it }
+        if (q.length < 2 && !isWholeWord(q[0])) return null
         initials(l, q)?.let { return it }
         val at = t.indexOf(q)
-        if (at >= 0) return Hit(SUBSTRING - at.coerceAtMost(MAX_ADJUST), intArrayOf(at, at + q.length))
+        if (at >= 0) return Hit(score(SUBSTRING, at), intArrayOf(at, at + q.length))
         fuzzy(l, q, s)?.let { return it }
         return if (q.length >= TYPO_MIN_LENGTH) typo(l, q, s) else null
     }
 
+    /** A keyword hit scores in its own band below every label tier: exact, then prefix, word prefix, substring. */
     private fun matchKeyword(k: Folded, q: String, tokens: List<String>): Int? {
         val t = k.text
-        val tier = when {
-            t == q -> EXACT
-            t.startsWith(q) -> PREFIX
-            wordPrefix(k, q, tokens) != null -> WORD_PREFIX
-            q.length >= 2 && t.contains(q) -> SUBSTRING
+        val rank = when {
+            t == q -> 0
+            t.startsWith(q) -> 1
+            wordPrefix(k, q, tokens) != null -> 2
+            t.contains(q) -> 3
             else -> return null
         }
-        return tier - KEYWORD_PENALTY
+        return KEYWORD - rank * 10
     }
 
     /** The query (or each of its words, in order) starts a word of the label. */
@@ -94,7 +108,7 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
         val t = l.text
         for (i in l.starts.indices) {
             val start = l.starts[i]
-            if (t.startsWith(q, start)) return Hit(WORD_PREFIX - i.coerceAtMost(MAX_ADJUST), intArrayOf(start, start + q.length))
+            if (t.startsWith(q, start)) return Hit(score(WORD_PREFIX, i), intArrayOf(start, start + q.length))
         }
         if (tokens.size < 2) return null
         val positions = IntArray(tokens.size * 2)
@@ -107,7 +121,7 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
             positions[2 * n + 1] = l.starts[word] + token.length
             from = positions[2 * n + 1]
         }
-        return Hit(WORD_PREFIX - MULTI_WORD_PENALTY, positions)
+        return Hit(score(WORD_PREFIX, MULTI_WORD_PENALTY), positions)
     }
 
     /** Each query character is the first letter of a word, in order ("gm" → Google Maps, "yt" → YouTube). */
@@ -123,7 +137,7 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
             word++
         }
         val skipped = word - q.length
-        return Hit(INITIALS - (skipped * 5).coerceAtMost(MAX_ADJUST), positions)
+        return Hit(score(INITIALS, skipped * 5), positions)
     }
 
     /**
@@ -133,9 +147,9 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
      */
     private fun fuzzy(l: Folded, q: String, s: Scratch): Hit? {
         val t = l.text
-        val n = t.length
+        val n = minOf(t.length, MAX_SCAN)
         val m = q.length
-        if (m < 2 || m > n || !isSubsequence(q, t)) return null
+        if (m < 2 || m > n || !isSubsequence(q, t, n)) return null
         val prev = s.prev
         val cur = s.cur
         val parent = s.parent
@@ -167,18 +181,19 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
         val span = at[m - 1] - at[0] + 1
         val runsStartWords = (0 until m).all { i -> (i > 0 && at[i - 1] == at[i] - 1) || l.isStart(at[i]) }
         if (span > m * 3 && !(m >= 4 && runsStartWords)) return null
-        val quality = prev[end] - m * (WORD_BONUS + RUN_BONUS)
-        return Hit(FUZZY + MAX_ADJUST + quality.coerceAtLeast(-MAX_ADJUST), runs(at))
+        return Hit(score(FUZZY, m * (WORD_BONUS + RUN_BONUS) - prev[end]), runs(at))
     }
 
-    /** The query is within one edit (insert, delete, substitute or swap) of a prefix of some word. */
+    /** The query is within one edit (insert, delete, substitute or swap) of a prefix of some word, first letter kept. */
     private fun typo(l: Folded, q: String, s: Scratch): Hit? {
         val t = l.text
+        val n = minOf(t.length, MAX_SCAN)
         val m = q.length
         for (w in l.starts.indices) {
             val start = l.starts[w]
-            val cols = minOf(m + 1, t.length - start)
-            if (cols < m - 1) continue
+            if (start >= n) break
+            val cols = minOf(m + 1, n - start)
+            if (cols < m - 1 || t[start] != q[0]) continue
             val d = s.dist
             val width = cols + 1
             for (j in 0..cols) d[j] = j
@@ -204,13 +219,23 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
         return null
     }
 
-    private fun typoHit(word: Int, start: Int, length: Int) = Hit(TYPO - word.coerceAtMost(MAX_ADJUST), intArrayOf(start, start + length))
+    private fun typoHit(word: Int, start: Int, length: Int) = Hit(score(TYPO, word), intArrayOf(start, start + length))
+
+    /** A score in [tier]'s band: [penalty] is clamped so it never reaches the band below. */
+    private fun score(tier: Int, penalty: Int) = tier - penalty.coerceIn(0, MAX_ADJUST)
 
     private fun bonus(l: Folded, j: Int) = if (l.isStart(j)) WORD_BONUS else 0
 
-    private fun isSubsequence(q: String, t: String): Boolean {
+    /** Han, kana and Hangul characters stand for whole words or syllables, so one of them may match mid-label. */
+    private fun isWholeWord(c: Char) = when (Character.UnicodeScript.of(c.code)) {
+        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL -> true
+        else -> false
+    }
+
+    private fun isSubsequence(q: String, t: String, n: Int): Boolean {
         var i = 0
-        for (c in t) if (c == q[i] && ++i == q.length) return true
+        for (j in 0 until n) if (t[j] == q[i] && ++i == q.length) return true
         return false
     }
 
@@ -237,14 +262,19 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
         const val WORD_PREFIX = 800
         const val INITIALS = 700
         const val SUBSTRING = 600
-        const val FUZZY = 400
-        const val TYPO = 300
+        const val FUZZY = 500
+        const val TYPO = 400
+        const val KEYWORD = 300
 
-        /** Adjustments within a tier stay below this, so tiers never overlap. */
+        /** Each tier scores in (tier - 100, tier]: penalties are clamped to this, so tiers never overlap. */
         const val MAX_ADJUST = 99
         const val MULTI_WORD_PENALTY = 50
-        const val KEYWORD_PENALTY = 450
         const val TYPO_MIN_LENGTH = 4
+        const val KEYWORD_MIN_LENGTH = 3
+        const val MAX_QUERY = 64
+        const val MAX_SCAN = 128
+        val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+        val STOP_WORDS = setOf("com", "org", "net", "android", "google", "app", "apps")
         const val WORD_BONUS = 6
         const val RUN_BONUS = 4
         const val NONE = Int.MIN_VALUE / 4
@@ -255,7 +285,14 @@ class AppSearch<T>(candidates: List<Candidate<T>>) {
  * Folded [text] for matching: one entry per folded character, with [srcStart]/[srcEnd] (exclusive) giving the original
  * characters it came from, and [starts] the indices that begin a word.
  */
-internal class Folded(val text: String, private val srcStart: IntArray, private val srcEnd: IntArray, val starts: IntArray) {
+internal class Folded(
+    val text: String,
+    private val srcStart: IntArray,
+    private val srcEnd: IntArray,
+    val starts: IntArray,
+    /** Grapheme boundaries of the original text (length + 1 flags), or null when every character is its own grapheme. */
+    private val graphemes: BooleanArray? = null,
+) {
     private val startFlags = BooleanArray(text.length).also { f -> starts.forEach { f[it] = true } }
 
     fun isStart(i: Int) = startFlags[i]
@@ -263,16 +300,22 @@ internal class Folded(val text: String, private val srcStart: IntArray, private 
     /** The words between word starts, e.g. the separate words of a query. */
     fun words(): List<String> = starts.indices.map { i -> text.substring(starts[i], if (i + 1 < starts.size) starts[i + 1] else text.length) }
 
-    /** Maps folded [start, end) pairs to inclusive ranges of the original text, merging neighbours. */
+    /** Maps folded [start, end) pairs to inclusive ranges of the original text, whole graphemes, merging neighbours. */
     fun toOriginal(positions: IntArray): List<IntRange> {
         val out = ArrayList<IntRange>()
         for (p in positions.indices step 2) {
             for (k in positions[p] until positions[p + 1]) {
+                var from = srcStart[k]
+                var to = srcEnd[k]
+                if (graphemes != null) {
+                    while (!graphemes[from]) from--
+                    while (!graphemes[to]) to++
+                }
                 val last = out.lastOrNull()
-                if (last != null && srcStart[k] <= last.last + 1) {
-                    if (srcEnd[k] - 1 > last.last) out[out.size - 1] = last.first until srcEnd[k]
+                if (last != null && from <= last.last + 1) {
+                    if (to - 1 > last.last) out[out.size - 1] = last.first until to
                 } else {
-                    out += srcStart[k] until srcEnd[k]
+                    out += from until to
                 }
             }
         }
@@ -282,9 +325,9 @@ internal class Folded(val text: String, private val srcStart: IntArray, private 
 
 /**
  * Folds [s] for matching (see [AppSearch]). With [splitWords], camelCase and letter/digit boundaries also start words;
- * otherwise only separators do.
+ * otherwise only separators do. With [graphemes], highlight ranges are widened to whole graphemes.
  */
-internal fun fold(s: String, splitWords: Boolean): Folded {
+internal fun fold(s: String, splitWords: Boolean, graphemes: Boolean = false): Folded {
     val text = StringBuilder(s.length)
     var srcStart = IntArray(s.length + 4)
     var srcEnd = IntArray(s.length + 4)
@@ -307,15 +350,28 @@ internal fun fold(s: String, splitWords: Boolean): Folded {
                 val nextKind = if (next < s.length) kindOf(s.codePointAt(next)) else Kind.SEPARATOR
                 if (prevKind == Kind.SEPARATOR || splitWords && isBoundary(prevKind, kind, nextKind)) starts += before
             }
-            // A dropped diacritic is highlighted with the letter it belongs to.
-            if (text.length == before && before > 0 && srcEnd[before - 1] == i) srcEnd[before - 1] = next
-            if (kind != Kind.MARK) prevKind = kind
+            if (text.length == before) {
+                // A dropped accent is highlighted with the letter it belongs to.
+                if (before > 0 && srcEnd[before - 1] == i) srcEnd[before - 1] = next
+            } else if (kind != Kind.MARK) {
+                prevKind = kind
+            }
         } else {
             prevKind = Kind.SEPARATOR
         }
         i = next
     }
-    return Folded(text.toString(), srcStart.copyOf(text.length), srcEnd.copyOf(text.length), starts.toIntArray())
+    val clusters = if (graphemes && s.any { it.code >= 0x300 }) graphemeBoundaries(s) else null
+    return Folded(text.toString(), srcStart.copyOf(text.length), srcEnd.copyOf(text.length), starts.toIntArray(), clusters)
+}
+
+private fun graphemeBoundaries(s: String): BooleanArray {
+    val flags = BooleanArray(s.length + 1)
+    val it = BreakIterator.getCharacterInstance(Locale.ROOT)
+    it.setText(s)
+    var b = it.first()
+    while (b != BreakIterator.DONE) { flags[b] = true; b = it.next() }
+    return flags
 }
 
 private enum class Kind { SEPARATOR, LOWER, UPPER, DIGIT, OTHER_LETTER, MARK }
@@ -342,23 +398,43 @@ private fun isMark(cp: Int): Boolean = when (Character.getType(cp).toByte()) {
     else -> false
 }
 
-/** Combining diacritics that are dropped (é → e). Marks of scripts such as Devanagari are kept: they are letters there. */
-private fun isDiacritic(cp: Int): Boolean =
-    cp in 0x0300..0x036F || cp in 0x1AB0..0x1AFF || cp in 0x1DC0..0x1DFF || cp in 0x20D0..0x20FF || cp in 0xFE20..0xFE2F
+/**
+ * Accents that are dropped: combining diacritics (é → e), Arabic harakat and tatweel, Hebrew points. Marks of scripts
+ * such as Devanagari are kept: they are letters there.
+ */
+private fun isAccent(cp: Int): Boolean =
+    cp in 0x0300..0x036F || cp in 0x1AB0..0x1AFF || cp in 0x1DC0..0x1DFF || cp in 0x20D0..0x20FF || cp in 0xFE20..0xFE2F ||
+        cp in 0x064B..0x065F || cp == 0x0670 || cp == 0x0640 || cp in 0x0591..0x05C7
+
+/** Letters NFKD leaves alone that people type as plain Latin. */
+private fun spelledOut(lower: Int): String? = when (lower) {
+    'ı'.code -> "i"
+    'ł'.code -> "l"
+    'ø'.code -> "o"
+    'đ'.code -> "d"
+    'ß'.code -> "ss"
+    'æ'.code -> "ae"
+    'œ'.code -> "oe"
+    'þ'.code -> "th"
+    else -> null
+}
 
 private fun appendFolded(out: StringBuilder, cp: Int) {
     if (cp < 0x80) {
         out.append(if (cp in 'A'.code..'Z'.code) (cp + 32).toChar() else cp.toChar())
         return
     }
-    if (isDiacritic(cp)) return
-    val decomposed = Normalizer.normalize(String(Character.toChars(cp)), Normalizer.Form.NFD)
-    val kept = StringBuilder(decomposed.length)
+    if (isAccent(cp)) return
+    val decomposed = Normalizer.normalize(String(Character.toChars(cp)), Normalizer.Form.NFKD)
+    val kept = StringBuilder(decomposed.length + 1)
     var i = 0
     while (i < decomposed.length) {
         val c = decomposed.codePointAt(i)
-        if (!isDiacritic(c)) kept.appendCodePoint(Character.toLowerCase(c))
         i += Character.charCount(c)
+        if (isAccent(c) || kindOf(c) == Kind.SEPARATOR) continue // e.g. the spaces inside a ligature such as U+FDFA
+        val lower = Character.toLowerCase(c)
+        val spelled = spelledOut(lower)
+        if (spelled != null) kept.append(spelled) else kept.appendCodePoint(lower)
     }
     // Recompose what is left so, for example, Hangul syllables stay whole.
     out.append(if (kept.length > 1) Normalizer.normalize(kept, Normalizer.Form.NFC) else kept)

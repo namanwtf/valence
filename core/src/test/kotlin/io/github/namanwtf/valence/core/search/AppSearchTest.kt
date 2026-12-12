@@ -92,7 +92,7 @@ class AppSearchTest {
         val s = AppSearch(listOf("हिन्दी समाचार", "微信", "支付宝", "カメラ", "카카오톡").map { Candidate(it, value = it) })
         assertEquals(listOf("हिन्दी समाचार"), labels("समाचार", s))
         assertEquals(listOf("हिन्दी समाचार"), labels("न्दी", s))
-        assertEquals(listOf("微信"), labels("信", s))
+        assertEquals(listOf("微信"), labels("信", s)) // one ideograph is a word: it still matches mid-label
         assertEquals(listOf("支付宝"), labels("付宝", s))
         assertEquals(listOf("カメラ"), labels("メラ", s))
         assertEquals(listOf("카카오톡"), labels("오톡", s))
@@ -106,7 +106,8 @@ class AppSearchTest {
                 Candidate("Dandroid Player", value = "dandroid"),
             ),
         )
-        assertEquals(listOf("auto", "dandroid", "maps"), s.search("android").map { it.value })
+        assertEquals(listOf("auto", "dandroid"), s.search("android").map { it.value }) // "android" is no keyword word
+        assertEquals(listOf("maps"), s.search("maps").map { it.value })
         val hit = s.search("gearhead").single()
         assertEquals("auto", hit.value)
         assertEquals(emptyList(), hit.ranges)
@@ -161,5 +162,61 @@ class AppSearchTest {
         println("AppSearch: %.3f ms per query over 500 candidates (%d matches)".format(averageMs, found))
         assertTrue(found > 0)
         assertTrue(averageMs < 20.0, "average $averageMs ms per query")
+    }
+
+    private fun score(label: String, query: String) =
+        AppSearch(listOf(Candidate(label, value = label))).search(query).singleOrNull()?.score ?: 0
+
+    @Test fun shortQueriesDoNotFlood() {
+        val s = AppSearch(
+            listOf(
+                Candidate("Phone", listOf("com.android.dialer"), "phone"),
+                Candidate("Music", value = "music"),
+                Candidate("Camera", value = "camera"),
+            ),
+        )
+        assertEquals(listOf("camera"), s.search("c").map { it.value }) // no keyword "com", no substring "music"
+        assertEquals(emptyList(), s.search("di")) // keywords need three characters
+        assertEquals(listOf("phone"), s.search("dial").map { it.value })
+        assertEquals(emptyList(), s.search("android")) // a package name word every app shares
+        assertEquals(emptyList(), s.search("com"))
+    }
+
+    @Test fun compatibilityAndLetterFolding() {
+        assertTrue(score("Işık", "isik") >= 900)
+        assertTrue(score("Łódź", "lodz") >= 900)
+        assertTrue(score("Straße", "strasse") >= 900)
+        assertTrue(score("Oﬃce", "office") >= 900)
+        assertTrue(score("ＡＢＣ", "abc") >= 900)
+        assertTrue(score("Ærø Œuvre Þing Đà", "aero oeuvre thing da") >= 900)
+        assertTrue(score("مُحَمَّد", "محمد") >= 900) // harakat
+        assertTrue(score("عـربي", "عربي") >= 900) // tatweel
+        assertTrue(score("שָׁלוֹם", "שלום") >= 900) // Hebrew points
+        assertEquals(listOf(0..1), ranges("Oﬃce", "off")) // the ligature is one highlighted character
+    }
+
+    @Test fun keywordsNeverOutrankALabel() {
+        val s = AppSearch(listOf(Candidate("Zed", listOf("sertings"), "keyword"), Candidate("Settings", value = "label")))
+        assertEquals(listOf("label", "keyword"), s.search("sertings").map { it.value }) // label typo beats keyword exact
+    }
+
+    @Test fun typoKeepsTheFirstLetter() {
+        val s = AppSearch(listOf(Candidate("Camera", value = 1), Candidate("Games", value = 2)))
+        assertEquals(listOf(2), s.search("game").map { it.value })
+        assertEquals(listOf(1), s.search("cmaera").map { it.value })
+    }
+
+    @Test fun longQueriesAndLabelsAreCapped() {
+        val long = "x".repeat(64)
+        assertEquals(1000, score(long, "x".repeat(10_000))) // the query is cut to 64 characters
+        val label = "q" + "z".repeat(200) + " word"
+        assertEquals(0, score(label, "wrd")) // fuzzy and typo look at the first 128 characters only
+        assertEquals(0, score(label, "wodr"))
+        assertTrue(score(label, "wor") >= 700)
+    }
+
+    @Test fun highlightsWholeGraphemes() {
+        assertEquals(listOf(7..9), ranges("हिन्दी समाचार", "सम")) // मा is one grapheme
+        assertEquals(listOf(0..1), ranges("e\u0301clair", "e"))
     }
 }
