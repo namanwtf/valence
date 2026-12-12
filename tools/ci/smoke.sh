@@ -97,7 +97,7 @@ center() { python3 - "$out/$1.xml" "$2" <<'PY'
 import re, sys
 xml, desc = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2]
 for node in re.findall(r"<node [^>]*>", xml):
-    if f'content-desc="{desc}"' in node:
+    if f'content-desc="{desc}"' in node or f' text="{desc}"' in node:
         x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
@@ -109,12 +109,21 @@ adb shell input keyevent KEYCODE_HOME
 for _ in 1 2 3 4 5; do
   sleep 2
   dump ready
-  has ready "Valence home" && break
+  # the first-run compatibility report, a dialog over the home screen, counts as drawn too
+  { has ready "Valence home" || grep -q 'text="Got it"' "$out/ready.xml"; } && break
 done
-has ready "Valence home" || fail "the home screen was not drawn after Home"
+{ has ready "Valence home" || grep -q 'text="Got it"' "$out/ready.xml"; } || fail "the home screen was not drawn after Home"
 sleep 1
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
 w="${size% *}"; h="${size#* }"
+# the first time Valence is home it shows what works on this phone, once
+dump firstrun
+if grep -q 'text="Got it"' "$out/firstrun.xml"; then
+  shot compat
+  adb shell input tap $(center firstrun 'Got it')
+  sleep 2
+  echo "compatibility report shown"
+fi
 adb shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 250
 sleep 2
 dump drawer

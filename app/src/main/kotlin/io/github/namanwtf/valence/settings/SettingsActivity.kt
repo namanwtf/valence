@@ -41,7 +41,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.valence.BuildConfig
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.data.IconShape
+import io.github.namanwtf.valence.core.compat.Compat
 import io.github.namanwtf.valence.graph
+import io.github.namanwtf.valence.home.PhoneCheck
+import io.github.namanwtf.valence.ui.CompatLines
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
 
 /** Valence's settings: how the home screen looks, what the gestures do, hidden apps, the Now page, and what Valence never does. */
@@ -132,6 +135,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         TextButton(onClick = { update { it.copy(hiddenApps = it.hiddenApps - app.key.toString()) } }) { Text("Show") }
                     }
                 }
+            }
+
+            item { Section("This phone") }
+            item {
+                val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
+                val f = facts
+                if (f == null) Note("Open the home screen once, then come back: the check reads what the home screen sees.")
+                else CompatLines(Compat.report(f), Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }
 
             item { Section("Privacy") }
