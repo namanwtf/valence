@@ -49,16 +49,23 @@ class AppFilter internal constructor(
          * Parsing takes time linear in the input, but callers should still cap the input (8 MB is far more than any real
          * pack needs) and parse off the main thread.
          */
-        fun parse(xml: String): AppFilter {
+        fun parse(xml: String): AppFilter = fromElements(scanTags(xml).map { it.name to it.attributes })
+
+        /**
+         * Builds the model from elements already read by another parser (the compiled `res/xml/appfilter.xml`, read with
+         * Android's `XmlResourceParser`): each a tag name and its attributes. Names are matched without regard to case, and
+         * the same rules as [parse] apply to the values.
+         */
+        fun fromElements(elements: Sequence<Pair<String, Map<String, String>>>): AppFilter {
             val drawables = LinkedHashMap<String, String>()
             val calendars = LinkedHashMap<String, String>()
             val backs = ArrayList<String>()
             var mask: String? = null
             var upon: String? = null
             var scale: Float? = null
-            for (tag in scanTags(xml)) {
-                val a = tag.attributes
-                when (tag.name) {
+            for ((name, attributes) in elements) {
+                val a = if (attributes.keys.all { it == it.lowercase() }) attributes else attributes.mapKeys { it.key.lowercase() }
+                when (name.lowercase()) {
                     "item" -> {
                         val component = a["component"]?.let(::flatten) ?: continue
                         val drawable = a["drawable"]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
