@@ -44,6 +44,8 @@ class CalculatorTest {
         // phone numbers and dates
         assertNull(calc("555-1234"))
         assertNull(calc("2024-12-12"))
+        assertNull(calc("555-123-4567"))
+        assertNull(calc("12/12/2024"))
         // a power too large to work out is not wrapped around to a small one
         assertNull(calc("2^4294967296"))
         assertNull(calc("2^4294967297"))
@@ -62,5 +64,11 @@ class CalculatorTest {
         assertEquals("1.152921505e18", calc("2^60"))
         assertEquals("3.333333333e-11", calc("1/30000000000"))
         assertEquals("7", calc("10-3"))
+        // ordinary subtractions are worked out, large numbers included
+        assertEquals("500", calc("2000-1500"))
+        assertEquals("999", calc("1000-1"))
+        assertEquals("36", calc("2026-1990"))
+        assertEquals("-995", calc("5-1000"))
+        assertEquals("3", calc("12/4"))
     }
 }

@@ -13,6 +13,12 @@ object Calculator {
     private val math = MathContext(20, RoundingMode.HALF_EVEN)
     private const val MAX_LENGTH = 120
     private const val MAX_POWER = 999
+    private val PHONE_OR_DATE = listOf(
+        Regex("\\d{3}-\\d{4}"),
+        Regex("\\d{3}-\\d{3}-\\d{4}"),
+        Regex("\\d{4}-\\d{2}-\\d{2}"),
+        Regex("\\d{1,2}/\\d{1,2}/\\d{2,4}"),
+    )
 
     /** The result of [query] as text ("84", "0.333333333333"), or null if it is not a sum this can work out. */
     fun evaluate(query: String): String? {
@@ -22,8 +28,9 @@ object Calculator {
             .replace(Regex("(?i)\\s*%\\s*of\\s*"), "%of")
         // a sum has an operator between two numbers: a lone number, or a word with an x in it, is not one
         if (!Regex("[0-9.)%]\\s*([-+*/^xX]|%of)\\s*[-(0-9.]").containsMatchIn(text)) return null
-        // a phone number or a date ("555-1234", "2024-12-12") is not a sum
-        if (Regex("^\\d+(-\\d+){2,}$|^\\d+-\\d{4,}$|^\\d{4,}-\\d+$").matches(text)) return null
+        // a phone number or a date written the usual way ("555-1234", "555-123-4567", "2024-12-12", "12/12/2024") is not a
+        // sum; any other subtraction or division is ("2000-1500", "12/4")
+        if (PHONE_OR_DATE.any { it.matches(text) }) return null
         val tokens = tokenize(text) ?: return null
         val parser = Parser(tokens)
         val value = runCatching { parser.expression() }.getOrNull() ?: return null
