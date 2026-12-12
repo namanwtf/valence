@@ -76,6 +76,9 @@ class NowModel(
     /** Changes with each refresh and stop: a page asked for before it is not applied after it. */
     private var feedEpoch = 0
 
+    /** Changes with each stop only: a picture read before the screen went off is not kept (a refresh keeps pictures). */
+    private var stops = 0
+
     /** The source the last refresh found, for the pages and pictures after it (null until then). It binds only while [active]. */
     private var lastSource: NowSource? = null
 
@@ -210,12 +213,12 @@ class NowModel(
         val att = FeedRules.picture(item) ?: return null
         pictures.get(att.uri)?.let { return it }
         shown.first { it }
-        val epoch = feedEpoch
+        val epoch = stops
         val src = lastSource ?: return null
         return reading.withPermit {
             pictures.get(att.uri) ?: run {
                 // left or stopped while waiting for a turn: the next round asks again
-                if (!shown.value || epoch != feedEpoch) return@run null
+                if (!shown.value || epoch != stops) return@run null
                 val bytes = try {
                     src.picture(att.uri, FeedRules.MAX_IMAGE_BYTES)
                 } catch (e: CancellationException) {
@@ -223,8 +226,8 @@ class NowModel(
                 } catch (e: Exception) {
                     null
                 } ?: return@run null
-                if (epoch != feedEpoch) return@run null // the screen went off meanwhile: not kept
-                withContext(Dispatchers.Default) { decodeScaled(bytes, width, height) }?.takeIf { epoch == feedEpoch }?.also { pictures.put(att.uri, it) }
+                if (epoch != stops) return@run null // the screen went off meanwhile: not kept
+                withContext(Dispatchers.Default) { decodeScaled(bytes, width, height) }?.takeIf { epoch == stops }?.also { pictures.put(att.uri, it) }
             }
         }
     }
@@ -251,6 +254,7 @@ class NowModel(
         active = false
         shown.value = false
         feedEpoch += 1
+        stops += 1
         draining = draining.filter { it.isActive } + listOfNotNull(job, feedJob)
         draining.forEach { it.cancel() }
         job = null
