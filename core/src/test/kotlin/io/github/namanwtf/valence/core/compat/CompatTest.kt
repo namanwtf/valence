@@ -16,9 +16,31 @@ class CompatTest {
     }
 
     @Test
+    fun thePhonesOwnSettingWinsOverTheInsets() {
+        val buttons = phone.copy(navBarBottomDp = 48f, tappableBottomDp = 48f)
+        assertEquals(Navigation.GESTURES, Compat.navigation(buttons.copy(navigationMode = Compat.NAV_MODE_GESTURES)))
+        assertEquals(Navigation.BUTTONS, Compat.navigation(phone.copy(navigationMode = Compat.NAV_MODE_THREE_BUTTONS)))
+        assertEquals(Navigation.BUTTONS, Compat.navigation(phone.copy(navigationMode = Compat.NAV_MODE_TWO_BUTTONS)))
+        assertEquals(Navigation.GESTURES, Compat.navigation(buttons.copy(navigationMode = 7, tappableBottomDp = 0f)))
+    }
+
+    @Test
+    fun anUnfoldedTaskbarUnderGesturesIsNotCalledButtons() {
+        val fold = phone.copy(largeScreen = true, navBarBottomDp = 56f, tappableBottomDp = 56f, navigationMode = Compat.NAV_MODE_GESTURES)
+        assertEquals(Navigation.GESTURES, Compat.navigation(fold))
+        assertTrue(Compat.report(fold).any { it.topic == "Gestures" })
+        assertFalse(Compat.report(fold).any { it.finding.startsWith("Button navigation") })
+        // the setting unread: a taskbar alone does not say which navigation is on
+        val unknown = fold.copy(navigationMode = Compat.NAV_MODE_UNKNOWN)
+        assertEquals(Navigation.UNKNOWN, Compat.navigation(unknown))
+        assertTrue(Compat.report(unknown).single { it.topic == "Navigation" }.finding.contains("did not say"))
+    }
+
+    @Test
     fun taskbarOnlyOnLargeScreensWithATallTappableBar() {
         val fold = phone.copy(largeScreen = true, navBarBottomDp = 56f, tappableBottomDp = 56f)
         assertTrue(Compat.taskbarShown(fold))
+        assertEquals(Navigation.UNKNOWN, Compat.navigation(fold))
         assertFalse(Compat.taskbarShown(fold.copy(largeScreen = false)))
         assertFalse(Compat.taskbarShown(fold.copy(tappableBottomDp = 0f, navBarBottomDp = 24f)))
     }

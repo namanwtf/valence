@@ -120,14 +120,35 @@ done
 sleep 1
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
 w="${size% *}"; h="${size#* }"
-# the first time Valence is home it shows what works on this phone, once
-dump firstrun
-if grep -q 'text="Got it"' "$out/firstrun.xml"; then
-  shot compat
-  adb shell input tap $(center firstrun 'Got it')
-  sleep 2
-  echo "compatibility report shown"
-fi
+# The first time Valence is home it shows what works on this phone, as a dialog, until "Got it" is tapped. It can come a
+# moment after the home screen (it waits for the window's insets), so look a few times; if an earlier screen showed it, it
+# must be found and dismissed here.
+expect_report=0
+grep -q 'text="Got it"' "$out/home.xml" "$out/ready.xml" 2>/dev/null && expect_report=1
+report=absent
+for try in 1 2 3 4 5 6; do
+  dump firstrun
+  if grep -q 'text="Got it"' "$out/firstrun.xml"; then
+    [ "$report" = shown ] || shot compat
+    report=shown
+    xy="$(center firstrun 'Got it')"
+    [ -n "$xy" ] || fail "the compatibility report is on screen but its 'Got it' button could not be found"
+    adb shell input tap $xy
+    sleep 2
+  elif [ "$report" = shown ]; then
+    report=dismissed
+    break
+  elif [ "$expect_report" = 0 ] && [ "$try" -ge 2 ]; then
+    break
+  else
+    sleep 2
+  fi
+done
+case "$report" in
+  dismissed) echo "compatibility report shown and dismissed" ;;
+  shown) fail "the compatibility report did not go away when 'Got it' was tapped" ;;
+  absent) [ "$expect_report" = 0 ] || fail "the compatibility report was on screen earlier but could not be found to dismiss" ;;
+esac
 adb shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 250
 sleep 2
 dump drawer

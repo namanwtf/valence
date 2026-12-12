@@ -20,6 +20,11 @@ data class PhoneFacts(
     val tappableBottomDp: Float,
     /** Whether Valence is the default home app. */
     val isDefaultHome: Boolean,
+    /**
+     * The phone's own navigation setting (`Settings.Secure` "navigation_mode": 0 three buttons, 1 two buttons, 2 gestures),
+     * or [Compat.NAV_MODE_UNKNOWN] when the phone does not say.
+     */
+    val navigationMode: Int = Compat.NAV_MODE_UNKNOWN,
 )
 
 enum class Level { OK, LIMITED, ACTION, INFO }
@@ -35,10 +40,24 @@ object Compat {
     /** A taskbar is at least this tall; a gesture handle is far shorter. */
     const val TASKBAR_MIN_DP = 40f
 
-    fun navigation(f: PhoneFacts): Navigation = when {
-        f.navBarBottomDp <= 0f -> Navigation.UNKNOWN
-        f.tappableBottomDp > 0f -> Navigation.BUTTONS
-        else -> Navigation.GESTURES
+    const val NAV_MODE_UNKNOWN = -1
+    const val NAV_MODE_THREE_BUTTONS = 0
+    const val NAV_MODE_TWO_BUTTONS = 1
+    const val NAV_MODE_GESTURES = 2
+
+    /**
+     * The phone's navigation setting when it says; else a guess from the insets, made only where they cannot mislead: a
+     * persistent taskbar is tappable under gesture navigation too, so with a taskbar and no setting the answer is UNKNOWN.
+     */
+    fun navigation(f: PhoneFacts): Navigation = when (f.navigationMode) {
+        NAV_MODE_THREE_BUTTONS, NAV_MODE_TWO_BUTTONS -> Navigation.BUTTONS
+        NAV_MODE_GESTURES -> Navigation.GESTURES
+        else -> when {
+            f.navBarBottomDp <= 0f -> Navigation.UNKNOWN
+            f.tappableBottomDp <= 0f -> Navigation.GESTURES
+            taskbarShown(f) -> Navigation.UNKNOWN
+            else -> Navigation.BUTTONS
+        }
     }
 
     /** A taskbar is shown on the home screen: a large screen with a tall, tappable bar at the bottom. */
@@ -65,7 +84,13 @@ object Compat {
                 ),
             )
             Navigation.BUTTONS -> add(CompatLine("Navigation", Level.OK, "Button navigation is on. Home, back and recent apps work as usual."))
-            Navigation.UNKNOWN -> add(CompatLine("Navigation", Level.INFO, "No navigation bar was seen at the bottom of the screen."))
+            Navigation.UNKNOWN -> add(
+                CompatLine(
+                    "Navigation", Level.INFO,
+                    if (f.navBarBottomDp <= 0f) "No navigation bar was seen at the bottom of the screen."
+                    else "This phone did not say whether gestures or buttons are on.",
+                ),
+            )
         }
         add(
             CompatLine(
