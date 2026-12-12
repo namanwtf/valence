@@ -175,7 +175,9 @@ class HomeEdits(private val newId: () -> String) {
             val shown = out.screen(c).itemIds()
             for (id in shown) {
                 if (id !in seen) continue
-                val copy = out.items[id]?.withId(newId()) ?: continue
+                val item = out.items[id]
+                if (item == null || item is WidgetItem || item is UnknownItem) continue
+                val copy = item.withId(newId())
                 renames[id] = copy.id
                 out = out.copy(items = out.items + (copy.id to copy))
             }
@@ -185,11 +187,12 @@ class HomeEdits(private val newId: () -> String) {
         return out
     }
 
-    private fun Item.withId(id: String): Item? = when (this) {
+    private fun Item.withId(id: String): Item = when (this) {
         is AppItem -> copy(id = id)
         is ShortcutItem -> copy(id = id)
         is FolderItem -> copy(id = id)
-        is WidgetItem, is UnknownItem -> null
+        is WidgetItem -> copy(id = id)
+        is UnknownItem -> copy(id = id)
     }
 
     /** Replaces item ids on the pages and in the docks of [screens]: [ids] maps each old id to its new one. */
@@ -220,6 +223,59 @@ class HomeEdits(private val newId: () -> String) {
         }
         for (id in spill) layout = GridEngine.add(layout, id)
         return finish(doc.withScreen(screen, layout), screen)
+    }
+
+    /**
+     * Repairs a document read from a file, keeping all it can, so that it has no [GridEngine.problems]: each item takes the id
+     * of its key; a folder of one becomes its app and an empty one goes; ids that are no item go; an item outside the grid,
+     * overlapping one before it (in reading order) or shown twice is placed again from its own page; a widget in the dock goes
+     * onto the pages; then the pages are compacted (whole spreads on the inner screen) and items no screen shows are dropped.
+     * A consistent document as this app writes it comes back unchanged.
+     */
+    fun repair(doc: HomeDoc): HomeDoc {
+        var out = doc.copy(items = doc.items.mapValues { (key, item) -> if (item.id == key) item else item.withId(key) })
+        for (folder in out.items.values.filterIsInstance<FolderItem>()) {
+            val apps = folder.apps.distinct()
+            out = when (apps.size) {
+                0 -> out.copy(items = out.items - folder.id) // its places go below, as ids that are no item
+                1 -> unwrapFolder(out, folder.id, apps.single())
+                else -> if (apps == folder.apps) out else out.copy(items = out.items + (folder.id to folder.copy(apps = apps)))
+            }
+        }
+        for (c in ScreenClass.entries) out = out.withScreen(c, repaired(out.screen(c), out.items, c))
+        return prune(out)
+    }
+
+    private fun repaired(layout: ScreenLayout, items: Map<String, Item>, screen: ScreenClass): ScreenLayout {
+        val shown = HashSet<String>()
+        val keep = sortedSetOf<Int>() // indices into layout.placed, so that what is kept keeps its order
+        val again = mutableListOf<Placed>()
+        var kept = layout.copy(placed = emptyList(), dock = List(layout.dockSlots) { null })
+        val byReading = layout.placed.indices.sortedWith(compareBy({ layout.placed[it].cell.page }, { layout.placed[it].cell.row }, { layout.placed[it].cell.col }))
+        for (i in byReading) {
+            val p = layout.placed[i]
+            if (p.itemId !in items || !shown.add(p.itemId)) continue
+            if (p.cell.page in 0 until layout.pages && GridEngine.fits(kept, p.cell, p.span)) {
+                keep += i
+                kept = kept.copy(placed = kept.placed + p)
+            } else {
+                again += p
+            }
+        }
+        val dock = layout.dock.map { id -> id?.takeIf { it in items && shown.add(it) } }
+        dock.filterNotNull().filter { items[it] is WidgetItem }.mapTo(again) { Placed(it, Cell(0, 0, 0)) }
+        // no more pages than those in use, so that an absurd page count costs nothing
+        val pages = (kept.placed.maxOfOrNull { it.cell.page } ?: 0) + 1
+        kept = kept.copy(pages = pages, placed = keep.map { layout.placed[it] }, dock = dock.map { id -> id?.takeIf { items[it] !is WidgetItem } })
+        for (p in again) {
+            val span = when (val item = items[p.itemId]) {
+                is WidgetItem -> GridEngine.spanOf(item, screen, kept.grid, fallback = Span(2, 2))
+                is UnknownItem -> p.span // add clamps it to the grid
+                else -> Span()
+            }
+            kept = GridEngine.add(kept, p.itemId, span, p.cell.page.coerceIn(0, kept.pages))
+        }
+        return GridEngine.compact(kept, screen)
     }
 
     private fun finish(doc: HomeDoc, screen: ScreenClass): HomeDoc {

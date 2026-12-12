@@ -2,6 +2,7 @@ package io.github.namanwtf.valence.core
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -102,11 +103,30 @@ class SerializationTest {
         assertEquals(Cell(0, 3, 2), edited.screen(cover).find("x")!!.cell)
     }
 
-    @Test fun unknownScreenClassesAreIgnored() {
+    @Test fun unknownScreenClassesAreKeptAndWrittenBack() {
+        val wide = """{"grid":{"columns":8,"rows":4},"hinge":"none"}"""
         val newer = current
-            .replace("\"screens\":{", "\"screens\":{\"FLIP\":{\"shape\":\"round\"},")
-            .replace("\"spans\":{", "\"spans\":{\"FLIP\":{\"cols\":1},")
-        assertEquals(expected, decodeHomeDoc(newer))
+            .replace("\"screens\":{", "\"screens\":{\"WIDE\":$wide,")
+            .replace("\"spans\":{", "\"spans\":{\"WIDE\":{\"cols\":6,\"rows\":2},")
+        val d = assertNotNull(loadHomeDoc(newer))
+        assertEquals(mapOf("WIDE" to HomeJson.parseToJsonElement(wide)), d.unknownScreens)
+        assertEquals(expected.screens, d.screens)
+        val widget = d.items["w"] as WidgetItem
+        assertEquals(mapOf(cover to Span(4, 2)), widget.spans)
+        assertEquals(HomeJson.parseToJsonElement(newer), HomeJson.parseToJsonElement(encodeHomeDoc(d)))
+        // an edit keeps them
+        val resized = HomeEdits(counter()).resizeWidget(d, cover, "w", Span(3, 2))!!
+        assertEquals(d.unknownScreens, resized.unknownScreens)
+        assertEquals(widget.unknownSpans, (resized.items["w"] as WidgetItem).unknownSpans)
+    }
+
+    @Test fun anUnknownItemTakesTheIdOfItsKey() {
+        val newer = current
+            .replace("\"items\":{", "\"items\":{\"x\":{\"type\":\"stack\"},")
+            .replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",\"x\",\"s\",null]")
+        val d = assertNotNull(loadHomeDoc(newer))
+        assertEquals(UnknownItem("x", JsonObject(mapOf("type" to JsonPrimitive("stack")))), d.items["x"])
+        assertEquals("{\"type\":\"stack\"}", HomeJson.parseToJsonElement(encodeHomeDoc(d)).jsonObject["items"]!!.jsonObject["x"].toString())
     }
 
     @Test fun badSizesAreRepairedNotThrown() {
@@ -145,5 +165,76 @@ class SerializationTest {
         assertEquals(expected, d)
         assertEquals(d, json.decodeFromString(HomeDoc.serializer(), json.encodeToString(HomeDoc.serializer(), d)))
         assertIs<JsonObject>(json.parseToJsonElement(json.encodeToString(HomeDoc.serializer(), d)))
+    }
+
+    /** Loads [text], which must come out repaired: consistent, and as [check] wants it. */
+    private fun loadsRepaired(text: String, check: (HomeDoc) -> Unit = {}) {
+        assertTrue(GridEngine.problems(assertNotNull(decodeHomeDoc(text))).isNotEmpty(), "the file is broken as written")
+        val d = assertNotNull(loadHomeDoc(text, counter()))
+        assertEquals(emptyList(), GridEngine.problems(d))
+        check(d)
+    }
+
+    @Test fun loadingRepairsAFolderOfOne() = loadsRepaired(
+        current.replace(",{\"component\":\"com.example.app3/.Main\",\"user\":10}]", "]"),
+    ) { d ->
+        assertTrue(d.items.values.none { it is FolderItem })
+        val app = d.items.values.single { it is AppItem && it.app == AppKey("com.example.app2/.Main") }
+        assertEquals(Cell(0, 0, 2), d.screen(cover).find(app.id)!!.cell, "in the folder's place")
+    }
+
+    @Test fun loadingRepairsAnEmptyFolder() = loadsRepaired(current.replace("{\"component\":\"com.example.app2/.Main\",\"user\":0},{\"component\":\"com.example.app3/.Main\",\"user\":10}", "")) { d ->
+        assertNull(d.items["f"])
+        assertNull(d.screen(cover).find("f"))
+    }
+
+    @Test fun loadingRepairsAGridTooWide() = loadsRepaired(
+        current.replace("{\"columns\":4,\"rows\":6}", "{\"columns\":14,\"rows\":6}")
+            .replace("\"itemId\":\"f\",\"cell\":{\"page\":0,\"col\":0,\"row\":2}", "\"itemId\":\"f\",\"cell\":{\"page\":0,\"col\":13,\"row\":2}"),
+    ) { d ->
+        assertEquals(Grid(12, 6), d.screen(cover).grid)
+        assertEquals(Cell(0, 4, 0), d.screen(cover).find("f")!!.cell, "placed again at the first free cell of its page")
+        assertEquals(Cell(0, 0, 0), d.screen(cover).find("w")!!.cell)
+    }
+
+    @Test fun loadingMovesAWidgetOutOfTheDock() = loadsRepaired(
+        current.replace("{\"itemId\":\"w\",\"cell\":{\"page\":0,\"col\":0,\"row\":0},\"span\":{\"cols\":4,\"rows\":2}},", "")
+            .replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",null,\"s\",\"w\"]"),
+    ) { d ->
+        assertEquals(listOf("a", null, "s", null), d.screen(cover).dock)
+        assertEquals(Placed("w", Cell(0, 0, 0), Span(4, 2)), d.screen(cover).find("w"))
+    }
+
+    @Test fun loadingDropsUnknownIds() = loadsRepaired(
+        current.replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",\"ghost\",\"s\",\"a\"]")
+            .replace("\"placed\":[{", "\"placed\":[{\"itemId\":\"nobody\",\"cell\":{\"page\":0,\"col\":3,\"row\":5}},{"),
+    ) { d ->
+        assertEquals(listOf("a", null, "s", null), d.screen(cover).dock)
+        assertNull(d.screen(cover).find("nobody"))
+    }
+
+    @Test fun loadingCapsAHugePageCount() {
+        val huge = current.replace("\"pages\":1,", "\"pages\":2000000000,")
+            .replace("\"itemId\":\"f\",\"cell\":{\"page\":0,", "\"itemId\":\"f\",\"cell\":{\"page\":1999999999,")
+        val started = System.nanoTime()
+        assertEquals(emptyList(), GridEngine.problems(decodeHomeDoc(huge)!!), "valid as written, and quick to check")
+        val d = assertNotNull(loadHomeDoc(huge, counter()))
+        assertTrue(System.nanoTime() - started < 1_000_000_000, "took ${(System.nanoTime() - started) / 1_000_000} ms")
+        assertEquals(2, d.screen(cover).pages)
+        assertEquals(Cell(1, 0, 2), d.screen(cover).find("f")!!.cell)
+        assertEquals(emptyList(), GridEngine.problems(d))
+    }
+
+    @Test fun loadingSeparatesOverlappingItems() = loadsRepaired(
+        current.replace("\"dock\":[\"a\",null,\"s\",null]", "\"dock\":[\"a\",null,null,null]")
+            .replace("\"placed\":[{", "\"placed\":[{\"itemId\":\"s\",\"cell\":{\"page\":0,\"col\":1,\"row\":1}},{"),
+    ) { d ->
+        assertEquals(Placed("w", Cell(0, 0, 0), Span(4, 2)), d.screen(cover).find("w"), "the first in reading order keeps its place")
+        assertEquals(Cell(0, 1, 2), d.screen(cover).find("s")!!.cell)
+    }
+
+    @Test fun onlyWhatIsNotADocumentFailsToLoad() {
+        assertNull(loadHomeDoc("{\"items\":3}"))
+        assertEquals(expected, loadHomeDoc(current))
     }
 }
