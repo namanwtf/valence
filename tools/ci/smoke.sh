@@ -226,8 +226,9 @@ adb shell input keyevent KEYCODE_BACK
 sleep 1
 echo "fold and unfold ok (display $w x $h, $sw dp, then $other and back)"
 
-# Edit mode: an icon is held, then carried. A dock icon carried to the top is removed from the home screen; an app carried
-# out of the drawer lands on the home screen. The finger is moved in steps, as a person would, after the long press.
+# Edit mode: an icon is held, then carried. An app carried out of the drawer lands on the home screen; that icon carried
+# to the top is then removed from it. Nothing here depends on what the emulator image put in the dock (a large-screen image
+# can have no phone or messages app, so no dock). The finger is moved in steps, as a person would, after the long press.
 carry() { # x1 y1 x2 y2
   adb shell input motionevent DOWN "$1" "$2"
   sleep 1.2
@@ -239,59 +240,40 @@ carry() { # x1 y1 x2 y2
   adb shell input motionevent UP "$3" "$4"
   sleep 2
 }
-# the dock's first icon: the leftmost of the lowest row of labelled icons (the dock is the bottom row in every layout)
-dock_icon() { python3 - "$out/$1.xml" <<'PY'
-import re, sys
-xml = open(sys.argv[1], encoding="utf-8").read()
-skip = {"Valence home", "Open search", "App drawer"}
-nodes = []
-for node in re.findall(r"<node [^>]*>", xml):
-    d = re.search(r'content-desc="([^"]+)"', node)
-    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
-    if d and b and d.group(1) not in skip:
-        x1, y1, x2, y2 = map(int, b.groups())
-        if x2 > x1 and y2 > y1 and (x2 - x1) < 400 and (y2 - y1) < 400:
-            nodes.append(((y1 + y2) // 2, (x1 + x2) // 2, d.group(1)))
-if nodes:
-    bottom = max(y for y, _, _ in nodes)
-    y, x, name = min((n for n in nodes if n[0] > bottom - 40), key=lambda n: n[1])
-    print(x, y, name)
-PY
-}
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 dump_past_crashes edit0
-read -r ix iy iname <<< "$(dock_icon edit0)"
-if [ -z "${iname:-}" ]; then
-  grep -o '<node [^>]*>' "$out/edit0.xml" | grep -o 'content-desc="[^"]*"\|bounds="[^"]*"' | paste - - | head -30
-  fail "no icon in the dock to carry"
-fi
-before="$(grep -o "content-desc=\"$iname\"" "$out/edit0.xml" | wc -l)"
-adb logcat -c
-carry "$ix" "$iy" $((w / 2)) $((h * 6 / 100))
-dump_past_crashes edit1
-shot edit-removed
-adb logcat -d -s ValenceUi | grep -q "drop Item on Remove" || fail "carrying '$iname' to the top did not drop it on Remove"
-after="$(grep -o "content-desc=\"$iname\"" "$out/edit1.xml" | wc -l)"
-[ "$after" -lt "$before" ] || fail "'$iname' is still on the home screen after it was carried to Remove ($before -> $after)"
-echo "carried '$iname' off the dock"
-xy="$(center edit1 'Open search')"
+before="$(grep -o 'content-desc="Settings"' "$out/edit0.xml" | wc -l)"
+xy="$(center edit0 'Open search')"
 [ -n "$xy" ] || fail "no search pill on the home screen"
 adb shell input tap $xy
 sleep 1
 adb shell input text sett
 sleep 2
-dump_past_crashes edit2
-xy="$(center edit2 'Settings')"
+dump_past_crashes edit1
+xy="$(center edit1 'Settings')"
 [ -n "$xy" ] || fail "searching for 'sett' did not show Settings"
 adb logcat -c
 # a quarter across, not the middle: on a wide screen the middle is the gap at the hinge, between the two pages
 carry ${xy% *} ${xy#* } $((w / 4)) $((h * 45 / 100))
-dump_past_crashes edit3
+dump_past_crashes edit2
 shot edit-added
 adb logcat -d -s ValenceUi | grep -q "drop NewApp on OnCell" || fail "carrying Settings out of the drawer did not drop it on the home screen"
-if has edit3 "App drawer"; then fail "the drawer stayed open after an app was carried out of it"; fi
+if has edit2 "App drawer"; then fail "the drawer stayed open after an app was carried out of it"; fi
+added="$(grep -o 'content-desc="Settings"' "$out/edit2.xml" | wc -l)"
+[ "$added" -gt "$before" ] || fail "Settings is not on the home screen after it was carried there ($before -> $added)"
 echo "carried Settings out of the drawer"
+
+xy="$(center edit2 'Settings')"
+[ -n "$xy" ] || fail "the Settings icon just added is not on the home screen"
+adb logcat -c
+carry ${xy% *} ${xy#* } $((w / 2)) $((h * 6 / 100))
+dump_past_crashes edit3
+shot edit-removed
+adb logcat -d -s ValenceUi | grep -q "drop Item on Remove" || fail "carrying Settings to the top did not drop it on Remove"
+after="$(grep -o 'content-desc="Settings"' "$out/edit3.xml" | wc -l)"
+[ "$after" -lt "$added" ] || fail "Settings is still on the home screen after it was carried to Remove ($added -> $after)"
+echo "carried Settings off the home screen"
 
 # A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
