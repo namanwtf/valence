@@ -16,7 +16,7 @@ data class SettingsPage(val label: String, val keywords: List<String>, val actio
         const val VALENCE = "io.github.namanwtf.valence.HOME_SETTINGS"
 
         val all = listOf(
-            SettingsPage("Home settings", listOf("valence launcher icons grid dock gestures now page"), VALENCE),
+            SettingsPage("Home settings", listOf("valence launcher icons icon pack grid dock gestures now page backup restore"), VALENCE),
             SettingsPage("Wi-Fi", listOf("wifi wireless network internet hotspot"), Settings.ACTION_WIFI_SETTINGS),
             SettingsPage("Mobile network", listOf("mobile data cellular sim roaming 5g lte"), Settings.ACTION_WIRELESS_SETTINGS),
             SettingsPage("Bluetooth", listOf("bluetooth headphones earbuds pair devices"), Settings.ACTION_BLUETOOTH_SETTINGS),

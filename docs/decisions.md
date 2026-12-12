@@ -64,7 +64,7 @@ names or commits, no co-author or "generated with" trailers, and every commit au
   nothing listens while it is stopped. No QUERY_ALL_PACKAGES.
 - Icons are drawn off the main thread (two worker threads at most) into a memory cache sized to the device, never to disk.
 - The layout is one JSON file in the app's private storage, written half a second after the last change and when the home
-  screen stops. It is not part of Android backups (backup is off); export and import will be explicit.
+  screen stops. It is not part of Android backups (backup is off); backups are made by hand (D12).
 - Uninstall opens the system's own confirmation (normal permission REQUEST_DELETE_PACKAGES); Valence never removes an app.
 - A swipe down pulls the notification shade with the status bar service's `expandNotificationsPanel`, the method home apps
   have used since Android 4.2 (normal permission EXPAND_STATUS_BAR). If a phone blocks it, the swipe does nothing.
@@ -104,3 +104,28 @@ Under the results, two hand-offs, only on a tap: "Ask Atom about …" opens Atom
 A long press on the home screen's search pill opens Atom as the assistant (`ACTION_ASSIST` to Atom's package). Atom is
 found by package name only; these intents carry only what the user typed and chose to send, so they do not need the
 certificate check Cosmos Link uses for data that flows back.
+
+## D12. Icon packs, and backups made by hand
+
+**Icon packs.** Packs are found by the intents Nova, ADW and Apex packs answer (`org.adw.launcher.THEMES`,
+`com.novalauncher.THEME`, `com.anddoes.launcher.THEME`, already in the manifest's `<queries>`), so no QUERY_ALL_PACKAGES.
+A pack is read through its own resources (`createPackageContext`): the compiled `res/xml/appfilter.xml`, else the plain
+`assets/appfilter.xml`, both into the core `AppFilter`. The choice per app is pure core logic (`PackIcons.resolve`): the
+day's calendar icon, then the app's entry, skipping any drawable the pack does not actually have; then the pack's
+iconback/iconmask/iconupon/scale rules (the same background for an app every time); then the app's normal icon, themed or
+plain. A pack's own image is drawn edge to edge, since the pack chose its shape; an adaptive one is cut to the chosen shape.
+The pack is read once, off the main thread, when the first icon needs it, and the results go into the same memory cache as
+every icon; choosing another pack empties it. A pack that is uninstalled or cannot be read sets the choice back to None
+without a message; the log line says what happened but never names the pack or an app.
+
+**Backups.** Settings → Backup writes one JSON file (`"v":1`) to a place the person picks with the Storage Access
+Framework (`ACTION_CREATE_DOCUMENT`, named like `valence-backup-2026-12-12.json`) and reads one back with
+`ACTION_OPEN_DOCUMENT`: no storage permission. It holds the home document exactly as saved (`encodeHomeDoc`) and the
+settings that describe the home screen: icon shape, size, themed icons, labels, icon pack, hidden apps, gestures, the Now
+page and the search bar's place. Test-build switches and the first-run report flag stay out. Restoring reads at most 1 MB,
+repairs the layout with `loadHomeDoc`, ignores fields it does not know, refuses a file of a newer version rather than half
+read it, and asks before it replaces anything; a file it cannot use changes nothing and says so. A setting the file lacks
+keeps its current value. Apps the phone does not have keep their place in the layout: the home screen skips an item whose
+app is missing (as it already did) and shows it once the app is installed. An icon pack the phone does not have becomes
+None. The restored layout and settings go through `HomeRepository` and `Prefs`, so an open home screen changes at once.
+There is still no automatic or cloud backup: `allowBackup` stays false, and the file goes only where the person puts it.

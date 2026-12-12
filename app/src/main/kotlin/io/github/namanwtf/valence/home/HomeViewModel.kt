@@ -96,6 +96,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (stillThere == null) {
                     home.edit { d -> edits.removeApp(d) { it.packageName == gone.packageName && it.user == gone.user } }
                 }
+                if (gone.packageName == prefs.look.value.iconPack) checkIconPack()
             }
         }
         // the apps are read in onStart, which follows at once
@@ -118,7 +119,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         catalog.start()
         refreshApps()
         checkAtom()
+        checkIconPack()
         if (_ui.value.onNow) now.refresh()
+    }
+
+    /** The chosen icon pack was uninstalled while the home screen was away: back to the normal icons. */
+    private fun checkIconPack() {
+        val pack = prefs.look.value.iconPack ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!graph.iconPacks.isInstalled(pack)) {
+                graph.dropIconPack(pack)
+                icons.clear()
+            }
+        }
     }
 
     private fun checkAtom() {
