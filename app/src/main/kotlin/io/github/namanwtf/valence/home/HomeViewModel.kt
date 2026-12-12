@@ -109,6 +109,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The window became another screen class (fold, unfold, a resize): keep showing the same items. */
     fun setScreen(screen: ScreenClass) {
+        trace("screen $screen")
         _ui.update { ui ->
             if (ui.screen == screen) return@update ui
             val mapped = Continuity.mapPage(_doc.value, ui.screen, screen, ui.page())
@@ -118,9 +119,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPage(page: Int) = _ui.update { it.copy(pages = it.pages + (it.screen to page)) }
 
-    fun openDrawer(focusSearch: Boolean = false) = _ui.update { it.copy(drawerOpen = true, focusSearch = focusSearch, openFolder = null) }
+    /** State changes, for the emulator tests' logs: events only, never an app name or a search text. */
+    private fun trace(event: String) = android.util.Log.d("ValenceUi", event)
 
-    fun closeDrawer() = _ui.update { it.copy(drawerOpen = false, focusSearch = false, query = "") }
+    fun openDrawer(focusSearch: Boolean = false) {
+        trace("drawer open")
+        _ui.update { it.copy(drawerOpen = true, focusSearch = focusSearch, openFolder = null) }
+    }
+
+    fun closeDrawer() {
+        trace("drawer close")
+        _ui.update { it.copy(drawerOpen = false, focusSearch = false, query = "") }
+    }
 
     fun setQuery(q: String) = _ui.update { it.copy(query = q) }
 
@@ -130,12 +140,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      * The home button. Pressed while the home screen was already in front, it closes what is open, else goes back to the
      * first page; pressed from another app, it only closes the drawer and the folder, keeping the page.
      */
-    fun onHomeIntent(alreadyOnHome: Boolean) = _ui.update {
-        when {
-            !alreadyOnHome -> it.copy(openFolder = null, drawerOpen = false, focusSearch = false, query = "")
-            it.openFolder != null -> it.copy(openFolder = null)
-            it.drawerOpen -> it.copy(drawerOpen = false, focusSearch = false, query = "")
-            else -> it.copy(pages = it.pages + (it.screen to 0))
+    fun onHomeIntent(alreadyOnHome: Boolean) {
+        trace("home intent, already on home: $alreadyOnHome")
+        _ui.update {
+            when {
+                !alreadyOnHome -> it.copy(openFolder = null, drawerOpen = false, focusSearch = false, query = "")
+                it.openFolder != null -> it.copy(openFolder = null)
+                it.drawerOpen -> it.copy(drawerOpen = false, focusSearch = false, query = "")
+                else -> it.copy(pages = it.pages + (it.screen to 0))
+            }
         }
     }
 
