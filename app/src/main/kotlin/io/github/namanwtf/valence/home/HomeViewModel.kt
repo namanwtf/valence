@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
+import io.github.namanwtf.valence.data.LayoutStore
 
 /**
  * What the home screen shows, kept by identity so a fold or unfold changes only the layout, never the state: the page of each
@@ -51,7 +51,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val catalog = graph.catalog
     val icons = graph.icons
     val prefs = graph.prefs
-    val edits = HomeEdits { UUID.randomUUID().toString().substring(0, 12) }
+    val edits = HomeEdits { LayoutStore.newId() }
 
     private val saved = graph.store.load()
     private val _doc = MutableStateFlow(saved ?: HomeDoc())

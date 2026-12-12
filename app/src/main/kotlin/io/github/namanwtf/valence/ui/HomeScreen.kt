@@ -66,6 +66,7 @@ import io.github.namanwtf.valence.core.Item
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.ScreenLayout
 import io.github.namanwtf.valence.core.ShortcutItem
+import io.github.namanwtf.valence.core.UnknownItem
 import io.github.namanwtf.valence.core.WidgetItem
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.home.HomeUi
@@ -220,7 +221,8 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             ) { FolderFace(inside, LocalIcons.current.baseSize) }
         }
         // shortcuts and widgets come with the editing and widget work; until then they keep their place
-        is ShortcutItem, is WidgetItem -> Unit
+        // shortcuts and widgets are drawn once the edit mode can add them; an item from a newer version is kept, not shown
+        is ShortcutItem, is WidgetItem, is UnknownItem -> Unit
     }
 }
 
