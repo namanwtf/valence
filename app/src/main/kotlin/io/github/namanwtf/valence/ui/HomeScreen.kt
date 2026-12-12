@@ -443,7 +443,15 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.openFolder(item.id) },
                 dragSource = DragSource.HomeItem(item.id),
-                menu = { listOf(MenuAction("Remove from home") { vm.removeFromHome(item.id) }) },
+                menu = {
+                    buildList {
+                        // a folder of two apps is also an app pair: both open at once, side by side
+                        if (inside.size == 2 && inside.none { it.isWork }) {
+                            add(MenuAction("Open side by side") { vm.launchPair(inside[0], inside[1], view, it) })
+                        }
+                        add(MenuAction("Remove from home") { vm.removeFromHome(item.id) })
+                    }
+                },
             ) { FolderFace(inside, LocalIcons.current.baseSize) }
         }
         // shortcuts and widgets come with the editing and widget work; until then they keep their place

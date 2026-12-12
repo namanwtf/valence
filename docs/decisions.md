@@ -198,3 +198,11 @@ widget's app is not woken for a screen nobody sees. Widgets go on pages only, ne
   on another phone cannot be bound again there: it shows that, and can be removed.
 
 Widget previews are read only while the list is open and drawn at most 320 px wide.
+
+## D15. App pairs
+
+An app pair is a folder of exactly two apps: its menu has "Open side by side", which opens the first app and then the
+second next to it in split screen. No new kind of item, so a pair moves, is backed up and follows the fold like any
+folder. Where the phone does not split the screen for a launcher, the second app opens over the first; that is the honest
+fallback, as Android gives other launchers no way to ask for split screen directly. Work apps cannot be paired yet: they
+are started through the system's launcher service, which has no way to ask for the side.

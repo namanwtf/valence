@@ -401,5 +401,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Opens two apps side by side: the first as usual, the second next to it (split screen). Where the phone does not split
+     * the screen for a launcher, the second simply opens over the first. Only apps of the main profile: a work app is
+     * started through the system's launcher service, which cannot ask for the side.
+     */
+    fun launchPair(first: AppInfo, second: AppInfo, view: View?, bounds: Rect?) {
+        trace("pair open")
+        launch(first, view, bounds)
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(second.component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        // after the first is on its way, so the second has something to open beside
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            try {
+                getApplication<Application>().startActivity(intent)
+            } catch (e: RuntimeException) {
+                Log.w("Valence", "the second app of a pair did not open (${e.javaClass.simpleName})")
+            }
+        }, PAIR_DELAY_MS)
+    }
+
     fun edit(change: (HomeDoc) -> HomeDoc?) = home.edit(change)
+
+    private companion object {
+        const val PAIR_DELAY_MS = 300L
+    }
 }
