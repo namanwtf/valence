@@ -418,7 +418,6 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
             ) {
                 val item = id?.let { doc.items[it] }
                 if (item != null) ItemView(vm, item, byKey, showLabel = false)
-                else Spacer(Modifier.size(LocalIcons.current.baseSize))
             }
         }
     }

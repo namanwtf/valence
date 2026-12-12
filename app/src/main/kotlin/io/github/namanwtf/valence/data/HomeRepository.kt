@@ -32,6 +32,9 @@ class HomeRepository(private val store: LayoutStore) {
     // pins are set one change after the other, in order, so a later set never loses to an earlier one
     private val pinning = Dispatchers.IO.limitedParallelism(1)
 
+    // held while pins are read and set, so nothing else changes them in between
+    private val pinLock = Mutex()
+
     private val saved = store.load()
     private val _doc = MutableStateFlow(saved ?: HomeDoc())
     val doc: StateFlow<HomeDoc> = _doc
@@ -93,9 +96,6 @@ class HomeRepository(private val store: LayoutStore) {
             }
         }
     }
-
-    // held while pins are read and set, so nothing else changes them in between
-    private val pinLock = Mutex()
 
     /**
      * Runs [block] while no pins are being set: a change to Android's pins made outside the book (accepting another app's

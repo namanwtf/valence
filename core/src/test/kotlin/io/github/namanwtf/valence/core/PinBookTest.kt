@@ -92,7 +92,7 @@ class PinBookTest {
     }
 
     @Test
-    fun aPendingRemovalIsKeptWhenTheLayoutLaterNamesTheAppInAnUnreadableItem() {
+    fun aPendingRemovalIsNotMadeWhenTheLayoutLaterNamesTheAppInAnUnreadableItem() {
         val doc = add(HomeDoc(), "site-a")
         val book = PinBook()
         val removed = edits.remove(doc, ScreenClass.COVER, idOf(doc, "site-a"))

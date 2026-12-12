@@ -258,10 +258,10 @@ for node in re.findall(r"<node [^>]*>", xml):
 PY
 }
 px=""; py=""
-for try in 1 2 3 4 5; do
+for n in 1 2 3 4 5; do
   dump_past_crashes edit0
   read -r px py <<< "$(page_point)"
-  [ -n "${py:-}" ] && break
+  [ -n "${py:-}" ] || [ "$n" = 5 ] && break
   sleep 2
 done
 before="$(grep -o 'content-desc="Settings"' "$out/edit0.xml" | wc -l)"

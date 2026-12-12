@@ -261,9 +261,8 @@ pin. What is still to tell lives in memory only: a refused removal followed by a
 way round. A change recorded while Android is being told is kept for the next try. When nothing is left to tell Android,
 a start does no shortcut work at all. An add-to-home request is accepted, and then added unless that screen shows it
 already, while no pins are being set (so a sync cannot undo the new pin); once Add is tapped the add finishes even if the
-dialog goes or is made again on a fold or a turn. Pinned
-shortcuts are read again when the home screen starts (if it has any), as they can change while it is in the background;
-one that read as gone is still tried when tapped.
+dialog goes or is made again on a fold or a turn. Pinned shortcuts are read again when the home screen starts (if it has
+any), as they can change while it is in the background; one that read as gone is still tried when tapped.
 Search also finds shortcuts (three letters or more, four at most, under the apps): the shortcuts of the apps the
 drawer shows are read once when a search starts and let go when it ends; a hidden app's shortcuts stay hidden.
 Only the home app may read shortcuts: on a phone where Valence is not the home app, menus simply have none.

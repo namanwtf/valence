@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -42,6 +43,9 @@ import kotlinx.coroutines.withContext
  * another app made up) is not added.
  */
 class PinActivity : ComponentActivity() {
+    // Add was tapped here, or this dialog was made again while its add ran: it waits for that add, then goes
+    private var waiting by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val apps = getSystemService(LauncherApps::class.java)
@@ -54,13 +58,12 @@ class PinActivity : ComponentActivity() {
             return
         }
         val label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty()
-        val key = "${shortcut.`package`}/${shortcut.userHandle.hashCode()}/${shortcut.id}"
-        // the dialog goes when its add ends, also when this activity was made again while the add ran
+        val key = "${shortcut.`package`}/${shortcut.userHandle}/${shortcut.id}"
+        // made again (a fold or a turn) while its add runs: this dialog waits for that add, it does not ask again
+        if (savedInstanceState != null && (inFlight.value[key] ?: 0) > 0) waiting = true
+        // the dialog goes when the add it waits for ends; every add that ends is counted, so none is missed
         lifecycleScope.launch {
-            var seen = false
-            inFlight.collect { now ->
-                if (key in now) seen = true else if (seen) finish()
-            }
+            ended.collect { if (waiting && (inFlight.value[key] ?: 0) == 0) finish() }
         }
         val appName = runCatching {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(shortcut.`package`, 0)).toString()
@@ -78,7 +81,7 @@ class PinActivity : ComponentActivity() {
                         }.getOrNull()
                     }
                 }
-                val adding = key in inFlight.collectAsState().value
+                val adding = waiting
                 AlertDialog(
                     // once Add is tapped the dialog waits for the add to finish: it cannot be left half way
                     onDismissRequest = { if (!adding) finish() },
@@ -94,7 +97,12 @@ class PinActivity : ComponentActivity() {
                         }
                     },
                     confirmButton = {
-                        TextButton(enabled = !adding, onClick = { add(request, shortcut, label, key) }) { Text("Add") }
+                        TextButton(enabled = !adding, onClick = {
+                            if (!waiting) {
+                                waiting = true
+                                add(request, shortcut, label, key)
+                            }
+                        }) { Text("Add") }
                     },
                     dismissButton = { TextButton(enabled = !adding, onClick = ::finish) { Text("Cancel") } },
                 )
@@ -107,7 +115,7 @@ class PinActivity : ComponentActivity() {
     private fun add(request: LauncherApps.PinItemRequest, shortcut: ShortcutInfo, label: String, key: String) {
         val app = applicationContext
         val screen = FoldPolicy.screenClass(resources.configuration.smallestScreenWidthDp)
-        inFlight.update { it + key }
+        inFlight.update { it + (key to (it[key] ?: 0) + 1) }
         adds.launch {
             try {
                 val home = app.graph.home
@@ -141,7 +149,8 @@ class PinActivity : ComponentActivity() {
                 Log.w("Valence", "pin request not finished: ${e.javaClass.simpleName}")
             } finally {
                 // every dialog showing this request goes, the one on screen now included
-                inFlight.update { it - key }
+                inFlight.update { val n = (it[key] ?: 1) - 1; if (n > 0) it + (key to n) else it - key }
+                ended.update { it + 1 }
             }
         }
     }
@@ -150,6 +159,9 @@ class PinActivity : ComponentActivity() {
         val adds = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         // the requests being added now, by app, profile and shortcut: a dialog made again while its add runs waits for it
-        val inFlight = MutableStateFlow<Set<String>>(emptySet())
+        val inFlight = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+        // how many adds have ended, so a dialog is told of each one
+        val ended = MutableStateFlow(0L)
     }
 }
