@@ -78,6 +78,8 @@ import io.github.namanwtf.valence.home.SystemActions
  */
 @Composable
 fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>, spread: Boolean, drawerProgress: Float, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit) {
+    val latestDrag by rememberUpdatedState(onDrag)
+    val latestDragEnd by rememberUpdatedState(onDragEnd)
     val context = LocalContext.current
     val layout = doc.screen(ui.screen)
     val perView = if (spread) 2 else 1
@@ -105,6 +107,7 @@ fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>,
                 scaleY = 1f - 0.04f * p
             }
             .pointerInput(look.swipeDownForNotifications) {
+                // the gesture outlives compositions: always call the latest callbacks, not the first ones
                 var total = 0f
                 val tracker = VelocityTracker()
                 detectVerticalDragGestures(
@@ -117,16 +120,16 @@ fun HomeScreen(vm: HomeViewModel, doc: HomeDoc, ui: HomeUi, apps: List<AppInfo>,
                         total += dy
                         if (total < 0) {
                             change.consume()
-                            onDrag(dy)
+                            latestDrag(dy)
                         }
                     },
                     onDragEnd = {
                         if (total > with(density) { 48.dp.toPx() } && look.swipeDownForNotifications) {
                             SystemActions.expandNotifications(context)
                         }
-                        onDragEnd(if (total < 0) -tracker.calculateVelocity().y else 0f)
+                        latestDragEnd(if (total < 0) -tracker.calculateVelocity().y else 0f)
                     },
-                    onDragCancel = { onDragEnd(0f) },
+                    onDragCancel = { latestDragEnd(0f) },
                 )
             }
             .windowInsetsPadding(WindowInsets.statusBars)
