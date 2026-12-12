@@ -12,6 +12,8 @@ DUMP = """
       invoke-virtual {v0}, Ljava/net/HttpURLConnection;.connect:()V
   Class descriptor  : 'Lokhttp3/OkHttpClient;'
       invoke-virtual {v0}, Ljava/net/Socket;.connect:()V
+  Class descriptor  : 'Lio/github/namanwtf/valence/Stream;'
+      invoke-virtual {v0}, Ljava/net/URL;.openStream:()Ljava/io/InputStream;
   Class descriptor  : 'Lio/github/namanwtf/valence/Clean;'
       invoke-static {}, Ljava/lang/System;.nanoTime:()J
 """
@@ -19,15 +21,16 @@ DUMP = """
 
 class PrivacyCheckTest(unittest.TestCase):
     def test_split(self):
-        self.assertEqual(3, len(pc.split_classes(DUMP)))
+        self.assertEqual(4, len(pc.split_classes(DUMP)))
 
     def test_own_only(self):
         v = pc.network_violations(pc.split_classes(DUMP), own_only=True)
-        self.assertEqual(1, len(v))
+        self.assertEqual(2, len(v))
         self.assertIn("valence/Home", v[0])
+        self.assertIn("valence/Stream", v[1])
 
     def test_all_classes(self):
-        self.assertEqual(2, len(pc.network_violations(pc.split_classes(DUMP), own_only=False)))
+        self.assertEqual(3, len(pc.network_violations(pc.split_classes(DUMP), own_only=False)))
 
     def test_internet_never_allowed(self):
         self.assertIn("android.permission.INTERNET", pc.NEVER_ALLOWED)

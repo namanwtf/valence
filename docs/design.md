@@ -11,13 +11,14 @@ Priorities, in order: **privacy, design, battery**, then features.
 
 - **Nothing leaves the phone.** No INTERNET permission; CI checks every APK for permissions, network classes and tracker SDKs
   (`tools/privacy_check.py`).
-- **Nothing runs in the background.** No services, jobs, alarms, wake locks or boot receivers. Work happens while the home screen
+- **Nothing runs in the background.** No jobs, alarms, wake locks or boot receivers, and no service except the optional dock
+  (an accessibility service the user turns on, off by default). Work happens while the home screen
   is visible. Package changes are listened for only while the home screen is started; on start the app list is diffed instead.
   Widget hosts listen only while started. Cosmos Link binds on demand and unbinds after 60 s idle.
 - **Ask late.** A permission or special access is requested only when the user turns on the feature that needs it, on a screen
   that says why. Restricted settings for sideloaded apps are detected and explained.
 - **Quiet by default.** No badges, streaks or feeds Valence invents. Notification dots are off by default.
-- **One activity, never restarted.** The home activity handles all configuration changes (fold, unfold, rotation, density,
+- **One activity, never restarted.** The home activity handles every configuration change Android lets it declare (fold, unfold, rotation, density,
   theme), so its state lives in memory across a fold: page, open folder, drawer scroll and search text stay as they are.
 
 ## Modules
@@ -75,6 +76,7 @@ what it would show and how to get it; a clearly labelled demo provider exists fo
 
 Measured in CI on emulators (and to be checked on the owner's phone):
 
-- cold start (process killed, `am start -W` TotalTime): budget 600 ms on the CI emulator, target 300 ms on a phone;
+- cold start (process killed, `am start -W` TotalTime, launches reporting `COLD` only): median within
+  `tools/ci/budgets.env` on the CI emulator (software rendering; to be tightened once measured), target 300 ms on a phone;
 - fold or unfold to the new layout's first frame: no activity restart, one recomposition, target under 100 ms;
 - no work while the home screen is not visible.

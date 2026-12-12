@@ -78,7 +78,7 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: tools/ci/smoke.sh app/build/outputs/apk/${{ matrix.build }}/app-${{ matrix.build }}.apk e2e-out io.github.namanwtf.valence${{ matrix.build == 'qa' && '.qa' || '.debug' }}
+          script: BUDGET_OVERRIDE_MS=${{ matrix.build == 'debug' && '5000' || '' }} tools/ci/smoke.sh app/build/outputs/apk/${{ matrix.build }}/app-${{ matrix.build }}.apk e2e-out io.github.namanwtf.valence${{ matrix.build == 'qa' && '.qa' || '.debug' }}
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4

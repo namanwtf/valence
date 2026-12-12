@@ -56,8 +56,10 @@ NETWORK_CLASSES = [
     "Ljava/net/Socket;", "Ljava/net/ServerSocket;", "Ljava/net/DatagramSocket;", "Ljava/net/HttpURLConnection;",
     "Ljava/net/URLConnection;", "Ljavax/net/", "Lokhttp3/", "Lretrofit2/", "Landroid/net/ConnectivityManager;",
     "Landroid/webkit/WebView;", "Landroid/app/DownloadManager;", "Ljava/nio/channels/SocketChannel;",
+    "Ljava/nio/channels/DatagramChannel;", "Ljava/nio/channels/ServerSocketChannel;", "Ljava/net/InetAddress;",
+    "Ljava/net/URL;.openConnection", "Ljava/net/URL;.openStream", "Ljava/net/URL;.getContent", "Landroid/net/http/",
+    "Lorg/chromium/net/", "Lcom/android/volley/", "Lio/ktor/",
 ]
-# java.net.URL itself is only data; opening it is what the URLConnection classes above catch.
 TRACKERS = [
     "Lcom/google/firebase/", "Lcom/google/android/gms/", "Lcom/crashlytics/", "Lio/sentry/", "Lcom/bugsnag/",
     "Lcom/facebook/", "Lcom/flurry/", "Lcom/amplitude/", "Lcom/mixpanel/", "Lcom/appsflyer/", "Lcom/adjust/",

@@ -17,7 +17,8 @@ the large-screen and foldable APIs Valence relies on are mature. Phones older th
 
 ## D3. One activity that handles every configuration change
 
-The home activity declares all configuration changes (fold, rotation, density, theme). The UI re-lays itself out in place, so
+The home activity declares every configuration change Android lets an app handle (fold, rotation, density, theme, font size and
+weight, locale, SIM). The UI re-lays itself out in place, so
 fold transitions keep their state without saving and restoring it, and there is no activity restart to wait for.
 
 ## D4. Module split
@@ -36,8 +37,12 @@ Every push to `main` builds the minified release APK, signs it with the reposito
 `VALENCE_RELEASE_*`), checks the signing certificate against the repository variable `VALENCE_CERT_SHA256` and publishes
 `valence-<version>.apk` on GitHub Releases when that version has no release yet (Obtainium follows them). Versions ending in
 `-dev` are built and verified but not published. The key is never generated or substituted: while the secrets are missing, a
-debug test build is uploaded as a workflow artifact instead, labelled as such; a key that does not load or does not match fails
-the run. One universal APK: Valence has no native code.
+debug test build is uploaded as a workflow artifact instead, labelled as such; a key that does not load, does not match, or
+only some of the secrets being set fails the run. Only `main` is signed: a manual run on another branch makes a test build.
+The release job runs the repository guard, unit tests and lint itself before signing. One universal APK: no native code.
+
+Still to do (needs the owner, in the repository settings): move the signing secrets into a GitHub Environment limited to
+`main`, so no other workflow or branch can read them.
 
 ## D7. Privacy check in CI
 

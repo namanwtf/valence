@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Valence asks for nothing at install time. There is no INTERNET permission, and no foreground service, wake lock, alarm,
-         boot receiver or background job. Each permission below is asked for (or sent to the system settings) only when the
-         user turns on the feature that needs it. tools/privacy_check.py fails the build if anything else is added. -->
+    <!-- No INTERNET permission, and no foreground service, wake lock, alarm, boot receiver or background job. Normal
+         permissions (granted at install, nothing to ask) are only for what the home screen does when touched; every runtime
+         permission or special access is asked for only when the user turns on the feature that needs it.
+         tools/privacy_check.py fails the build if anything else is added. -->
 
     <!-- Pull the notification shade down with a swipe on the home screen: a normal permission, nothing is read. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
@@ -41,7 +42,7 @@
         <activity
             android:name=".HomeActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|colorMode|locale"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|fontWeightAdjustment|colorMode|locale|mcc|mnc|touchscreen|grammaticalGender"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
