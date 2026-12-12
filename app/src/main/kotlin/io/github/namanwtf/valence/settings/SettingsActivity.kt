@@ -3,8 +3,11 @@ package io.github.namanwtf.valence.settings
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,13 +20,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,23 +42,45 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.namanwtf.valence.BuildConfig
 import io.github.namanwtf.valence.core.ScreenClass
+import io.github.namanwtf.valence.core.backup.Backup
+import io.github.namanwtf.valence.core.backup.BackupRead
+import io.github.namanwtf.valence.data.Backups
+import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.IconShape
 import io.github.namanwtf.valence.core.compat.Compat
 import io.github.namanwtf.valence.graph
 import io.github.namanwtf.valence.home.PhoneCheck
 import io.github.namanwtf.valence.ui.CompatLines
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
 
-/** Valence's settings: how the home screen looks, what the gestures do, hidden apps, the Now page, and what Valence never does. */
+/**
+ * Valence's settings: how the home screen looks (icon pack included), what the gestures do, hidden apps, the Now page, backups
+ * made by hand, and what Valence never does.
+ */
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,10 +99,45 @@ private fun SettingsScreen(onBack: () -> Unit) {
     val apps by graph.catalog.apps.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     fun update(change: (io.github.namanwtf.valence.data.Look) -> io.github.namanwtf.valence.data.Look) = graph.prefs.update(change)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    // icon packs, read off the main thread when the settings open
+    val iconPx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val packs by produceState<List<PackChoice>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            graph.iconPacks.installed().map { info ->
+                PackChoice(info, runCatching { graph.iconPacks.iconOf(info.packageName)?.toBitmap(iconPx, iconPx)?.asImageBitmap() }.getOrNull())
+            }
+        }
+    }
+    var choosingPack by remember { mutableStateOf(false) }
+
+    // backups: a file the person picks, written and read on IO
+    var pending by remember { mutableStateOf<Backup?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val saved = Backups.save(context, graph, uri)
+            snackbar.showSnackbar(if (saved) "Backup saved" else "Couldn't save the backup. Try another place.")
+        }
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            when (val read = Backups.read(context, uri)) {
+                is BackupRead.Ok -> pending = read.backup
+                null -> problem = "That file couldn't be opened. Nothing was changed."
+                BackupRead.TooLarge -> problem = "That file is too large to be a Valence backup. Nothing was changed."
+                BackupRead.NotABackup -> problem = "That file isn't a Valence backup, or it's damaged. Nothing was changed."
+                is BackupRead.NewerVersion -> problem = "This backup was made by a newer version of Valence. Update Valence, then try again. Nothing was changed."
+            }
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = { LargeTopAppBar(title = { Text("Home settings") }, scrollBehavior = scroll) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp)) {
             item { Section("Icons") }
@@ -82,6 +150,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+            item {
+                val current = packs?.firstOrNull { it.info.packageName == look.iconPack }
+                Action(
+                    "Icon pack",
+                    when {
+                        look.iconPack == null -> "None: each app's own icon"
+                        current != null -> current.info.label
+                        packs == null -> "Loading…"
+                        else -> "None: each app's own icon"
+                    },
+                ) { choosingPack = true }
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 item {
@@ -137,6 +217,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            item { Section("Backup") }
+            item {
+                Action("Save a backup", "Your home screen, hidden apps and these settings, in a file you choose") {
+                    createBackup.launch(Backups.defaultName())
+                }
+            }
+            item {
+                Action("Restore", "Bring back a home screen and settings from a backup file") {
+                    openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                }
+            }
+            item { Note("Backups are made only when you ask, and go only where you put them. Valence never backs up to the cloud.") }
+
             item { Section("This phone") }
             item {
                 val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
@@ -152,6 +245,116 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         "no crash reporting, and does no work while you are not looking at it. Version ${BuildConfig.VERSION_NAME}.",
                 )
             }
+        }
+    }
+
+    if (choosingPack) {
+        IconPackDialog(packs, look.iconPack, onDismiss = { choosingPack = false }) { chosen ->
+            choosingPack = false
+            if (chosen != look.iconPack) {
+                update { it.copy(iconPack = chosen) }
+                graph.icons.clear()
+            }
+        }
+    }
+
+    pending?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Restore this backup?") },
+            text = {
+                val made = backup.created?.let(::readableDay)?.let { " from $it" }.orEmpty()
+                Text(
+                    "Your home screen, hidden apps, and icon, label and gesture settings will be replaced with the ones in this " +
+                        "backup$made. Apps from the backup that aren't on this phone keep their place and appear once you install them.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    scope.launch {
+                        Backups.restore(graph, backup)
+                        snackbar.showSnackbar("Backup restored")
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
+    }
+
+    problem?.let { message ->
+        AlertDialog(
+            onDismissRequest = { problem = null },
+            title = { Text("Couldn't restore") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { problem = null }) { Text("OK") } },
+        )
+    }
+}
+
+/** An installed icon pack with its icon, for the picker. */
+private class PackChoice(val info: IconPackInfo, val icon: ImageBitmap?)
+
+/** "12 Dec 2026" for a backup's "2026-12-12", in the phone's language; null when it is not a date. */
+private fun readableDay(iso: String): String? = runCatching {
+    val day = LocalDate.parse(iso)
+    DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant()))
+}.getOrNull()
+
+@Composable
+private fun IconPackDialog(packs: List<PackChoice>?, selected: String?, onDismiss: () -> Unit, onChoose: (String?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Icon pack") },
+        text = {
+            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                PackRow("None", null, selected == null || packs?.none { it.info.packageName == selected } == true) { onChoose(null) }
+                when {
+                    packs == null -> DialogNote("Looking for icon packs…")
+                    packs.isEmpty() -> DialogNote("No icon packs on this phone yet. Packs made for Nova, ADW or Apex show up here once installed.")
+                    else -> for (p in packs) PackRow(p.info.label, p.icon, p.info.packageName == selected) { onChoose(p.info.packageName) }
+                }
+                if (!packs.isNullOrEmpty()) {
+                    DialogNote("Apps a pack has no icon for get the pack's background, or keep their own icon.")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun DialogNote(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+}
+
+@Composable
+private fun PackRow(label: String, icon: ImageBitmap?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.size(12.dp))
+        if (icon != null) {
+            Image(icon, contentDescription = null, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.size(12.dp))
+        } else if (label != "None") {
+            Spacer(Modifier.size(52.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Action(title: String, summary: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

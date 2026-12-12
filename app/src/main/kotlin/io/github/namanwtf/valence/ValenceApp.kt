@@ -5,6 +5,7 @@ import android.content.Context
 import io.github.namanwtf.valence.data.AppCatalog
 import io.github.namanwtf.valence.data.HomeRepository
 import io.github.namanwtf.valence.data.IconCache
+import io.github.namanwtf.valence.data.IconPacks
 import io.github.namanwtf.valence.data.LayoutStore
 import io.github.namanwtf.valence.data.Prefs
 
@@ -16,9 +17,13 @@ class ValenceApp : Application() {
 /** The few long-lived objects the home screen shares, created on first use. */
 class Graph(context: Context) {
     val catalog = AppCatalog(context)
-    val icons = IconCache(context, catalog)
-    val home by lazy { HomeRepository(LayoutStore(context)) }
     val prefs = Prefs(context)
+    val iconPacks = IconPacks(context)
+    val icons = IconCache(context, catalog, iconPacks, onPackUnavailable = ::dropIconPack)
+    val home by lazy { HomeRepository(LayoutStore(context)) }
+
+    /** The chosen icon pack was uninstalled or cannot be read: back to Valence's own icons, quietly. */
+    fun dropIconPack(packageName: String) = prefs.update { if (it.iconPack == packageName) it.copy(iconPack = null) else it }
 }
 
 val Context.graph: Graph get() = (applicationContext as ValenceApp).graph

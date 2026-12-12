@@ -11,6 +11,8 @@ data class Look(
     val themedIcons: Boolean = false,
     val showLabels: Boolean = true,
     val iconSizePercent: Int = 100,
+    /** The icon pack's package, or null for Valence's own icons. */
+    val iconPack: String? = null,
     val hiddenApps: Set<String> = emptySet(),
     val swipeDownForNotifications: Boolean = true,
     val searchAtBottom: Boolean = false,
@@ -33,6 +35,7 @@ class Prefs(context: Context) {
         themedIcons = sp.getBoolean("themedIcons", false),
         showLabels = sp.getBoolean("showLabels", true),
         iconSizePercent = sp.getInt("iconSizePercent", 100).coerceIn(70, 130),
+        iconPack = sp.getString("iconPack", null)?.takeIf { it.isNotEmpty() },
         hiddenApps = sp.getStringSet("hiddenApps", emptySet())!!.toSet(),
         swipeDownForNotifications = sp.getBoolean("swipeDownForNotifications", true),
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
@@ -41,6 +44,8 @@ class Prefs(context: Context) {
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
+    /** Changes the settings; safe from any thread (an icon pack that cannot be read is dropped from the icon worker). */
+    @Synchronized
     fun update(change: (Look) -> Look) {
         val next = change(_look.value)
         sp.edit()
@@ -48,6 +53,7 @@ class Prefs(context: Context) {
             .putBoolean("themedIcons", next.themedIcons)
             .putBoolean("showLabels", next.showLabels)
             .putInt("iconSizePercent", next.iconSizePercent)
+            .putString("iconPack", next.iconPack)
             .putStringSet("hiddenApps", next.hiddenApps)
             .putBoolean("swipeDownForNotifications", next.swipeDownForNotifications)
             .putBoolean("searchAtBottom", next.searchAtBottom)

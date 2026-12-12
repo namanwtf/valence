@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
@@ -17,9 +18,14 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
+import io.github.namanwtf.valence.core.iconpack.PackIcon
+import io.github.namanwtf.valence.core.iconpack.PackIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.sign
@@ -34,6 +40,8 @@ data class ThemedColors(val background: Int, val foreground: Int)
 class IconRenderer(private val context: Context) {
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val contentPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN) }
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val cutPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
 
     /** Draws [source] at [sizePx], cut to [shape] with anti-aliased edges. */
     fun render(source: Drawable, sizePx: Int, shape: IconShape, themed: ThemedColors?, legacyBackground: Int): Bitmap {
@@ -73,6 +81,44 @@ class IconRenderer(private val context: Context) {
             d.draw(canvas)
             if (themed != null) d.setTintList(null)
         }
+    }
+
+    /**
+     * Draws an icon pack's own drawable at [sizePx]. The pack chose its shape, so a plain image is drawn as it is, edge to edge;
+     * an adaptive one is cut to [shape] like any app icon.
+     */
+    fun renderPackIcon(source: Drawable, sizePx: Int, shape: IconShape, legacyBackground: Int): Bitmap {
+        if (source is AdaptiveIconDrawable) return render(source, sizePx, shape, null, legacyBackground)
+        val out = createBitmap(sizePx, sizePx)
+        val d = source.mutate()
+        d.setBounds(0, 0, sizePx, sizePx)
+        d.draw(Canvas(out))
+        return out
+    }
+
+    /**
+     * Dresses an app's own icon ([appIcon], already drawn) the way an icon pack asks for apps it has no icon for: on the pack's
+     * [back], scaled by [scale] and centred, the parts under the pack's [mask] cut away, and the pack's [upon] on top.
+     */
+    fun dress(appIcon: Bitmap, sizePx: Int, back: Drawable?, mask: Drawable?, upon: Drawable?, scale: Float): Bitmap {
+        val layer = createBitmap(sizePx, sizePx)
+        val layerCanvas = Canvas(layer)
+        val b = PackIcons.scaledBounds(sizePx, scale)
+        layerCanvas.drawBitmap(appIcon, null, Rect(b[0], b[1], b[2], b[3]), bitmapPaint)
+        if (mask != null) {
+            val maskBitmap = createBitmap(sizePx, sizePx)
+            mask.mutate().setBounds(0, 0, sizePx, sizePx)
+            mask.draw(Canvas(maskBitmap))
+            synchronized(this) { layerCanvas.drawBitmap(maskBitmap, 0f, 0f, cutPaint) }
+            maskBitmap.recycle()
+        }
+        val out = createBitmap(sizePx, sizePx)
+        val canvas = Canvas(out)
+        back?.mutate()?.let { it.setBounds(0, 0, sizePx, sizePx); it.draw(canvas) }
+        canvas.drawBitmap(layer, 0f, 0f, bitmapPaint)
+        layer.recycle()
+        upon?.mutate()?.let { it.setBounds(0, 0, sizePx, sizePx); it.draw(canvas) }
+        return out
     }
 
     /** Adds the work-profile badge, the way the system draws it. */
@@ -122,32 +168,87 @@ class IconRenderer(private val context: Context) {
 /**
  * Rendered icons in memory, by app and look. Icons are made off the main thread (at most two at a time) and kept, so folding,
  * unfolding or reopening the drawer never reloads them.
+ *
+ * With an icon pack ([IconLook.pack]) an app gets the pack's icon, else its own icon dressed with the pack's background rules,
+ * else its normal icon (themed or plain). The pack is read once, off the main thread, when the first icon needs it; choosing
+ * another pack (or none) empties the cache. A pack that is gone or cannot be read is reported to [onPackUnavailable] and
+ * icons are drawn as without a pack.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class IconCache(private val context: Context, private val catalog: AppCatalog) {
+class IconCache(
+    private val context: Context,
+    private val catalog: AppCatalog,
+    private val packs: IconPacks = IconPacks(context),
+    private val onPackUnavailable: (String) -> Unit = {},
+) {
     private val renderer = IconRenderer(context)
     private val cache = object : LruCache<String, ImageBitmap>(maxBytes()) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
     private val worker = Dispatchers.Default.limitedParallelism(2)
 
-    data class IconLook(val sizePx: Int, val shape: IconShape, val themed: ThemedColors?, val legacyBackground: Int)
+    /** The pack icons are drawn from: its package, and what reading it gave (null: it could not be read). */
+    private class Active(val packageName: String?, val pack: LoadedPack?)
 
-    private fun keyOf(app: AppInfo, look: IconLook) = "${app.key}|${look.sizePx}|${look.shape}|${look.themed}|${look.legacyBackground}"
+    @Volatile private var active = Active(null, null)
+    private val switching = Mutex()
+
+    /** [pack]: the icon pack's package, or null for Valence's own icons. */
+    data class IconLook(val sizePx: Int, val shape: IconShape, val themed: ThemedColors?, val legacyBackground: Int, val pack: String? = null)
+
+    // with a pack the day is part of the key: calendar icons show the date
+    private fun keyOf(app: AppInfo, look: IconLook) =
+        "${app.key}|${look.sizePx}|${look.shape}|${look.themed}|${look.legacyBackground}" +
+            (look.pack?.let { "|$it|${LocalDate.now().dayOfMonth}" } ?: "")
 
     fun peek(app: AppInfo, look: IconLook): ImageBitmap? = cache.get(keyOf(app, look))
 
     suspend fun icon(app: AppInfo, look: IconLook): ImageBitmap {
         val key = keyOf(app, look)
         cache.get(key)?.let { return it }
+        val pack = packFor(look.pack)
         return withContext(worker) {
             cache.get(key) ?: run {
                 val density = context.resources.displayMetrics.densityDpi
                 val drawable = app.activity.getIcon(density) ?: context.packageManager.defaultActivityIcon
-                var bmp = renderer.render(drawable, look.sizePx, look.shape, look.themed, look.legacyBackground)
+                var bmp = pack?.let { fromPack(it, app, drawable, look, density) }
+                    ?: renderer.render(drawable, look.sizePx, look.shape, look.themed, look.legacyBackground)
                 if (app.isWork) bmp = renderer.badged(bmp, app.user)
                 bmp.asImageBitmap().also { cache.put(key, it) }
             }
+        }
+    }
+
+    /** The pack's icon for [app], or null when the pack has nothing for it (it then keeps its normal icon). */
+    private fun fromPack(pack: LoadedPack, app: AppInfo, own: Drawable, look: IconLook, density: Int): Bitmap? = try {
+        when (val p = PackIcons.resolve(pack.filter, app.component.flattenToString(), LocalDate.now().dayOfMonth, pack::has)) {
+            is PackIcon.Drawn -> pack.drawable(p.drawable, density)?.let { renderer.renderPackIcon(it, look.sizePx, look.shape, look.legacyBackground) }
+            is PackIcon.Dressed -> {
+                val plain = renderer.render(own, look.sizePx, look.shape, null, look.legacyBackground)
+                renderer.dress(
+                    plain, look.sizePx,
+                    back = p.back?.let { pack.drawable(it, density) },
+                    mask = p.mask?.let { pack.drawable(it, density) },
+                    upon = p.upon?.let { pack.drawable(it, density) },
+                    scale = p.scale,
+                ).also { plain.recycle() }
+            }
+            PackIcon.None -> null
+        }
+    } catch (e: RuntimeException) { // one bad drawable in a pack costs that icon only
+        null
+    }
+
+    /** The loaded pack for [packageName], reading it on first use; changing pack empties the cache. */
+    private suspend fun packFor(packageName: String?): LoadedPack? {
+        active.let { if (it.packageName == packageName) return it.pack }
+        return switching.withLock {
+            active.let { if (it.packageName == packageName) return@withLock it.pack }
+            val pack = packageName?.let { withContext(Dispatchers.IO) { packs.load(it) } }
+            cache.evictAll()
+            active = Active(packageName, pack)
+            if (packageName != null && pack == null) onPackUnavailable(packageName)
+            pack
         }
     }
 
@@ -155,7 +256,11 @@ class IconCache(private val context: Context, private val catalog: AppCatalog) {
     fun renderDrawable(drawable: Drawable, look: IconLook): ImageBitmap =
         renderer.render(drawable, look.sizePx, look.shape, look.themed, look.legacyBackground).asImageBitmap()
 
-    fun clear() = cache.evictAll()
+    /** Empties the cache and forgets the pack, so the next icon reads it again (after a pack is chosen or a backup restored). */
+    fun clear() {
+        cache.evictAll()
+        active = Active(null, null)
+    }
 
     private companion object {
         fun maxBytes(): Int = (Runtime.getRuntime().maxMemory() / 16).coerceAtMost(48L * 1024 * 1024).toInt()

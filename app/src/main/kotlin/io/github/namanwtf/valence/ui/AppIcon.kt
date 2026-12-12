@@ -24,7 +24,7 @@ import io.github.namanwtf.valence.data.ThemedColors
 /** The icon cache and how icons look, for every icon on screen. */
 @Immutable
 class IconEnv(val cache: IconCache, val look: Look, val baseSize: Dp, val themed: ThemedColors?, val legacyBackground: Int) {
-    fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground)
+    fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground, look.iconPack)
 }
 
 val LocalIcons = staticCompositionLocalOf<IconEnv> { error("no icons") }

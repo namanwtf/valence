@@ -41,6 +41,12 @@ class HomeRepository(private val store: LayoutStore) {
     /** Applies [change]; a null result (an edit that does not apply) leaves the layout as it was. */
     fun edit(change: (HomeDoc) -> HomeDoc?) = _doc.update { change(it) ?: it }
 
+    /** Replaces the whole layout (a restored backup): the home screen shows it at once, and it is written at once. */
+    fun replace(doc: HomeDoc) {
+        _doc.value = doc
+        scope.launch { write(doc) }
+    }
+
     /** Writes the layout now (when the home screen stops); blocks for the few milliseconds a write takes. */
     fun saveNow() = runBlocking(Dispatchers.IO) { write(_doc.value) }
 

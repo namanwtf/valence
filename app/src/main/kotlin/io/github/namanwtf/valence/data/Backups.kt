@@ -1,0 +1,111 @@
+package io.github.namanwtf.valence.data
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import io.github.namanwtf.valence.Graph
+import io.github.namanwtf.valence.core.backup.Backup
+import io.github.namanwtf.valence.core.backup.BackupFile
+import io.github.namanwtf.valence.core.backup.BackupRead
+import io.github.namanwtf.valence.core.backup.BackupSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.time.LocalDate
+
+/**
+ * Backups the person makes and restores by hand, to and from a file they pick (Storage Access Framework: no storage
+ * permission). Nothing is backed up by itself or to a cloud: Android backup stays off. See [BackupFile] for the format.
+ */
+object Backups {
+    private const val TAG = "Valence"
+
+    /** At most this many hidden apps are taken from a file: far more than anyone hides. */
+    private const val MAX_HIDDEN = 5_000
+    private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+    /** The name offered for a new backup, e.g. `valence-backup-2026-12-12.json`. */
+    fun defaultName(day: LocalDate = LocalDate.now()) = "valence-backup-$day.json"
+
+    /** The settings a backup carries. Test-build and first-run flags (sample cards, the compatibility report) stay out. */
+    fun settingsOf(look: Look) = BackupSettings(
+        iconShape = look.iconShape.name,
+        themedIcons = look.themedIcons,
+        showLabels = look.showLabels,
+        iconSizePercent = look.iconSizePercent,
+        iconPack = look.iconPack.orEmpty(),
+        hiddenApps = look.hiddenApps.sorted(),
+        swipeDownForNotifications = look.swipeDownForNotifications,
+        searchAtBottom = look.searchAtBottom,
+        nowPage = look.nowPage,
+    )
+
+    /**
+     * [look] with the backup's settings: a setting the file does not have, or has in a form this version cannot use, keeps its
+     * current value.
+     */
+    fun applyTo(look: Look, s: BackupSettings) = look.copy(
+        iconShape = s.iconShape?.let { name -> IconShape.entries.firstOrNull { it.name == name } } ?: look.iconShape,
+        themedIcons = s.themedIcons ?: look.themedIcons,
+        showLabels = s.showLabels ?: look.showLabels,
+        iconSizePercent = s.iconSizePercent?.coerceIn(80, 120) ?: look.iconSizePercent,
+        iconPack = when (val pack = s.iconPack) {
+            null -> look.iconPack
+            "" -> null
+            else -> pack.takeIf { it.length <= 255 && PACKAGE_NAME.matches(it) } ?: look.iconPack
+        },
+        hiddenApps = s.hiddenApps?.asSequence()?.filter { it.isNotEmpty() && it.length <= 1024 }?.take(MAX_HIDDEN)?.toSet() ?: look.hiddenApps,
+        swipeDownForNotifications = s.swipeDownForNotifications ?: look.swipeDownForNotifications,
+        searchAtBottom = s.searchAtBottom ?: look.searchAtBottom,
+        nowPage = s.nowPage ?: look.nowPage,
+    )
+
+    /** Writes the current layout and settings to [uri]. Returns false when the file could not be written. */
+    suspend fun save(context: Context, graph: Graph, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val text = BackupFile.encode(graph.home.doc.value, settingsOf(graph.prefs.look.value), LocalDate.now().toString())
+        try {
+            val out = try {
+                context.contentResolver.openOutputStream(uri, "wt")
+            } catch (e: IllegalArgumentException) { // a provider that does not know "truncate"
+                context.contentResolver.openOutputStream(uri, "w")
+            } catch (e: FileNotFoundException) {
+                context.contentResolver.openOutputStream(uri, "w")
+            } ?: return@withContext false
+            out.use { it.write(text.encodeToByteArray()) }
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "backup could not be written (${e.javaClass.simpleName})")
+            false
+        } catch (e: SecurityException) {
+            Log.w(TAG, "backup could not be written (${e.javaClass.simpleName})")
+            false
+        }
+    }
+
+    /** What reading [uri] gave; null when the file could not be opened at all. Reads at most [BackupFile.MAX_BYTES]. */
+    suspend fun read(context: Context, uri: Uri): BackupRead? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.openInputStream(uri)?.use { BackupFile.read(it, LayoutStore::newId) }
+        } catch (e: IOException) {
+            Log.w(TAG, "backup could not be read (${e.javaClass.simpleName})")
+            null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "backup could not be read (${e.javaClass.simpleName})")
+            null
+        }
+    }
+
+    /**
+     * Replaces the layout and the settings with the backup's, through the same objects the home screen watches, so an open home
+     * screen changes at once. An icon pack that is not on this phone becomes none. Apps that are not installed stay in the
+     * layout; the home screen skips them until they are.
+     */
+    suspend fun restore(graph: Graph, backup: Backup) = withContext(Dispatchers.IO) {
+        val restored = applyTo(graph.prefs.look.value, backup.settings)
+        val pack = restored.iconPack?.takeIf { graph.iconPacks.isInstalled(it) }
+        graph.home.replace(backup.home)
+        graph.prefs.update { applyTo(it, backup.settings).copy(iconPack = pack) }
+        graph.icons.clear()
+    }
+}
