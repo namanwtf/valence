@@ -214,6 +214,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onStart() {
         // back on the home screen: a pair's second app, not opened yet, stays closed
         cancelPair()
+        // which work profiles are paused, read off the main thread (broadcasts keep it up to date from then on)
+        viewModelScope.launch(Dispatchers.IO) { graph.workApps.refresh() }
         widgets.startListening()
         catalog.start()
         // shortcuts may have changed while home was in the background (an app updated, a profile resumed): the home
@@ -369,11 +371,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** Whether the work apps are paused (D32). */
-    val workPaused: StateFlow<Boolean> get() = graph.workApps.paused
+    /** The serial numbers of the paused work profiles (D32). */
+    val pausedWorkUsers: StateFlow<Set<Long>> get() = graph.workApps.pausedUsers
 
-    /** Pauses the work apps, or turns them on; false when Android refused. */
-    fun pauseWork(paused: Boolean): Boolean = graph.workApps.setPaused(paused)
+    /** Pauses the work apps, or turns them on, off the main thread; [onRefused] runs on it when Android said no. */
+    fun pauseWork(paused: Boolean, onRefused: () -> Unit) {
+        viewModelScope.launch {
+            if (!withContext(Dispatchers.IO) { graph.workApps.setPaused(paused) }) onRefused()
+        }
+    }
 
     fun setHidden(app: AppInfo, hidden: Boolean) = prefs.update { look ->
         val key = app.key.toString()

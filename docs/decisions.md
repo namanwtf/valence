@@ -527,13 +527,15 @@ search over the rest. Tapping one uses it for that app everywhere; "Use app's ow
 ## D32. Pausing work apps
 
 With a work profile, the drawer's Work tab has a "Pause work apps" button, as on Pixel phones. While the apps are
-paused, the tab starts with a line saying so and a Turn on button, and work icons everywhere are drawn grey. Opening a
-paused app is left to Android, which asks whether to turn work apps on.
+paused, the tab starts with a line saying so and a "Turn on work apps" button (above the list, so it is always in view),
+and work apps' icons and shortcuts are drawn grey wherever they are. Opening a paused app is left to Android, which asks
+whether to turn work apps on.
 
-- It is Android's quiet mode (`UserManager.requestQuietModeEnabled`). Android allows it for the default home app
-  without a permission. If it refuses (Valence is not the home app), a short message says so. Turning the apps on may
-  first ask for the work profile's lock.
+- It is Android's quiet mode (`UserManager.requestQuietModeEnabled`), called off the main thread. Android allows it for
+  the default home app while it is in front, without a permission. If it refuses (Valence is not the home app), a short
+  message says so. Turning the apps on may first ask for the work profile's lock.
 - Android announces each change (`ACTION_MANAGED_PROFILE_AVAILABLE` and the like) to a receiver registered while Valence
   runs. Nothing is polled, and nothing wakes Valence for it.
-- Only work profiles are paused. From Android 15 a private space is told apart (`LauncherUserInfo.userType`) and left
-  alone; before 15 there is no private space.
+- Only work profiles are paused, and only their apps are greyed. From Android 15 a profile's type is known
+  (`LauncherUserInfo.userType`) and clone profiles are left alone (a private space is not shown to Valence at all).
+  Before 15 every other profile is taken for a work profile; one Android cannot pause (an OEM's app twins) is skipped.

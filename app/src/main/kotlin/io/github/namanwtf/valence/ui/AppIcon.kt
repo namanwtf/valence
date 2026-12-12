@@ -39,8 +39,8 @@ class IconEnv(
     val legacyBackground: Int,
     /** Changes when an app's icon changed (an update): icons on screen read theirs again. */
     val version: Int = 0,
-    /** The work apps are paused: their icons are drawn grey (D32). */
-    val workPaused: Boolean = false,
+    /** The serial numbers of the paused work profiles: their apps' icons are drawn grey (D32). */
+    val pausedUsers: Set<Long> = emptySet(),
 ) {
     fun lookFor(sizePx: Int) = IconCache.IconLook(sizePx, look.iconShape, themed, legacyBackground, look.iconPack, look.iconChoices)
 }
@@ -48,13 +48,13 @@ class IconEnv(
 val LocalIcons = staticCompositionLocalOf<IconEnv> { error("no icons") }
 
 @Composable
-fun rememberIconEnv(cache: IconCache, look: Look, workPaused: Boolean = false): IconEnv {
+fun rememberIconEnv(cache: IconCache, look: Look, pausedUsers: Set<Long> = emptySet()): IconEnv {
     val scheme = MaterialTheme.colorScheme
     val themed = if (look.themedIcons) ThemedColors(scheme.secondaryContainer.toArgb(), scheme.onSecondaryContainer.toArgb()) else null
     val legacy = scheme.surfaceContainerHighest.toArgb()
     val base = (54 * look.iconSizePercent / 100).dp
     val version by cache.version.collectAsState()
-    return remember(cache, look, themed, legacy, version, workPaused) { IconEnv(cache, look, base, themed, legacy, version, workPaused) }
+    return remember(cache, look, themed, legacy, version, pausedUsers) { IconEnv(cache, look, base, themed, legacy, version, pausedUsers) }
 }
 
 /**
@@ -71,12 +71,14 @@ fun AppIcon(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.c
         value = env.cache.peek(app, look) ?: env.cache.icon(app, look)
     }
     Box(modifier.size(size)) {
-        val grey = app.isWork && env.workPaused
-        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size), alpha = if (grey) 0.6f else 1f, colorFilter = if (grey) Greyed else null) }
+        val grey = app.isWork && app.key.user in env.pausedUsers
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size), alpha = if (grey) PAUSED_ALPHA else 1f, colorFilter = if (grey) Greyed else null) }
     }
 }
 
-private val Greyed = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+internal const val PAUSED_ALPHA = 0.6f
+
+internal val Greyed = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
 
 private val NoDots: State<Set<String>> = mutableStateOf(emptySet())
 

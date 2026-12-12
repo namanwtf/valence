@@ -3,6 +3,7 @@
 ## 0.2.0 (in development)
 
 **App drawer**
+- Pause work apps from the drawer's Work tab, as on Pixel phones. While they are paused their icons and shortcuts are grey and the tab says so, with a button to turn them on.
 - A row of suggested apps at the top: the ones you open most lately, counted on this phone only. Turn it off in Settings, and the count is forgotten.
 - A letter rail down the side of a long list: touch or slide to jump.
 - Search also finds your memories in Engram ("From Engram"), when Engram allows it. This is on by default; turn it off in Settings.
@@ -12,7 +13,6 @@
 **Home screen**
 - Tap an open folder's name to rename it.
 - Apps you install get an icon on the home screen, after your first page when you have more than one. Not during a phone restore, when dozens arrive at once. Turn it off in Settings, Layout.
-- Pause work apps from the drawer's Work tab, as on Pixel phones. While they are paused their icons are grey and the tab says so, with a button to turn them on.
 - Choose an icon for any app from an installed icon pack: long-press it and choose Change icon. The pack's icons that look like the app come first; search for the rest. "Use app's own" goes back.
 - Rename any app: long-press it and choose Rename. The new name shows everywhere in Valence; search still finds the app by its old name too. Clear the name, or tap Reset, to go back.
 - Drag an app out of an open folder onto the home screen or the dock.

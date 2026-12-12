@@ -66,7 +66,9 @@ fun ShortcutIcon(vm: HomeViewModel, shortcut: AppShortcut, size: Dp, modifier: M
         value = env.cache.peek(shortcut, look) ?: env.cache.icon(shortcut, look) { vm.shortcuts.iconOf(shortcut) }
     }
     Box(modifier.size(size)) {
-        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size)) }
+        // a paused work app's shortcuts are grey, like its icon (D32)
+        val grey = shortcut.serial in env.pausedUsers
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size), alpha = if (grey) PAUSED_ALPHA else 1f, colorFilter = if (grey) Greyed else null) }
     }
 }
 

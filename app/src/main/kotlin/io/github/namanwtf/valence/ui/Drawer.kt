@@ -132,10 +132,10 @@ fun Drawer(
     val results = remember(index, query) { index.find(query) }
     val searching = query.isNotBlank()
     // the Work tab, as on Pixel phones: a button pauses the work apps, and while they are paused a line says so (D32)
-    val workPaused by vm.workPaused.collectAsStateWithLifecycle()
+    val workPaused = vm.pausedWorkUsers.collectAsStateWithLifecycle().value.isNotEmpty()
     val workTab = hasWork && work && !searching
     val pauseWork: (Boolean) -> Unit = { paused ->
-        if (!vm.pauseWork(paused)) {
+        vm.pauseWork(paused) {
             android.widget.Toast.makeText(context, "Android lets only the home app do this. Make Valence your home app first.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
@@ -252,10 +252,10 @@ fun Drawer(
             },
         ) { AppIconWithDot(app) }
         val showSuggested = !searching && suggested.isNotEmpty()
-        // the list's first app comes after the suggested row and its divider
-        val pausedLine = workTab && workPaused
-        // the heading, the tiles, the divider; and the paused line above them
-        val firstApp = (if (showSuggested) suggested.size + 2 else 0) + (if (pausedLine) 1 else 0)
+        // the list's first app comes after the suggested row and its divider: the heading, the tiles, the divider
+        val firstApp = if (showSuggested) suggested.size + 2 else 0
+        // above the list, not in it: an item put in front of the first one shown would be scrolled out of sight
+        if (workTab && workPaused) WorkPaused { pauseWork(false) }
         val pauseButton = workTab && !workPaused
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyVerticalGrid(
@@ -275,9 +275,6 @@ fun Drawer(
                         if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Copied $sum", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-            }
-            if (pausedLine) {
-                item(key = "work-paused", span = { GridItemSpan(maxLineSpan) }, contentType = 7) { WorkPaused { pauseWork(false) } }
             }
             if (showSuggested) {
                 item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested") }
@@ -377,10 +374,10 @@ fun Drawer(
         if (pauseButton) {
             androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { pauseWork(true) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = if (rail) RAIL_WIDTH else 16.dp, bottom = 16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = if (rail) RAIL_WIDTH + 8.dp else 16.dp, bottom = 16.dp),
             ) {
-                Icon(painterResource(R.drawable.ic_pause), contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
+                Icon(painterResource(R.drawable.ic_pause), contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
                 Text("Pause work apps")
             }
         }
@@ -608,7 +605,7 @@ private fun WorkPaused(onTurnOn: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(
         Modifier
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(scheme.surfaceContainerHigh)
@@ -616,11 +613,11 @@ private fun WorkPaused(onTurnOn: () -> Unit) {
     ) {
         Text("Work apps are paused", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, modifier = Modifier.semantics { heading() })
         Text(
-            "They can't run, send notifications or be opened until you turn them on.",
+            "They can't run or send notifications until you turn them on. Opening one asks first.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp, end = 8.dp),
         )
-        androidx.compose.material3.FilledTonalButton(onClick = onTurnOn, modifier = Modifier.align(Alignment.End).padding(top = 8.dp)) { Text("Turn on") }
+        androidx.compose.material3.FilledTonalButton(onClick = onTurnOn, modifier = Modifier.align(Alignment.End).padding(top = 8.dp)) { Text("Turn on work apps") }
     }
 }

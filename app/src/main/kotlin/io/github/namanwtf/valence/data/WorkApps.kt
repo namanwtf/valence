@@ -14,25 +14,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The work profile's pause (Android's quiet mode), as on Pixel phones: paused work apps cannot run, send notifications or
- * be opened until they are turned on again (D32). Only work profiles count: a private space is left alone. Android tells
+ * The work profile's pause (Android's quiet mode), as on Pixel phones: paused work apps cannot run or send notifications
+ * until they are turned on again (D32). Only work profiles count: a clone or private profile is left alone. Android tells
  * the launcher when the state changes; nothing is polled.
  */
 class WorkApps(private val context: Context) {
     private val users = context.getSystemService(UserManager::class.java)
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
-    private val _paused = MutableStateFlow(read())
+    private val _paused = MutableStateFlow<Set<Long>>(emptySet())
 
-    /** Whether every work profile is paused (false with none). */
-    val paused: StateFlow<Boolean> = _paused
+    /** The serial numbers of the work profiles that are paused now; empty until first read (see [refresh]). */
+    val pausedUsers: StateFlow<Set<Long>> = _paused
 
     private val changed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            _paused.value = read()
+            // a few binder calls; the broadcast is rare (a pause, a profile added or removed)
+            Thread(::refresh, "work-apps").start()
         }
     }
 
     init {
+        // before the first read, so no change made in between is missed
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
@@ -43,7 +45,17 @@ class WorkApps(private val context: Context) {
         ContextCompat.registerReceiver(context, changed, f, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    /** The work profiles. Before Android 15 every other profile is one; from 15 a private space is told apart. */
+    /** Reads which work profiles are paused. Blocking: call off the main thread. */
+    fun refresh() {
+        _paused.value = profiles().filter { runCatching { users.isQuietModeEnabled(it) }.getOrDefault(false) }
+            .mapNotNull { runCatching { users.getSerialNumberForUser(it) }.getOrNull() }
+            .toSet()
+    }
+
+    /**
+     * The work profiles. From Android 15 a profile's type is known and clone and private profiles are left out; before 15
+     * every other profile is taken for one, and one that cannot be paused (an OEM's app twins) is skipped when pausing.
+     */
     private fun profiles(): List<UserHandle> = runCatching {
         val me = Process.myUserHandle()
         launcherApps.profiles.filter { it != me && isWorkProfile(it) }
@@ -51,14 +63,14 @@ class WorkApps(private val context: Context) {
 
     private fun isWorkProfile(user: UserHandle): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return true
-        return runCatching { launcherApps.getLauncherUserInfo(user)?.userType == UserManager.USER_TYPE_PROFILE_MANAGED }.getOrDefault(false)
+        val type = runCatching { launcherApps.getLauncherUserInfo(user)?.userType }.getOrNull() ?: return true
+        return type != UserManager.USER_TYPE_PROFILE_PRIVATE && type != CLONE_PROFILE
     }
 
-    private fun read(): Boolean = profiles().let { p -> p.isNotEmpty() && p.all { runCatching { users.isQuietModeEnabled(it) }.getOrDefault(false) } }
-
     /**
-     * Pauses the work apps, or turns them on. Android lets the default home app do this without a permission; turning them
-     * on may first ask for the work profile's lock. False when Android refused (Valence is not the home app).
+     * Pauses the work apps, or turns them on. Blocking: call off the main thread. Android lets the default home app do this
+     * while it is in front, without a permission; turning them on may first ask for the work profile's lock. False when
+     * Android refused (Valence is not the home app).
      */
     fun setPaused(paused: Boolean): Boolean {
         var refused = false
@@ -69,10 +81,14 @@ class WorkApps(private val context: Context) {
             } catch (e: SecurityException) {
                 refused = true
             } catch (e: IllegalArgumentException) {
-                refused = true
+                // a profile that cannot be paused: not a refusal
             }
         }
-        _paused.value = read()
+        refresh()
         return !refused
+    }
+
+    private companion object {
+        const val CLONE_PROFILE = "android.os.usertype.profile.CLONE"
     }
 }
