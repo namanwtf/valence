@@ -7,15 +7,20 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
@@ -33,8 +38,8 @@ val HomeJson: Json = Json {
 fun encodeHomeDoc(doc: HomeDoc): String = HomeJson.encodeToString(HomeDoc.serializer(), doc)
 
 /**
- * Reads a home document as it is written; null when [text] is not one (not JSON, or not shaped like a document). The layouts
- * are not checked or repaired: [loadHomeDoc] does that.
+ * Reads a home document as it is written; null only when [text] is not a JSON object. A part that cannot be read is skipped
+ * or takes its default (see [HomeDocSerializer]); the layouts are not checked or repaired: [loadHomeDoc] does that.
  */
 fun decodeHomeDoc(text: String): HomeDoc? = try {
     HomeJson.decodeFromString(HomeDoc.serializer(), text)
@@ -44,14 +49,17 @@ fun decodeHomeDoc(text: String): HomeDoc? = try {
 
 /**
  * Reads a saved home document and repairs what is broken in it ([HomeEdits.repair]), so one bad entry never costs the whole
- * home screen. Null only when [text] is not a home document. [newId] makes ids for the few items a repair creates.
+ * home screen. Null only when [text] is not a JSON object. [newId] makes ids for the few items a repair creates.
  */
 fun loadHomeDoc(text: String, newId: () -> String = { UUID.randomUUID().toString() }): HomeDoc? =
     decodeHomeDoc(text)?.let(HomeEdits(newId)::repair)?.takeIf { GridEngine.problems(it).isEmpty() }
 
 /**
  * A document as written: its screen layouts are keyed by screen class name, and those of classes this version does not know go
- * to [HomeDoc.unknownScreens]. An [UnknownItem] takes its id from its key in the items. JSON only.
+ * to [HomeDoc.unknownScreens]. Read leniently, part by part, so that one bad entry costs only itself: an item that is not an
+ * object is skipped (one of an unknown type is kept, see [ItemSerializer]) and takes the id of its key; a screen layout that
+ * cannot be read takes the default one, a field of it that cannot be read its default (see [ScreenLayoutSerializer.read]); any
+ * other field that cannot be read takes its default. JSON only.
  */
 internal object HomeDocSerializer : KSerializer<HomeDoc> {
     @OptIn(ExperimentalSerializationApi::class)
@@ -73,18 +81,30 @@ internal object HomeDocSerializer : KSerializer<HomeDoc> {
     }
 
     override fun deserialize(decoder: Decoder): HomeDoc {
-        val json = (decoder as? JsonDecoder ?: throw SerializationException("home documents are read from JSON only")).json
-        val s = decoder.decodeSerializableValue(Surrogate.serializer())
-        val items = s.items.mapValues { (key, item) -> if (item is UnknownItem && item.id != key) item.copy(id = key) else item }
-        val screens = s.screens ?: return HomeDoc(s.v, s.linked, items)
-        val known = screens.mapNotNull { (key, layout) ->
-            screenClassNamed(key)?.let { it to json.decodeFromJsonElement(ScreenLayout.serializer(), layout) }
+        val input = decoder as? JsonDecoder ?: throw SerializationException("home documents are read from JSON only")
+        val obj = input.decodeJsonElement() as? JsonObject ?: throw SerializationException("a home document is a JSON object")
+        val v = (obj["v"] as? JsonPrimitive)?.intOrNull ?: 1
+        val linked = (obj["linked"] as? JsonPrimitive)?.booleanOrNull ?: false
+        val items = (obj["items"] as? JsonObject).orEmpty().mapNotNull { (key, e) ->
+            val item = readOrNull { input.json.decodeFromJsonElement(ItemSerializer, e) } ?: return@mapNotNull null
+            key to if (item is UnknownItem && item.id != key) item.copy(id = key) else item
+        }.toMap()
+        val screens = obj["screens"] as? JsonObject ?: return HomeDoc(v, linked, items)
+        val known = ScreenClass.entries.mapNotNull { c ->
+            screens[c.name]?.let { c to (ScreenLayoutSerializer.read(input.json, it, Defaults.screen(c)) ?: Defaults.screen(c)) }
         }
-        return HomeDoc(s.v, s.linked, items, known.toMap(), screens.filterKeys { screenClassNamed(it) == null })
+        return HomeDoc(v, linked, items, known.toMap(), screens.filterKeys { screenClassNamed(it) == null })
     }
 }
 
 private fun screenClassNamed(name: String): ScreenClass? = ScreenClass.entries.firstOrNull { it.name == name }
+
+/** [read]'s value, or null when what it reads cannot be read. */
+private inline fun <T> readOrNull(read: () -> T): T? = try {
+    read()
+} catch (e: IllegalArgumentException) { // SerializationException is one
+    null
+}
 
 /**
  * Items as JSON objects with a "type" ("app", "shortcut", "folder", "widget"), the same shape as kotlinx's polymorphic default.
@@ -168,7 +188,7 @@ internal object GridSerializer : KSerializer<Grid> {
         decoder.decodeSerializableValue(Surrogate.serializer()).let { Grid(it.columns.coerceIn(Grid.SIZES), it.rows.coerceIn(Grid.SIZES)) }
 }
 
-/** A span as written; read as at least 1x1. */
+/** A span as written; read clamped to what the largest grid can hold ([Grid.SIZES]). */
 internal object SpanSerializer : KSerializer<Span> {
     @Serializable
     @SerialName("io.github.namanwtf.valence.core.Span")
@@ -180,13 +200,13 @@ internal object SpanSerializer : KSerializer<Span> {
         encoder.encodeSerializableValue(Surrogate.serializer(), Surrogate(value.cols, value.rows))
 
     override fun deserialize(decoder: Decoder): Span =
-        decoder.decodeSerializableValue(Surrogate.serializer()).let { Span(it.cols.coerceAtLeast(1), it.rows.coerceAtLeast(1)) }
+        decoder.decodeSerializableValue(Surrogate.serializer()).let { Span(it.cols.coerceIn(1, Grid.SIZES.last), it.rows.coerceIn(1, Grid.SIZES.last)) }
 }
 
 /**
- * A screen layout as written. Read repaired: the dock slots are clamped to [ScreenLayout.DOCK_SLOTS] and the dock is fitted to
- * them (see [GridEngine.fitDock]; what does not fit goes onto the pages), and there is at least one page. Items on the pages are
- * read as they are: [GridEngine.problems] reports any that overlap or lie outside the grid.
+ * A screen layout as written. Read leniently and repaired ([read]): the dock slots are clamped to [ScreenLayout.DOCK_SLOTS] and
+ * the dock is fitted to them (see [GridEngine.fitDock]; what does not fit goes onto the pages), and there is at least one page.
+ * Items on the pages are read as they are: [GridEngine.problems] reports any that overlap or lie outside the grid.
  */
 internal object ScreenLayoutSerializer : KSerializer<ScreenLayout> {
     @Serializable
@@ -207,10 +227,25 @@ internal object ScreenLayoutSerializer : KSerializer<ScreenLayout> {
     )
 
     override fun deserialize(decoder: Decoder): ScreenLayout {
-        val s = decoder.decodeSerializableValue(Surrogate.serializer())
-        val slots = s.dockSlots.coerceIn(ScreenLayout.DOCK_SLOTS)
-        val (dock, spill) = GridEngine.fitDock(s.dock, slots)
-        val layout = ScreenLayout(s.grid, slots, s.pages.coerceAtLeast(1), s.placed, dock)
-        return spill.fold(layout) { l, id -> GridEngine.add(l, id) }
+        val input = decoder as? JsonDecoder ?: throw SerializationException("screen layouts are read from JSON only")
+        return read(input.json, input.decodeJsonElement(), default = null) ?: throw SerializationException("no screen layout")
+    }
+
+    /**
+     * Reads a layout part by part: a placed entry that cannot be read is skipped, a dock entry that is not an id is an empty slot,
+     * and a field that cannot be read takes [default]'s value. A value that is not an object, or one with no grid and no
+     * [default], gives [default].
+     */
+    fun read(json: Json, element: JsonElement, default: ScreenLayout?): ScreenLayout? {
+        val obj = element as? JsonObject ?: return default
+        fun <T> field(name: String, serializer: KSerializer<T>): T? =
+            obj[name]?.let { readOrNull { json.decodeFromJsonElement(serializer, it) } }
+        val grid = field("grid", Grid.serializer()) ?: default?.grid ?: return null
+        val entries = (obj["dock"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        val slots = (field("dockSlots", Int.serializer()) ?: default?.dockSlots ?: entries.size).coerceIn(ScreenLayout.DOCK_SLOTS)
+        val pages = (field("pages", Int.serializer()) ?: 1).coerceAtLeast(1)
+        val placed = (obj["placed"] as? JsonArray).orEmpty().mapNotNull { readOrNull { json.decodeFromJsonElement(Placed.serializer(), it) } }
+        val (dock, spill) = GridEngine.fitDock(entries, slots)
+        return spill.fold(ScreenLayout(grid, slots, pages, placed, dock)) { l, id -> GridEngine.add(l, id) }
     }
 }

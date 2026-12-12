@@ -1,5 +1,10 @@
 package io.github.namanwtf.valence.core
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
 /**
  * Edits of the whole home document, as the UI asks for them on one screen. Each keeps both screens consistent: when the
  * layouts are linked the other screen follows ([Linking.syncFrom]); items no screen shows any more are dropped from
@@ -229,7 +234,8 @@ class HomeEdits(private val newId: () -> String) {
      * Repairs a document read from a file, keeping all it can, so that it has no [GridEngine.problems]: each item takes the id
      * of its key; a folder of one becomes its app and an empty one goes; ids that are no item go; an item outside the grid,
      * overlapping one before it (in reading order) or shown twice is placed again from its own page; a widget in the dock goes
-     * onto the pages; then the pages are compacted (whole spreads on the inner screen) and items no screen shows are dropped.
+     * onto the pages, and a second widget of one app widget id on a screen goes; then the pages are compacted (whole spreads on
+     * the inner screen), linked layouts that differ follow the cover again ([relinked]), and items no screen shows are dropped.
      * A consistent document as this app writes it comes back unchanged.
      */
     fun repair(doc: HomeDoc): HomeDoc {
@@ -243,18 +249,37 @@ class HomeEdits(private val newId: () -> String) {
             }
         }
         for (c in ScreenClass.entries) out = out.withScreen(c, repaired(out.screen(c), out.items, c))
-        return prune(out)
+        return prune(if (out.linked) relinked(out) else out)
+    }
+
+    /**
+     * Linked layouts that do not show the same items (a damaged file) follow the cover again, with what only another screen
+     * shows added to the cover's end first, so the next edit does not drop it unseen.
+     */
+    private fun relinked(doc: HomeDoc): HomeDoc {
+        val shown = ScreenClass.entries.map { doc.screen(it).itemIds() }
+        if (shown.distinct().size == 1) return doc
+        var cover = doc.screen(ScreenClass.COVER)
+        val widgetIds = cover.itemIds().mapNotNullTo(HashSet()) { (doc.items[it] as? WidgetItem)?.appWidgetId }
+        for (id in shown.flatten().distinct() - cover.itemIds()) {
+            val item = doc.items[id]
+            if (item is WidgetItem && !widgetIds.add(item.appWidgetId)) continue
+            cover = GridEngine.add(cover, id, GridEngine.spanOf(item, ScreenClass.COVER, cover.grid, fallback = Span(2, 2)), cover.pages)
+        }
+        return Linking.syncFrom(doc.withScreen(ScreenClass.COVER, GridEngine.compact(cover, ScreenClass.COVER)), ScreenClass.COVER)
     }
 
     private fun repaired(layout: ScreenLayout, items: Map<String, Item>, screen: ScreenClass): ScreenLayout {
         val shown = HashSet<String>()
+        val widgetIds = HashSet<Int>() // one app widget id is shown once per screen: the first in reading order stays
+        fun firstOfItsWidget(id: String) = (items[id] as? WidgetItem)?.let { widgetIds.add(it.appWidgetId) } ?: true
         val keep = sortedSetOf<Int>() // indices into layout.placed, so that what is kept keeps its order
         val again = mutableListOf<Placed>()
         var kept = layout.copy(placed = emptyList(), dock = List(layout.dockSlots) { null })
         val byReading = layout.placed.indices.sortedWith(compareBy({ layout.placed[it].cell.page }, { layout.placed[it].cell.row }, { layout.placed[it].cell.col }))
         for (i in byReading) {
             val p = layout.placed[i]
-            if (p.itemId !in items || !shown.add(p.itemId)) continue
+            if (p.itemId !in items || !shown.add(p.itemId) || !firstOfItsWidget(p.itemId)) continue
             if (p.cell.page in 0 until layout.pages && GridEngine.fits(kept, p.cell, p.span)) {
                 keep += i
                 kept = kept.copy(placed = kept.placed + p)
@@ -263,7 +288,7 @@ class HomeEdits(private val newId: () -> String) {
             }
         }
         val dock = layout.dock.map { id -> id?.takeIf { it in items && shown.add(it) } }
-        dock.filterNotNull().filter { items[it] is WidgetItem }.mapTo(again) { Placed(it, Cell(0, 0, 0)) }
+        dock.filterNotNull().filter { items[it] is WidgetItem && firstOfItsWidget(it) }.mapTo(again) { Placed(it, Cell(0, 0, 0)) }
         // no more pages than those in use, so that an absurd page count costs nothing
         val pages = (kept.placed.maxOfOrNull { it.cell.page } ?: 0) + 1
         kept = kept.copy(pages = pages, placed = keep.map { layout.placed[it] }, dock = dock.map { id -> id?.takeIf { items[it] !is WidgetItem } })
@@ -289,9 +314,13 @@ class HomeEdits(private val newId: () -> String) {
         return prune(Linking.syncFrom(compacted, ScreenClass.COVER))
     }
 
-    /** Drops items that no screen shows. */
+    /**
+     * Drops items that no screen shows. A layout of a screen class this version does not know ([HomeDoc.unknownScreens]) counts
+     * as showing every id it names anywhere, as its shape is not known.
+     */
     fun prune(doc: HomeDoc): HomeDoc {
         val used = ScreenClass.entries.flatMapTo(HashSet()) { doc.screen(it).itemIds() }
+        for (layout in doc.unknownScreens.values) collectStrings(layout, used)
         return if (doc.items.keys.all { it in used }) doc else doc.copy(items = doc.items.filterKeys { it in used })
     }
 
@@ -304,5 +333,13 @@ class HomeEdits(private val newId: () -> String) {
             val kept = after.items.values.mapNotNullTo(HashSet()) { (it as? WidgetItem)?.appWidgetId }
             return before.items.values.filterIsInstance<WidgetItem>().filter { it.appWidgetId !in kept }.distinctBy { it.appWidgetId }
         }
+    }
+}
+
+private fun collectStrings(e: JsonElement, into: MutableSet<String>) {
+    when (e) {
+        is JsonObject -> e.values.forEach { collectStrings(it, into) }
+        is JsonArray -> e.forEach { collectStrings(it, into) }
+        is JsonPrimitive -> if (e.isString) into += e.content
     }
 }

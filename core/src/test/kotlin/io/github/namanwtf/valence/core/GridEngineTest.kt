@@ -3,6 +3,7 @@ package io.github.namanwtf.valence.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -114,5 +115,33 @@ class GridEngineTest {
         )
         for (e in expected) assertTrue(found.any { e in it }, "'$e' not in $found")
         assertEquals(expected.size, found.size, "$found")
+    }
+
+    @Test fun noCellOrSpanOverflows() {
+        val max = Int.MAX_VALUE
+        val min = Int.MIN_VALUE
+        val corrupt = listOf(
+            Placed("a", Cell(0, 0, 0), Span(max, max)),
+            Placed("b", Cell(0, max, 0)),
+            Placed("c", Cell(0, 1, max), Span(1, max)),
+            Placed("d", Cell(0, min, min), Span(max, max)),
+            Placed("e", Cell(0, max, max), Span(max, max)),
+        )
+        for (p in corrupt) {
+            assertFalse(GridEngine.inBounds(empty.grid, p.cell, p.span), "$p")
+            val l = empty.copy(placed = listOf(p))
+            assertTrue(GridEngine.problems(l).any { "${p.itemId} is outside" in it }, "$p")
+            assertNull(GridEngine.placeAt(empty, p.itemId, p.cell, p.span), "$p")
+        }
+        val l = empty.copy(placed = corrupt + Placed("x", Cell(0, 0, 0)))
+        assertTrue(GridEngine.problems(l).any { "overlap" in it }, "a covers the whole grid, x too")
+    }
+
+    @Test fun twoWidgetsOfOneAppWidgetIdOnAScreenIsAProblem() {
+        val doc = HomeDoc(
+            items = mapOf("w" to WidgetItem("w", 7, "com.w/.P"), "v" to WidgetItem("v", 7, "com.w/.P")),
+            screens = mapOf(ScreenClass.COVER to Defaults.screen(ScreenClass.COVER).copy(placed = listOf(Placed("w", Cell(0, 0, 0)), Placed("v", Cell(0, 1, 0))))),
+        )
+        assertTrue(GridEngine.problems(doc).any { "share the app widget id 7" in it }, "${GridEngine.problems(doc)}")
     }
 }
