@@ -21,8 +21,6 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,13 +32,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,6 +62,7 @@ import io.github.namanwtf.valence.R
 import io.github.namanwtf.valence.home.SystemActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -85,7 +85,7 @@ object GlanceRules {
     const val ALARM_AHEAD_MS = 12 * 3_600_000L
     const val EVENT_AHEAD_MS = 12 * 3_600_000L
 
-    /** An event under way longer than this (a work block, a trip) gives way to the next one. */
+    /** An event longer than this in all (a work block, a trip) is not shown while under way: the next one is. */
     const val LONG_EVENT_MS = 4 * 3_600_000L
 
     /** The alarm at [at], if it rings within [ALARM_AHEAD_MS] of [now]. */
@@ -203,13 +203,19 @@ fun rememberGlance(calendar: Boolean): State<GlanceInfo> {
             stop()
         }
     }
-    // the calendar is read off the main thread: when started, when it changes, and each minute (the event moves on)
-    LaunchedEffect(calendar, calendarChanged, now / 60_000L) {
-        delay(CALENDAR_SETTLE_MS) // a sync changes the calendar many times in a row: read once it settles
-        event = if (calendar && calendarAllowed(context)) withContext(Dispatchers.IO) { nextEvent(context, System.currentTimeMillis()) } else null
+    // the calendar is read off the main thread: when started, when it changes, and each minute (the event moves on); the
+    // states are read inside the flow, so a tick does not redraw the home screen around it
+    LaunchedEffect(calendar) {
+        snapshotFlow { calendarChanged to now / 60_000L }.collectLatest {
+            delay(CALENDAR_SETTLE_MS) // a sync changes the calendar many times in a row: read once it settles
+            event = if (calendar && calendarAllowed(context)) withContext(Dispatchers.IO) { nextEvent(context, System.currentTimeMillis()) } else null
+        }
     }
     return remember {
-        derivedStateOf { GlanceInfo(now, GlanceRules.alarm(alarmAt, now), alarmScreen.takeIf { GlanceRules.alarm(alarmAt, now) != null }, charging, event) }
+        derivedStateOf {
+            val alarm = GlanceRules.alarm(alarmAt, now)
+            GlanceInfo(now, alarm, alarmScreen.takeIf { alarm != null }, charging, event)
+        }
     }
 }
 
@@ -222,7 +228,7 @@ fun calendarAllowed(context: Context) =
 /** The event to show (see [GlanceRules.pick]), on calendars shown in the calendar app; all-day and declined ones are left out. */
 private fun nextEvent(context: Context, now: Long): GlanceEvent? {
     val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
-        ContentUris.appendId(it, now - GlanceRules.EVENT_AHEAD_MS)
+        ContentUris.appendId(it, now - GlanceRules.LONG_EVENT_MS) // a longer one under way is not shown anyway
         ContentUris.appendId(it, now + GlanceRules.EVENT_AHEAD_MS)
     }.build()
     val columns = arrayOf(
@@ -241,7 +247,6 @@ private fun nextEvent(context: Context, now: Long): GlanceEvent? {
 }
 
 /** The date, large, then what is coming: the next event, the alarm, the battery while charging. Each part opens its app. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlanceView(glance: State<GlanceInfo>, modifier: Modifier = Modifier, large: Boolean = true) {
     val info by glance
@@ -263,10 +268,13 @@ fun GlanceView(glance: State<GlanceInfo>, modifier: Modifier = Modifier, large: 
         val alarm = info.alarm
         val charging = info.charging
         if (event != null || alarm != null || charging != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // one line that never wraps (a long title is cut short), so the icons below do not jump when a part comes or goes
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (event != null) key("event") {
                     val text = GlanceRules.eventText(event, info.now, time)
-                    GlancePart(R.drawable.ic_event, text, text, "Open the event") { SystemActions.openCalendarEvent(context, event.id, event.begin, event.end) }
+                    GlancePart(R.drawable.ic_event, text, text, "Open the event", Modifier.weight(1f, fill = false)) {
+                        SystemActions.openCalendarEvent(context, event.id, event.begin, event.end)
+                    }
                 }
                 if (alarm != null) key("alarm") {
                     GlancePart(R.drawable.ic_alarm, time(alarm), "Alarm " + time(alarm), "Open the alarm") { openAlarm(context, info.alarmScreen) }
@@ -290,7 +298,7 @@ private fun openAlarm(context: Context, screen: PendingIntent?) {
     if (screen != null) {
         val options = ActivityOptions.makeBasic()
         if (Build.VERSION.SDK_INT >= 36) {
-            options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
+            options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
         } else if (Build.VERSION.SDK_INT >= 34) {
             @Suppress("DEPRECATION")
             options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
@@ -303,9 +311,9 @@ private fun openAlarm(context: Context, screen: PendingIntent?) {
 
 /** One part of At a Glance: an icon and a line, read out as [spoken], a full-size touch target that opens its app. */
 @Composable
-private fun GlancePart(icon: Int, text: String, spoken: String, label: String, onClick: () -> Unit) {
+private fun GlancePart(icon: Int, text: String, spoken: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier
+        modifier
             .heightIn(min = 48.dp)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = spoken },

@@ -46,4 +46,14 @@ class GlanceRulesTest {
         assertNull(GlanceRules.charging(plugged = true, level = -1, scale = 100))
         assertEquals(40, GlanceRules.charging(plugged = true, level = 40, scale = 0))
     }
+
+    @Test
+    fun aLongEventShowsBeforeItStartsAndFourHoursIsNotLong() {
+        val now = 1_000 * min
+        val trip = GlanceEvent(1, "Trip", now + 30 * min, now + 30 * min + 3 * 24 * 60 * min)
+        assertEquals(trip, GlanceRules.pick(listOf(trip), now))
+        val block = GlanceEvent(2, "Block", now - 60 * min, now - 60 * min + GlanceRules.LONG_EVENT_MS)
+        assertEquals(block, GlanceRules.pick(listOf(block), now))
+        assertNull(GlanceRules.pick(listOf(block.copy(end = block.end + min)), now))
+    }
 }

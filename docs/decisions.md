@@ -318,7 +318,8 @@ the next alarm if it rings within 12 hours (`AlarmManager.getNextAlarmClock`, no
 own screen for it, which needs no permission, unlike the "show alarms" action), the battery level while plugged in (the
 sticky battery broadcast, no permission) and, only when "Next calendar event" is turned on, a short event under way or
 else the next one starting within 12 hours (`CalendarContract.Instances`, visible calendars, not all-day, not declined;
-one under way for more than four hours, a work block or a trip, gives way to the next, so it cannot hide a meeting). Calendar access
+an event longer than four hours in all, a work block or a trip, is not shown while under way, so it cannot hide a
+meeting; it is shown before it starts). Calendar access
 (READ_CALENDAR) is asked for only when that setting is turned on; refused, the setting stays off and says how to allow it.
 Everything is read only while the home screen is started: broadcasts and the calendar observer are registered on start and
 removed on stop, and the time tick that moves "in 20 min" on is one of them. Nothing is listened for in the background, and
