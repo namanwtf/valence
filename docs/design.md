@@ -11,13 +11,13 @@ Priorities, in order: **privacy, design, battery**, then features.
 
 - **Nothing leaves the phone.** No INTERNET permission; CI checks every APK for permissions, network classes and tracker SDKs
   (`tools/privacy_check.py`).
-- **Nothing runs in the background.** No jobs, alarms, wake locks or boot receivers. The only service is the notification
+- **Nothing runs in the background unless notification dots are on.** No jobs, alarms, wake locks or boot receivers. The only service is the notification
   dots listener, off until the person turns dots on (and later the optional dock, also off by default). Work happens while
   the home screen is visible. Package changes are listened for only while the home screen is started; on start the app list is diffed instead.
   Widget hosts listen only while started. Cosmos Link binds on demand and unbinds after 60 s idle.
 - **Ask late.** A permission or special access is requested only when the user turns on the feature that needs it, on a screen
-  that says why. Where Android restricts a setting for an app installed from a file (notification access), Valence detects
-  it and explains how to allow it.
+  that says why. Where Android may restrict a setting for an app installed from a file (notification access), Valence
+  explains how to allow it.
 - **Quiet by default.** No badges, streaks or feeds Valence invents. Notification dots are off by default.
 - **One activity, never restarted.** The home activity handles every configuration change Android lets it declare (fold, unfold, rotation, density,
   theme, wallpaper colours), so its state lives in memory across a fold: page, open folder, drawer scroll and search text stay as they are.
@@ -59,13 +59,13 @@ flickers.
   system taskbar or the gesture handle. Page swipes start outside the system gesture zones, so the back gesture always wins.
 - Valence detects whether a system taskbar is shown (tappable bottom inset on a large screen) and reports it on the
   compatibility screen.
-- Planned (not in 0.1.0): where the system shows no taskbar for third-party home apps, Valence offers its own **dock** (off
-  by default): an
-  accessibility overlay with pinned apps, recent apps and app pairs, hidden for full-screen apps and while the keyboard is up.
+- Planned (not in 0.1.0): where the system shows no taskbar for third-party home apps, Valence offers its own **dock**
+  (off by default): an accessibility overlay with pinned apps, recent apps and app pairs, hidden for full-screen apps and
+  while the keyboard is up.
   Recent apps come from the window changes the accessibility service already sees: no usage-access permission.
 - The first-run **compatibility check** says honestly what works on this phone: navigation mode, whether recents and gestures
-  are served by the system, taskbar, and the fallbacks. Restricted settings for apps installed from a file are detected and
-  explained where they matter (notification dots); a line in the check itself is planned.
+  are served by the system, taskbar, and the fallbacks. Restricted settings for apps installed from a file are explained where
+  they matter (notification dots); a line in the check itself is planned.
 
 ## Now screen
 

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.platform.LocalLayoutDirection
-import android.content.Context
-import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -224,7 +222,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 val context = LocalContext.current
                 var on by remember { mutableStateOf(Dots.isOn(context)) }
                 var allowed by remember { mutableStateOf(Dots.isAllowed(context)) }
-                val restricted = remember { installedFromFile(context) }
+                // Android 13 and newer may restrict notification access for an app installed from a file, also after it
+                // was later updated from elsewhere, and no public API tells whether it does now: the steps are always shown
+                val restricted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 LifecycleResumeEffect(Unit) {
                     on = Dots.isOn(context)
                     allowed = Dots.isAllowed(context)
@@ -250,8 +250,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         Action("Allow in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
                         if (restricted) {
                             Note(
-                                "Valence was installed from a file, so Android may call this setting restricted. Then open " +
-                                    "Valence's App info, tap ⋮ and choose Allow restricted settings, and try again.",
+                                "If Android says this setting is restricted (Valence was installed from a file), open Valence's " +
+                                    "App info, tap ⋮, choose Allow restricted settings and try again.",
                             )
                         }
                     }
@@ -394,16 +394,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
 
 /** An installed icon pack with its icon, for the picker. */
 private class PackChoice(val info: IconPackInfo, val icon: ImageBitmap?)
-
-/**
- * Android 13 and newer restrict notification access for an app installed from a file (a browser download, a file manager)
- * until the person allows it in the app's App info. This is the condition Android itself uses.
- */
-private fun installedFromFile(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-    val source = runCatching { context.packageManager.getInstallSourceInfo(context.packageName).packageSource }.getOrNull()
-    return source == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || source == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
-}
 
 /** Android's page for Valence's notification access: the one for its listener, else the list of every app with access. */
 private fun openDotsSettings(context: android.content.Context) {
