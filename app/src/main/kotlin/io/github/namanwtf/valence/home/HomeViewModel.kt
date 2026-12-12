@@ -234,6 +234,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeFromHome(itemId: String) = edit { d -> edits.remove(d, _ui.value.screen, itemId) }
 
+    /** An icon let go over the home screen: see [Drops] for what each drop does. */
+    fun drop(what: Drops.What, where: Drops.Where) {
+        trace("drop ${what::class.simpleName} on ${where::class.simpleName}")
+        edit { d -> Drops.apply(edits, d, _ui.value.screen, what, where) }
+    }
+
     fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
 
     fun launch(app: AppInfo, view: View?, bounds: Rect?) {

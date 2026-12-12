@@ -170,6 +170,7 @@ fun Drawer(
                 Tile(
                     label = app.label, showLabel = true, labelStyle = labelStyle, highlight = found.ranges,
                     onOpen = { vm.launch(app, view, it) },
+                    dragSource = DragSource.DrawerApp(app),
                     menu = {
                         buildList {
                             add(MenuAction("Add to home") { vm.addToHome(app) })

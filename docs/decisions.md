@@ -129,3 +129,22 @@ keeps its current value. Apps the phone does not have keep their place in the la
 app is missing (as it already did) and shows it once the app is installed. An icon pack the phone does not have becomes
 None. The restored layout and settings go through `HomeRepository` and `Prefs`, so an open home screen changes at once.
 There is still no automatic or cloud backup: `allowBackup` stays false, and the file goes only where the person puts it.
+
+## D13. Moving icons (edit mode)
+
+There is no separate edit mode to enter. A long press on an icon opens its menu, as before; moving the finger from there
+closes the menu and picks the icon up, on the home screen, in the dock and in the drawer. A move before the long press still
+belongs to the page swipe, the drawer's list or the swipe that opens the drawer, so nothing is picked up by accident.
+
+- Once picked up, the home screen's root follows the finger, before any child sees it. The drag goes on when the page it
+  came from scrolls away, or when the drawer closes under an app carried out of it.
+- Let go on an empty cell, the icon moves there. On an app it makes a folder; on a folder it joins it. Anything else trades
+  places, or the drop changes nothing when there is no room. In the dock it is the same, slot by slot.
+- An item from the home screen can be let go on "Remove" along the top: it leaves the home screen, and the app stays
+  installed. An app from the drawer is added where it lands.
+- Resting against a side edge for 0.65 s turns the page. While an icon is carried there is one empty page past the last;
+  dropped there, the icon starts a new page.
+- What a drop does is pure code (`home/Drops.kt`) with unit tests. The emulator test carries a dock icon to Remove and an
+  app out of the drawer.
+
+Taking apps out of folders by dragging, resizing widgets and placing shortcuts come with the widget work.

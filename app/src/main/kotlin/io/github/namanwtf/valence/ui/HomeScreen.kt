@@ -57,6 +57,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +88,9 @@ import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.home.HomeUi
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
+
+/** How long a carried icon rests against a side edge before the page turns. */
+private const val EDGE_DWELL_MS = 650L
 
 /** Where the home screen's panes are across the window, in dp: one pane, two side by side, or two stacked (tabletop). */
 class PaneLayout(val split: PaneSplit, val perView: Int, val pageRanges: List<ClosedFloatingPointRange<Float>>)
@@ -123,7 +130,11 @@ fun HomeScreen(
     val context = LocalContext.current
     val layout = doc.screen(ui.screen)
     val perView = panes.perView
-    val pagerPages = (layout.pages + perView - 1) / perView
+    val drag = LocalDrag.current
+    // while an icon is carried, one more page past the last: dropped there, it starts a new page
+    val carrying = drag?.active == true
+    val shownPages = layout.pages + if (carrying) 1 else 0
+    val pagerPages = (shownPages + perView - 1) / perView
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val look = LocalIcons.current.look
 
@@ -140,6 +151,21 @@ fun HomeScreen(
     LaunchedEffect(pager, ui.page(), ui.onNow) {
         val want = pagerIndex()
         if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
+    }
+    // resting against a side edge while carrying an icon turns the page, never onto the Now page
+    if (drag != null) {
+        val edgeBand = with(LocalDensity.current) { 28.dp.toPx() }
+        val width = LocalWindowInfo.current.containerSize.width.toFloat()
+        LaunchedEffect(pager, drag, width) {
+            snapshotFlow { drag.edge(width, edgeBand) }.collectLatest { side ->
+                while (side != 0) {
+                    delay(EDGE_DWELL_MS)
+                    val to = (pager.currentPage + side).coerceIn(off, pageCount - 1)
+                    if (to == pager.currentPage) break
+                    pager.animateScrollToPage(to)
+                }
+            }
+        }
     }
     val nowUi by vm.now.ui.collectAsStateWithLifecycle()
     val atom by vm.atom.collectAsStateWithLifecycle()
@@ -168,7 +194,7 @@ fun HomeScreen(
             }
             Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
                 val page = (index - off) * perView + i
-                if (page < layout.pages) HomePage(vm, doc, layout, page, byKey, Modifier.fillMaxSize())
+                if (page < shownPages) HomePage(vm, doc, layout, page, byKey, Modifier.fillMaxSize())
             }
         }
     }
@@ -185,10 +211,10 @@ fun HomeScreen(
             val half = (layout.dockSlots + 1) / 2
             Panes(panes.pageRanges, m) { i ->
                 val slots = if (i == 0) layout.dock.take(half) else layout.dock.drop(half)
-                Dock(vm, doc, slots, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                Dock(vm, doc, slots, firstSlot = if (i == 0) 0 else half, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
         } else {
-            Dock(vm, doc, layout.dock, byKey, m.padding(vertical = 8.dp))
+            Dock(vm, doc, layout.dock, firstSlot = 0, byKey, m.padding(vertical = 8.dp))
         }
     }
 
@@ -255,8 +281,10 @@ private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page
     val context = LocalContext.current
     val density = LocalDensity.current
     var menuAt by remember { mutableStateOf<androidx.compose.ui.unit.DpOffset?>(null) }
+    val drag = LocalDrag.current
+    val grid = layout.grid
     BoxWithConstraints(
-        modifier.pointerInput(Unit) {
+        modifier.dropTarget("page $page") { DropTarget.Page(page, grid, it) }.pointerInput(Unit) {
             // a long press on empty space: the home screen's own menu
             detectTapGestures(onLongPress = { at -> menuAt = with(density) { androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp()) } })
         },
@@ -277,12 +305,27 @@ private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page
         }
         val cw = maxWidth / layout.grid.columns
         val ch = maxHeight / layout.grid.rows
+        // the cell the carried icon would land in
+        val over = (drag?.hovering as? Hover.OnPage)?.cell?.takeIf { it.page == page }
+        if (over != null) {
+            Box(
+                Modifier
+                    .offset(cw * over.col, ch * over.row)
+                    .size(cw, ch)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
+            )
+        }
+        val carried = (drag?.source as? DragSource.HomeItem)?.itemId
         for (p in layout.placedOn(page)) {
             val item = doc.items[p.itemId] ?: continue
             Box(
                 Modifier
                     .offset(cw * p.cell.col, ch * p.cell.row)
-                    .size(cw * p.span.cols, ch * p.span.rows),
+                    .size(cw * p.span.cols, ch * p.span.rows)
+                    // the carried item leaves a gap where it was, and stays composed: its gesture is still going
+                    .graphicsLayer { alpha = if (item.id == carried) 0f else 1f },
                 contentAlignment = Alignment.Center,
             ) {
                 ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.showLabels)
@@ -292,11 +335,22 @@ private fun HomePage(vm: HomeViewModel, doc: HomeDoc, layout: ScreenLayout, page
 }
 
 @Composable
-private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
+private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlot: Int, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
     if (slots.isEmpty()) return
-    Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        for (id in slots) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+    val drag = LocalDrag.current
+    val count = slots.size
+    val over = (drag?.hovering as? Hover.OnDock)?.slot?.minus(firstSlot)?.takeIf { it in 0 until count }
+    val carried = (drag?.source as? DragSource.HomeItem)?.itemId
+    Row(modifier.dropTarget("dock $firstSlot") { DropTarget.Dock(firstSlot, count, it) }, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        for ((i, id) in slots.withIndex()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (i == over) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                    .graphicsLayer { alpha = if (id != null && id == carried) 0f else 1f },
+                contentAlignment = Alignment.Center,
+            ) {
                 val item = id?.let { doc.items[it] }
                 if (item != null) ItemView(vm, item, byKey, showLabel = false)
                 else Spacer(Modifier.size(LocalIcons.current.baseSize))
@@ -315,6 +369,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             Tile(
                 label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.launch(app, view, it) },
+                dragSource = DragSource.HomeItem(item.id),
                 menu = {
                     buildList {
                         add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
@@ -329,6 +384,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             Tile(
                 label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel,
                 onOpen = { vm.openFolder(item.id) },
+                dragSource = DragSource.HomeItem(item.id),
                 menu = { listOf(MenuAction("Remove from home") { vm.removeFromHome(item.id) }) },
             ) { FolderFace(inside, LocalIcons.current.baseSize) }
         }

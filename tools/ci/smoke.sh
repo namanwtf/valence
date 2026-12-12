@@ -179,6 +179,69 @@ adb shell input keyevent KEYCODE_BACK
 sleep 1
 echo "fold and unfold ok (display $w x $h, $sw dp, then $other and back)"
 
+# Edit mode: an icon is held, then carried. A dock icon carried to the top is removed from the home screen; an app carried
+# out of the drawer lands on the home screen. The finger is moved in steps, as a person would, after the long press.
+carry() { # x1 y1 x2 y2
+  adb shell input motionevent DOWN "$1" "$2"
+  sleep 1.2
+  for f in 1 2 3 4 5 6; do
+    adb shell input motionevent MOVE $(( $1 + ($3 - $1) * f / 6 )) $(( $2 + ($4 - $2) * f / 6 ))
+    sleep 0.15
+  done
+  sleep 0.8
+  adb shell input motionevent UP "$3" "$4"
+  sleep 2
+}
+# the dock's first icon: the first labelled, clickable node below the search pill
+dock_icon() { python3 - "$out/$1.xml" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+nodes = []
+for node in re.findall(r"<node [^>]*>", xml):
+    d = re.search(r'content-desc="([^"]+)"', node)
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if d and b:
+        x1, y1, x2, y2 = map(int, b.groups())
+        nodes.append((d.group(1), (x1 + x2) // 2, (y1 + y2) // 2))
+pill = next((y for name, _, y in nodes if name == "Open search"), None)
+if pill is not None:
+    below = sorted((y, x, name) for name, x, y in nodes if y > pill + 20 and name not in ("Valence home", "Open search"))
+    if below:
+        y, x, name = below[0]
+        print(x, y, name)
+PY
+}
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+dump edit0
+read -r ix iy iname <<< "$(dock_icon edit0)"
+[ -n "${iname:-}" ] || fail "no icon in the dock to carry"
+before="$(grep -o "content-desc=\"$iname\"" "$out/edit0.xml" | wc -l)"
+adb logcat -c
+carry "$ix" "$iy" $((w / 2)) $((h * 6 / 100))
+dump edit1
+shot edit-removed
+adb logcat -d -s ValenceUi | grep -q "drop Item on Remove" || fail "carrying '$iname' to the top did not drop it on Remove"
+after="$(grep -o "content-desc=\"$iname\"" "$out/edit1.xml" | wc -l)"
+[ "$after" -lt "$before" ] || fail "'$iname' is still on the home screen after it was carried to Remove ($before -> $after)"
+echo "carried '$iname' off the dock"
+xy="$(center edit1 'Open search')"
+[ -n "$xy" ] || fail "no search pill on the home screen"
+adb shell input tap $xy
+sleep 1
+adb shell input text sett
+sleep 2
+dump edit2
+xy="$(center edit2 'Settings')"
+[ -n "$xy" ] || fail "searching for 'sett' did not show Settings"
+adb logcat -c
+carry ${xy% *} ${xy#* } $((w / 2)) $((h * 45 / 100))
+dump edit3
+shot edit-added
+adb logcat -d -s ValenceUi | grep -q "drop NewApp on OnCell" || fail "carrying Settings out of the drawer did not drop it on the home screen"
+if has edit3 "App drawer"; then fail "the drawer stayed open after an app was carried out of it"; fi
+echo "carried Settings out of the drawer"
+
 # A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
 w="${size% *}"; h="${size#* }"

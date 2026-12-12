@@ -36,6 +36,7 @@ import io.github.namanwtf.valence.core.FoldPolicy
 import io.github.namanwtf.valence.core.FolderItem
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.compat.Compat
+import io.github.namanwtf.valence.home.Drops
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.PhoneCheck
 import kotlinx.coroutines.launch
@@ -62,6 +63,27 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     val drawerGrid = rememberLazyGridState()
     val progress = remember { Animatable(if (ui.drawerOpen) 1f else 0f) }
     val drag = remember { DragState() }
+    // edit mode: an icon picked up from the home screen, the dock or the drawer, and where it is let go
+    val pick = remember(vm) {
+        DragController { what, where ->
+            val from = when (what) {
+                is DragSource.HomeItem -> Drops.What.Item(what.itemId)
+                is DragSource.DrawerApp -> Drops.What.NewApp(what.app.key)
+            }
+            val to = when (where) {
+                is Hover.OnPage -> Drops.Where.OnCell(where.cell)
+                is Hover.OnDock -> Drops.Where.OnDock(where.slot)
+                Hover.OnRemove -> Drops.Where.Remove
+                null -> null
+            }
+            if (to != null) vm.drop(from, to)
+            // an app from the drawer: the drawer stays out of sight, closed
+            if (what is DragSource.DrawerApp) {
+                scope.launch { progress.snapTo(0f) }
+                vm.closeDrawer()
+            }
+        }
+    }
     val byKey = remember(apps) { apps.associateBy { it.key } }
 
     // the drawer's place follows the state; a drag moves it directly and the state follows when the finger lifts
@@ -72,10 +94,13 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
         if (!ui.drawerOpen) drawerGrid.scrollToItem(0)
     }
 
+    // an app carried out of the drawer: the keyboard goes with the drawer, out of the way of the home screen
+    LaunchedEffect(pick.fromDrawer) { if (pick.fromDrawer) keyboard?.hide() }
+
     BackHandler(enabled = true) { vm.onBack() }
 
-    CompositionLocalProvider(LocalIcons provides icons) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalIcons provides icons, LocalDrag provides pick) {
+        BoxWithConstraints(Modifier.fillMaxSize().followDrags(pick)) {
             val height = with(LocalDensity.current) { maxHeight.toPx() }
             // A drag is followed here, at once; the drawer's animated position catches up a frame later. Reading the
             // animated position when the finger lifts would see a drag that is not all applied yet.
@@ -104,7 +129,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             }
             HomeScreen(
                 vm, doc, ui, apps, panes,
-                drawerProgress = progress.value,
+                // while an app from the drawer is carried to the home screen, the home screen is shown as it is
+                drawerProgress = if (pick.fromDrawer) 0f else progress.value,
                 onDrag = { dragBy(-it) },
                 onDragEnd = { settle(it) },
             )
@@ -122,10 +148,12 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                     onPullEnd = { settle(it) },
                     modifier = Modifier.graphicsLayer {
                         translationY = (1f - progress.value) * size.height * 0.35f
-                        alpha = progress.value
+                        alpha = if (pick.fromDrawer) 0f else progress.value
                     },
                 )
             }
+
+            if (pick.active) DragLayer(pick)
 
             // the first time Valence is the home app: what works on this phone, once
             val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
