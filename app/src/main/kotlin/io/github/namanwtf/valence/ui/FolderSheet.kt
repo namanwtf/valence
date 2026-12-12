@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -61,6 +62,12 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
     val view = LocalView.current
     val apps = folder.apps.mapNotNull { byKey[it] }
     val columns = if (screen == ScreenClass.INNER) 4 else 3
+    // an app picked up here is carried out onto the home screen: the folder closes under it, the drag goes on (the home
+    // screen's root follows the finger)
+    val drag = LocalDrag.current
+    LaunchedEffect(drag) {
+        if (drag != null) snapshotFlow { drag.source }.collect { if (it is DragSource.FolderApp && it.folderId == folder.id) vm.openFolder(null) }
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -89,6 +96,7 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
                         Tile(
                             label = app.label, showLabel = true, labelStyle = labelStyle,
                             onOpen = { vm.launch(app, view, it) },
+                            dragSource = DragSource.FolderApp(folder.id, app),
                             shortcuts = rememberShortcutMenu(vm, app),
                             hasNotifications = hasDot(app),
                             menu = {

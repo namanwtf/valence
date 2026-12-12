@@ -177,7 +177,8 @@ belongs to the page swipe, the drawer's list or the swipe that opens the drawer,
 - Tiles take focus from a keyboard or a D-pad: Enter opens, the menu key opens the menu. TalkBack has the same open and
   menu actions, and a long-press action on each page opens the home screen's menu (Widgets, Wallpaper, Home settings).
 
-Taking apps out of folders by dragging, and a "Move" action for people who cannot drag, come later.
+An app in an open folder can be dragged out (D25); "Take out of folder" in its menu does the same without dragging. A
+"Move" action for other items, for people who cannot drag, comes later.
 
 Turning on "Same layout on both screens" makes one screen follow the other. When the two differ, Valence first says how
 many items each choice would take off the other screen, and the user picks which layout to keep (or cancels).
@@ -278,7 +279,7 @@ released now, so it can be tried on a real foldable. These come in a later versi
 - contacts in search (asks for READ_CONTACTS only when turned on);
 - Engram's `memory.search` in search (needs Engram's Link service; added in D21);
 - the optional Valence dock (overlay or accessibility, off by default);
-- dragging an app out of a folder, and a "Move" action for people who cannot drag;
+- dragging an app out of a folder (added in D25), and a "Move" action for people who cannot drag;
 - widget requests from other apps (added in D23);
 - renaming folders, and choosing the grid and dock sizes;
 - a note in the compatibility check about Android's restricted settings for apps installed from a file (the notification
@@ -396,3 +397,12 @@ accessibility service (`GLOBAL_ACTION_LOCK_SCREEN`). Valence uses the second, ke
   action is locking the screen, when the person double-taps empty space on a home screen page.
 - TalkBack's own double tap opens things, so with TalkBack the page offers a "Lock screen" action instead.
 - On Android 13 and later a sideloaded app's accessibility setting can be "restricted"; Settings says how to allow it.
+
+## D25. Dragging an app out of a folder
+
+Long-press an app in an open folder and move the finger: the folder closes and the app follows the finger over the home
+screen, as an app from the drawer does. Let go on a cell or a dock slot and it lands there (on an app it makes a folder,
+on a folder it joins it, back on its own folder it goes back in); on Remove it only leaves the folder; anywhere else it
+goes to the first free place, so it is never lost. A folder left with one app becomes that app, in the folder's place.
+The rules are in `Drops` (FromFolder) and unit tested; a drop from a folder that is no longer on the screen changes
+nothing.

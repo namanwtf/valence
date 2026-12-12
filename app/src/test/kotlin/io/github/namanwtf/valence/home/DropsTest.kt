@@ -92,4 +92,63 @@ class DropsTest {
         val out = Drops.apply(edits, doc, COVER, What.Item(id), Where.OnCell(doc.screen(COVER).find(id)!!.cell))
         assertEquals(doc.screen(COVER), out?.screen(COVER))
     }
+
+    private fun folderOf(vararg apps: AppKey): HomeDoc {
+        var d = docWith(*apps)
+        for (k in apps.drop(1)) {
+            val target = d.items.values.firstOrNull { it is FolderItem }?.id ?: idOf(d, apps[0])
+            d = Drops.apply(edits, d, COVER, What.Item(idOf(d, k)), Where.OnCell(d.screen(COVER).find(target)!!.cell))!!
+        }
+        return d
+    }
+
+    @Test
+    fun anAppCarriedOutOfAFolderLandsWhereItIsDropped() {
+        val doc = folderOf(a, b, c)
+        val folder = doc.items.values.filterIsInstance<FolderItem>().single()
+        val cell = Cell(page = 0, col = 3, row = 4)
+        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, c), Where.OnCell(cell)))
+        assertEquals(listOf(a, b), (out.items[folder.id] as FolderItem).apps)
+        assertEquals(cell, out.screen(COVER).find(idOf(out, c))?.cell)
+        consistent(out)
+    }
+
+    @Test
+    fun aFolderLeftWithOneAppBecomesThatApp() {
+        val doc = folderOf(a, b)
+        val folder = doc.items.values.filterIsInstance<FolderItem>().single()
+        val at = doc.screen(COVER).find(folder.id)!!.cell
+        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, b), Where.OnDock(0)))
+        assertTrue(out.items.values.none { it is FolderItem })
+        assertEquals(at, out.screen(COVER).find(idOf(out, a))?.cell, "the app left behind takes the folder's place")
+        assertEquals(idOf(out, b), out.screen(COVER).dock[0])
+        consistent(out)
+    }
+
+    @Test
+    fun anAppCarriedOutOfAFolderOntoTheRemoveZoneOnlyLeavesTheFolder() {
+        val doc = folderOf(a, b, c)
+        val folder = doc.items.values.filterIsInstance<FolderItem>().single()
+        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, c), Where.Remove))
+        assertEquals(listOf(a, b), (out.items[folder.id] as FolderItem).apps)
+        assertTrue(out.items.values.none { it is AppItem && it.app == c })
+        consistent(out)
+    }
+
+    @Test
+    fun aDropFromAFolderThatIsGoneChangesNothing() {
+        val doc = folderOf(a, b, c)
+        assertNull(Drops.apply(edits, doc, COVER, What.FromFolder("gone", c), Where.OnCell(Cell(page = 0, col = 0, row = 0))))
+    }
+
+    @Test
+    fun anAppCarriedOutOfAFolderBackOntoItRejoinsIt() {
+        val doc = folderOf(a, b, c)
+        val folder = doc.items.values.filterIsInstance<FolderItem>().single()
+        val at = doc.screen(COVER).find(folder.id)!!.cell
+        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, a), Where.OnCell(at)))
+        assertEquals(setOf(a, b, c), (out.items[folder.id] as FolderItem).apps.toSet())
+        assertTrue(out.items.values.none { it is AppItem })
+        consistent(out)
+    }
 }

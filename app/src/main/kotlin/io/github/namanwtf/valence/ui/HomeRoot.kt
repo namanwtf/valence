@@ -75,6 +75,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             val from = when (what) {
                 is DragSource.HomeItem -> Drops.What.Item(what.itemId)
                 is DragSource.DrawerApp -> Drops.What.NewApp(what.app.key)
+                is DragSource.FolderApp -> Drops.What.FromFolder(what.folderId, what.app.key)
             }
             val to = when (where) {
                 is Hover.OnPage -> Drops.Where.OnCell(where.cell)

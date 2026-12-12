@@ -17,6 +17,8 @@ import io.github.namanwtf.valence.core.ScreenClass
  *   else swaps places with it.
  * - On a dock slot: the same, in the dock.
  * - On the remove zone: the item leaves the home screen (the app stays installed).
+ * - An app carried out of an open folder leaves the folder first (a folder left with one app becomes that app), then lands
+ *   like an app from the drawer; on the remove zone it only leaves the folder.
  *
  * A drop that cannot be made (no room, a widget in the way) changes nothing, except that an app from the drawer is still
  * added, at the first free place: the user asked for it to be on the home screen.
@@ -25,6 +27,7 @@ object Drops {
     sealed interface What {
         data class Item(val id: String) : What
         data class NewApp(val app: AppKey) : What
+        data class FromFolder(val folderId: String, val app: AppKey) : What
     }
 
     sealed interface Where {
@@ -35,15 +38,25 @@ object Drops {
 
     fun apply(edits: HomeEdits, doc: HomeDoc, screen: ScreenClass, what: What, where: Where): HomeDoc? {
         if (where == Where.Remove) {
-            return (what as? What.Item)?.let { edits.remove(doc, screen, it.id) }
+            return when (what) {
+                is What.Item -> edits.remove(doc, screen, what.id)
+                is What.FromFolder -> edits.removeFromFolder(doc, what.folderId, what.app)
+                is What.NewApp -> null
+            }
         }
-        // an app from the drawer is first added, then placed like any other item
+        // an app from the drawer, or out of a folder, is first added, then placed like any other item
         val (start, id) = when (what) {
             is What.Item -> doc to what.id
-            is What.NewApp -> {
+            is What.NewApp, is What.FromFolder -> {
                 val page = (where as? Where.OnCell)?.cell?.page ?: 0
-                val added = edits.addApp(doc, screen, what.app, page)
-                added to ((added.items.keys - doc.items.keys).singleOrNull() ?: return added)
+                val base = if (what is What.FromFolder) {
+                    // the folder must still be on this screen and hold the app: a drop from a stale sheet changes nothing
+                    if (!doc.screen(screen).shows(what.folderId)) return null
+                    edits.removeFromFolder(doc, what.folderId, what.app) ?: return null
+                } else doc
+                val app = if (what is What.FromFolder) what.app else (what as What.NewApp).app
+                val added = edits.addApp(base, screen, app, page)
+                added to ((added.items.keys - base.items.keys).singleOrNull() ?: return added)
             }
         }
         if (!start.screen(screen).shows(id)) return null
@@ -67,6 +80,8 @@ object Drops {
             is Where.OnDock -> edits.toDock(start, screen, id, where.slot)
             Where.Remove -> null
         }
-        return placed ?: start.takeIf { what is What.NewApp }
+        // an app from the drawer or a folder stays at the first free place if it cannot go where it was dropped: it is
+        // never lost
+        return placed ?: start.takeIf { what !is What.Item }
     }
 }

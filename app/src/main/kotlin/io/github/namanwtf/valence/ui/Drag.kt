@@ -24,10 +24,11 @@ import io.github.namanwtf.valence.core.Cell
 import io.github.namanwtf.valence.core.Grid
 import io.github.namanwtf.valence.data.AppInfo
 
-/** What is being dragged: an item already on the home screen, or an app picked up from the drawer. */
+/** What is being dragged: an item already on the home screen, an app picked up from the drawer, or one out of a folder. */
 sealed interface DragSource {
     data class HomeItem(val itemId: String) : DragSource
     data class DrawerApp(val app: AppInfo) : DragSource
+    data class FolderApp(val folderId: String, val app: AppInfo) : DragSource
 }
 
 /** Where a drag can end, in the coordinates of the home screen's root. */

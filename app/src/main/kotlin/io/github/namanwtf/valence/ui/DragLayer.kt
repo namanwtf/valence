@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 @Composable
 fun DragLayer(drag: DragController) {
     Box(Modifier.fillMaxSize()) {
-        if (drag.source is DragSource.HomeItem) {
+        if (drag.source is DragSource.HomeItem || drag.source is DragSource.FolderApp) {
             val over = drag.hovering == Hover.OnRemove
             Box(
                 Modifier

@@ -116,11 +116,23 @@ class HomeEdits(private val newId: () -> String) {
         val layout = doc.screen(screen)
         if (app !in folder.apps || !layout.shows(folderId)) return null
         val page = layout.find(folderId)?.cell?.page ?: 0 // read now: unwrapping the folder replaces its id
+        if (folder.apps.size == 1) return finish(unwrapFolder(doc, folderId, app), screen)
+        return addApp(removeFromFolder(doc, folderId, app) ?: return null, screen, app, page)
+    }
+
+    /**
+     * Takes [app] out of a folder without putting it anywhere: for a drag that carries it out, which places it itself, or
+     * drops it on the remove zone. A folder left with one app becomes that app, and one left with none goes.
+     */
+    fun removeFromFolder(doc: HomeDoc, folderId: String, app: AppKey): HomeDoc? {
+        val folder = doc.items[folderId] as? FolderItem ?: return null
+        if (app !in folder.apps) return null
         val rest = folder.apps - app
-        if (rest.isEmpty()) return finish(unwrapFolder(doc, folderId, app), screen)
-        var next = doc.copy(items = doc.items + (folderId to folder.copy(apps = rest)))
-        if (rest.size == 1) next = unwrapFolder(next, folderId, rest.single())
-        return addApp(next, screen, app, page)
+        return when (rest.size) {
+            0 -> prune(ScreenClass.entries.fold(doc) { d, c -> if (d.screen(c).shows(folderId)) d.withScreen(c, GridEngine.remove(d.screen(c), folderId)) else d })
+            1 -> unwrapFolder(doc.copy(items = doc.items + (folderId to folder.copy(apps = rest))), folderId, rest.single())
+            else -> doc.copy(items = doc.items + (folderId to folder.copy(apps = rest)))
+        }
     }
 
     private fun unwrapFolder(doc: HomeDoc, folderId: String, last: AppKey): HomeDoc {
