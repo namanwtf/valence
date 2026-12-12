@@ -1,2 +1,32 @@
-# valence
-Fold-native Android launcher with a proactive Now screen. Part of the Cosmos suite.
+<h1 align="center">Valence</h1>
+
+<p align="center"><b>A fold-native home screen for Android that prepares your day instead of interrupting it.</b><br>
+Two designed layouts for folded and unfolded, a proactive Now screen, nothing sent anywhere, nothing running in the background.</p>
+
+<p align="center">
+  <a href="https://github.com/namanwtf/valence/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/namanwtf/valence/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-blue"></a>
+  <img alt="Network: none" src="https://img.shields.io/badge/network-none-brightgreen">
+  <img alt="Background work: none" src="https://img.shields.io/badge/background%20work-none-brightgreen">
+</p>
+
+Valence is the launcher of the Cosmos suite (Atom, Orbit, Kaon, Engram, Valence). It is being built in public, in small
+pull requests; see [docs/design.md](docs/design.md) for how it works and [docs/decisions.md](docs/decisions.md) for why.
+
+## Status
+
+Under construction. Releases appear on [GitHub Releases](https://github.com/namanwtf/valence/releases) (and in Obtainium)
+from 0.1.0 on.
+
+## Privacy
+
+No INTERNET permission, no analytics, no crash reporting, no ads. Each permission is asked for only when you turn on the
+feature that needs it. CI checks every build for this ([tools/privacy_check.py](tools/privacy_check.py)).
+
+## Building
+
+Everything is built and released by GitHub Actions. Locally: JDK 21 and the Android SDK, then `./gradlew :app:assembleDebug`.
+
+## Licence
+
+GPL-3.0. See [LICENSE](LICENSE).

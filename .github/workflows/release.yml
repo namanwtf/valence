@@ -1,0 +1,225 @@
+name: Release
+
+# On every push to main (and by hand, workflow_dispatch; only main is ever signed): build the minified release APK, sign it with the repository release
+# key, verify the signature against the certificate in the repository variable VALENCE_CERT_SHA256, and - if the versionName
+# in app/build.gradle.kts has no GitHub Release yet and does not end in "-dev" - publish it as valence-<version>.apk (Obtainium
+# reads the latest release). The key is never generated or replaced here: while the signing secrets are missing, or the
+# keystore does not load, or its certificate is not the expected one, nothing is signed or published, and a debug TEST BUILD is
+# uploaded as a workflow artifact instead, labelled as such.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  APPLICATION_ID: io.github.namanwtf.valence
+
+jobs:
+  release:
+    name: Signed release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The owner can move the signing secrets into this environment and limit it to main (docs/decisions.md, D6).
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The same gates as CI, here, before anything is signed: a release never depends on another workflow having passed.
+      - name: Repository guard
+        env:
+          BASE_REF: ${{ github.event.before }}
+        run: |
+          if ! git rev-parse --verify -q "${BASE_REF:-x}^{commit}" > /dev/null; then
+            echo "::warning::no earlier commit to compare with (manual run or force push): only the files are checked, not the commits"
+            BASE_REF=HEAD
+          fi
+          BASE_REF="$BASE_REF" tools/ci/repo_guard.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Unit tests and lint
+        run: |
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon test :app:lintRelease
+          python3 -I tools/test_privacy_check.py
+
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          name="$(sed -n 's/^val valenceVersionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)"
+          code="$(sed -n 's/^val valenceVersionCode = \([0-9]*\)/\1/p' app/build.gradle.kts | head -n 1)"
+          [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::no valid versionName in app/build.gradle.kts (got '$name')"; exit 1; }
+          [[ "$code" =~ ^[0-9]+$ ]] || { echo "::error::no numeric versionCode in app/build.gradle.kts"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Valence $name (versionCode $code)"
+
+      # The keystore exists only in $RUNNER_TEMP and only for the steps below; "Remove the keystore" runs even on failure.
+      - name: Load the release key
+        id: key
+        # the secrets reach no step on any other branch
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_B64: ${{ secrets.VALENCE_RELEASE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.VALENCE_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VALENCE_RELEASE_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.VALENCE_CERT_SHA256 }}
+        run: |
+          set -uo pipefail
+          store="$RUNNER_TEMP/valence-release.p12"
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          # the release key signs code from main only (a manual run on another branch makes a debug test build)
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "reason=this run is not on main, and only main is signed with the release key" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -n "$KEYSTORE_B64$KEYSTORE_PASSWORD$KEY_ALIAS" ] && { [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; }; then
+            echo "::error::Only some of the release signing secrets are set (keystore, password, alias)."
+            echo "reason=only some of the release signing secrets are set" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::warning::Release signing secrets are not set; no signed build, no release (a debug test build is uploaded instead)."
+            echo "reason=the signing secrets are not set" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          want="$(tr -d ': \n' <<< "$EXPECTED_CERT" | tr 'A-F' 'a-f')"
+          if ! [[ "$want" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::warning::The repository variable VALENCE_CERT_SHA256 is missing or not a SHA-256; refusing to sign."
+            echo "reason=VALENCE_CERT_SHA256 is missing or invalid" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$store" 2> /dev/null || { echo "::warning::the keystore secret is not valid base64"; rm -f "$store"; echo "reason=the keystore secret is not base64" >> "$GITHUB_OUTPUT"; exit 0; }
+          if ! keytool -list -v -storetype PKCS12 -keystore "$store" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > "$RUNNER_TEMP/keytool.txt" 2> "$RUNNER_TEMP/keytool.err"; then
+            echo "::warning::The JDK could not load the release keystore; no signed build, no release."
+            sed 's/^/keytool: /' "$RUNNER_TEMP/keytool.err" | grep -v -i pass | head -n 5
+            rm -f "$store"; echo "reason=the JDK could not load the keystore" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          got="$(sed -n 's/^[[:space:]]*SHA256: //p' "$RUNNER_TEMP/keytool.txt" | head -n 1 | tr -d ': ' | tr 'A-F' 'a-f')"
+          rm -f "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/keytool.err"
+          if [ "$got" != "$want" ]; then
+            echo "::error::The keystore certificate ($got) is not the one in VALENCE_CERT_SHA256 ($want); refusing to sign."
+            rm -f "$store"; echo "reason=the keystore certificate does not match VALENCE_CERT_SHA256" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "Keystore loaded; certificate matches VALENCE_CERT_SHA256."
+          echo "want=$want" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign the release APK
+        if: steps.key.outputs.ok == 'true'
+        env:
+          VALENCE_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.VALENCE_RELEASE_KEYSTORE_PASSWORD }}
+          VALENCE_RELEASE_KEY_ALIAS: ${{ secrets.VALENCE_RELEASE_KEY_ALIAS }}
+          VALENCE_RELEASE_KEY_PASSWORD: ${{ secrets.VALENCE_RELEASE_KEY_PASSWORD || secrets.VALENCE_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export VALENCE_RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/valence-release.p12"
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/valence-release.p12" "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/keytool.err"
+
+      - name: Verify the signature and name the APK
+        id: apk
+        if: steps.key.outputs.ok == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+          WANT: ${{ steps.key.outputs.want }}
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          f=app/build/outputs/apk/release/app-release.apk
+          [ -f "$f" ] || { echo "::error::no signed release APK was built"; ls app/build/outputs/apk/release/ || true; exit 1; }
+          "$bt/apksigner" verify --verbose --print-certs "$f" > "$RUNNER_TEMP/certs.txt"
+          cert="$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | sort -u)"
+          [ "$cert" = "$WANT" ] || { echo "::error::the APK is signed with $cert, expected $WANT"; exit 1; }
+          package="$("$bt/aapt2" dump badging "$f" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          [ "$package" = "$APPLICATION_ID" ] || { echo "::error::package $package, expected $APPLICATION_ID"; exit 1; }
+          python3 -I tools/privacy_check.py --aapt2 "$bt/aapt2" --dexdump "$bt/dexdump" "$f"
+          out="$RUNNER_TEMP/dist"; rm -rf "$out"; mkdir -p "$out"
+          cp "$f" "$out/valence-$VERSION.apk"
+          (cd "$out" && sha256sum -- *.apk > SHA256SUMS.txt)
+          cat "$out/SHA256SUMS.txt"
+          echo "dist=$out" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Valence $VERSION"
+            echo
+            echo "Signed; certificate SHA-256 \`$WANT\` verified against VALENCE_CERT_SHA256."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          name: valence-release-apk
+          path: ${{ steps.apk.outputs.dist }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the GitHub Release
+        if: steps.key.outputs.ok == 'true' && !endsWith(steps.version.outputs.name, '-dev') && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+          DIST: ${{ steps.apk.outputs.dist }}
+          WANT: ${{ steps.key.outputs.want }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1 || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists; bump the version in app/build.gradle.kts to publish a new one." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 -I tools/release_notes.py CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
+          {
+            echo
+            echo "Install \`valence-$VERSION.apk\`. It works on any Android 12 or newer phone, tablet or foldable, without root."
+            echo
+            echo "Signing certificate SHA-256: \`$WANT\`"
+          } >> "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$DIST"/valence-"$VERSION".apk "$DIST/SHA256SUMS.txt" \
+            --target "$GITHUB_SHA" --title "Valence $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+
+      # No signed build: a debug build for testing only, never a release.
+      - name: Debug test build (no signed release possible)
+        if: steps.key.outputs.ok != 'true'
+        env:
+          REASON: ${{ steps.key.outputs.reason || 'only main is signed' }}
+        run: |
+          set -euo pipefail
+          tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/valence-TEST-BUILD-debug-${GITHUB_SHA::7}.apk"
+          echo "Debug TEST BUILD, not a release: $REASON." > dist/README.txt
+          { echo "### No release"; echo; echo "No signed release: $REASON. A debug TEST BUILD is attached as a workflow artifact."; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.ok != 'true'
+        with:
+          name: valence-TEST-BUILD-debug
+          path: dist/
+          retention-days: 14
+      # Missing secrets are expected until the owner adds them; a key that is present but does not load or does not match the
+      # pinned certificate is a problem to look at, so the run fails (after the test build above was uploaded).
+      - name: Fail when the release key is present but unusable
+        if: steps.key.outputs.ok != 'true' && steps.key.outputs.reason != 'the signing secrets are not set' && github.ref == 'refs/heads/main'
+        env:
+          REASON: ${{ steps.key.outputs.reason }}
+        run: |
+          echo "::error::No signed release: $REASON. The key was not replaced or regenerated."
+          exit 1

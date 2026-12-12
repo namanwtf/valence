@@ -1,0 +1,92 @@
+name: E2E
+
+# Emulator tests: Valence installed on stock Android emulators, made the home app, and checked on screen (tools/ci/smoke.sh),
+# with cold-start times measured. Phone, large screen, and (from the fold milestone on) a foldable emulator that is folded and
+# unfolded while Valence is on screen.
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Phone, API 34, minified build
+            api: 34
+            target: default
+            profile: pixel_6
+            build: qa
+            budget: PHONE_API34_QA
+          - name: Phone, API 36, debug build
+            api: 36
+            target: google_apis
+            profile: pixel_6
+            build: debug
+            budget: PHONE_API36_DEBUG
+          - name: Large screen, API 36, minified build
+            api: 36
+            target: google_apis_tablet
+            profile: pixel_tablet
+            build: qa
+            budget: LARGE_API36_QA
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+      - name: Build the APK
+        run: tools/ci/retry_on_download_error.sh ./gradlew --no-daemon :app:assemble${{ matrix.build == 'qa' && 'Qa' || 'Debug' }}
+      - name: Run it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          heap-size: 576M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: BUDGET=${{ matrix.budget }} tools/ci/smoke.sh app/build/outputs/apk/${{ matrix.build }}/app-${{ matrix.build }}.apk e2e-out io.github.namanwtf.valence${{ matrix.build == 'qa' && '.qa' || '.debug' }}
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.api }}-${{ matrix.profile }}-${{ matrix.build }}
+          path: e2e-out
+          if-no-files-found: ignore
+          retention-days: 7
