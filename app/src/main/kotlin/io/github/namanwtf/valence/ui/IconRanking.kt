@@ -13,23 +13,32 @@ object IconRanking {
             .filter { it.length >= 3 && it !in COMMON }
             .distinct()
 
+    /** A pack's drawable names, with their plain forms worked out once, for ranking again on every key typed. */
+    class Names(val names: List<String>) {
+        internal val plain: List<String> = names.map(::plain)
+    }
+
+    fun rank(names: List<String>, label: String, packageName: String, query: String = "", first: String? = null): List<String> =
+        rank(Names(names), label, packageName, query, first)
+
     /**
      * [names] (a pack's drawable names, in its order) for the app called [label] in [packageName]: with a [query], only the
-     * names holding it; the names that hold the app's whole label come first, then those holding more of its words, then
-     * the rest in the pack's order.
+     * names holding it; [first] (the icon chosen now) before everything, then the names that hold the app's whole label,
+     * then those holding more of its words, then the rest in the pack's order.
      */
-    fun rank(names: List<String>, label: String, packageName: String, query: String = ""): List<String> {
+    fun rank(names: Names, label: String, packageName: String, query: String = "", first: String? = null): List<String> {
         val q = plain(query)
-        val shown = if (q.isEmpty()) names else names.filter { q in plain(it) }
         val whole = plain(label).takeIf { it.length >= 3 }
         val words = tokens(label, packageName)
-        fun score(name: String): Int {
-            val p = plain(name)
+        val shown = names.names.indices.filter { q.isEmpty() || q in names.plain[it] }
+        fun score(i: Int): Int {
+            if (names.names[i] == first) return Int.MAX_VALUE
+            val p = names.plain[i]
             var s = words.count { it in p }
             if (whole != null && whole in p) s += 10
             return s
         }
-        val scored = shown.withIndex().map { (i, n) -> Triple(n, score(n), i) }
-        return scored.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).map { it.first }
+        val scores = shown.associateWith(::score)
+        return shown.sortedWith(compareByDescending<Int> { scores.getValue(it) }.thenBy { it }).map { names.names[it] }
     }
 }

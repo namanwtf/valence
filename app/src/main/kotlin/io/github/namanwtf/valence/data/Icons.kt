@@ -268,25 +268,49 @@ class IconCache(
         null
     }
 
-    // packs icons were chosen from, read once each (null: gone or unreadable); the active pack is shared
+    // packs icons on screen were chosen from, read once each (null: gone or unreadable); the active pack is shared.
+    // A generation, moved on by forget and clear, keeps a read that was under way then from being kept.
     private val chosenPacks = HashMap<String, LoadedPack?>()
+    private var chosenGeneration = 0
     private val choosing = Mutex()
 
-    /** The pack [packageName] for a chosen icon, read on first use. */
+    /** The pack [packageName] for a chosen icon, read on first use and kept. */
     suspend fun packOf(packageName: String): LoadedPack? {
         active.let { if (it.packageName == packageName && it.pack != null) return it.pack }
         return choosing.withLock {
-            synchronized(chosenPacks) { if (packageName in chosenPacks) return@withLock chosenPacks[packageName] }
+            val generation = synchronized(chosenPacks) {
+                if (packageName in chosenPacks) return@withLock chosenPacks[packageName]
+                chosenGeneration
+            }
             val loaded = withContext(Dispatchers.IO) { packs.load(packageName) }
-            synchronized(chosenPacks) { chosenPacks[packageName] = loaded }
+            synchronized(chosenPacks) { if (generation == chosenGeneration) chosenPacks[packageName] = loaded }
             loaded
         }
     }
 
+    /**
+     * The pack [packageName] for the icon picker: one already read is shared, any other is read now and not kept, so
+     * browsing packs leaves none of them in memory and does not hold up the icons on screen.
+     */
+    suspend fun browse(packageName: String): LoadedPack? {
+        active.let { if (it.packageName == packageName && it.pack != null) return it.pack }
+        synchronized(chosenPacks) { chosenPacks[packageName]?.let { return it } }
+        return withContext(Dispatchers.IO) { packs.load(packageName) }
+    }
+
+    // the picker's icons, so scrolling back does not draw them again; small, and apart from the icons on screen
+    private val previews = object : LruCache<String, ImageBitmap>(PREVIEW_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+
     /** The icon [drawable] of [pack] as the picker shows it, in the icons' shape; null when it cannot be drawn. */
-    suspend fun preview(pack: LoadedPack, drawable: String, look: IconLook): ImageBitmap? = withContext(worker) {
-        val density = context.resources.displayMetrics.densityDpi
-        fromChoice(pack, drawable, look, density)?.asImageBitmap()
+    suspend fun preview(pack: LoadedPack, drawable: String, look: IconLook): ImageBitmap? {
+        val key = "${pack.packageName}/$drawable|${look.sizePx}|${look.shape}|${look.legacyBackground}"
+        previews.get(key)?.let { return it }
+        return withContext(worker) {
+            val density = context.resources.displayMetrics.densityDpi
+            fromChoice(pack, drawable, look, density)?.asImageBitmap()?.also { previews.put(key, it) }
+        }
     }
 
     /** The loaded pack for [packageName], reading it on first use; changing pack empties the cache. */
@@ -351,6 +375,7 @@ class IconCache(
         // a pack icons were chosen from was updated or removed: read it again (or fall back) for those icons
         if (forgetChosen(packageName)) cache.evictAll()
         val prefix = "$packageName/"
+        for (key in previews.snapshot().keys) if (key.startsWith(prefix)) previews.remove(key)
         for (key in cache.snapshot().keys) if (key.startsWith(prefix)) cache.remove(key)
         _version.update { it + 1 }
     }
@@ -359,16 +384,23 @@ class IconCache(
     fun clear() {
         cache.evictAll()
         active = Active(null, null)
-        synchronized(chosenPacks) { chosenPacks.clear() }
+        synchronized(chosenPacks) {
+            chosenPacks.clear()
+            chosenGeneration++
+        }
+        previews.evictAll()
     }
 
     private fun forgetChosen(packageName: String): Boolean = synchronized(chosenPacks) {
+        chosenGeneration++
         val had = packageName in chosenPacks
         chosenPacks.remove(packageName)
         had
     }
 
     private companion object {
+        const val PREVIEW_BYTES = 6 * 1024 * 1024
+
         fun maxBytes(): Int = (Runtime.getRuntime().maxMemory() / 16).coerceAtMost(48L * 1024 * 1024).toInt()
     }
 }

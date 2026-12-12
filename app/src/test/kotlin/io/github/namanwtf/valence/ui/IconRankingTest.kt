@@ -25,4 +25,10 @@ class IconRankingTest {
         assertEquals(listOf("whatsapp"), IconRanking.tokens("App", "com.whatsapp"))
         assertEquals(names, IconRanking.rank(names, "App", "com.android.app"))
     }
+
+    @Test
+    fun theIconChosenNowComesFirst() {
+        assertEquals("clock", IconRanking.rank(names, "Maps", "com.google.android.apps.maps", first = "clock").first())
+        assertEquals(listOf("chrome", "chrome_beta"), IconRanking.rank(names, "Web", "com.example.web", query = "chro", first = "clock"))
+    }
 }

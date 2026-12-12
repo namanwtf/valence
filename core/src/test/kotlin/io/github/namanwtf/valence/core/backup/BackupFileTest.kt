@@ -41,6 +41,8 @@ class BackupFileTest {
         swipeDownForNotifications = false,
         searchAtBottom = true,
         nowPage = false,
+        appNames = mapOf("com.example.app7/.Main#0" to "Mail"),
+        iconChoices = mapOf("com.example.app7/.Main#0" to "com.example.pack/mail_alt"),
     )
 
     private fun ok(read: BackupRead): Backup = assertIs<BackupRead.Ok>(read).backup
@@ -91,6 +93,9 @@ class BackupFileTest {
         assertEquals(false, s.showLabels)
         assertEquals(listOf("a#0"), s.hiddenApps)
         assertEquals(BackupSettings(), ok(decode("""{"v":1,"home":${encodeHomeDoc(home)},"settings":[1,2]}""")).settings)
+        // a map with an entry of the wrong type keeps the rest
+        val m = ok(decode("""{"v":1,"home":${encodeHomeDoc(home)},"settings":{"iconChoices":{"a#0":"p.q/x","b#0":3}}}""")).settings
+        assertEquals(mapOf("a#0" to "p.q/x"), m.iconChoices)
     }
 
     @Test fun theLayoutIsRepairedOnTheWayIn() {

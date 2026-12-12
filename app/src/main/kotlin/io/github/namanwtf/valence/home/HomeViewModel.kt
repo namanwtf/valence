@@ -145,6 +145,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     fun isGone(a: AppInfo?) = a?.key?.let { it.packageName == gone.packageName && it.user == gone.user } == true
                     if (isGone(_renaming.value)) _renaming.value = null
                     if (isGone(_choosingIcon.value)) _choosingIcon.value = null
+                    // an icon pack icons were chosen from is gone: those apps get their own icons back (D31)
+                    icons.forget(gone.packageName)
                     // after any read under way: an app that read found and placed is taken off again, and forgotten.
                     // In a coroutine of its own, so this collector never waits and no uninstall is dropped from its queue.
                     viewModelScope.launch {
@@ -580,9 +582,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun installedIconPacks(): List<io.github.namanwtf.valence.data.IconPackInfo> =
         withContext(Dispatchers.IO) { graph.iconPacks.installed() }
 
-    /** [pack]'s icons by name, for the icon picker; null when the pack cannot be read. */
+    /** [pack] and its icons by name, for the icon picker; null when the pack cannot be read. */
     suspend fun iconNamesOf(pack: String): Pair<io.github.namanwtf.valence.data.LoadedPack, List<String>>? {
-        val loaded = icons.packOf(pack) ?: return null
+        val loaded = icons.browse(pack) ?: return null
         return loaded to withContext(Dispatchers.IO) { loaded.iconNames }
     }
 

@@ -13,6 +13,9 @@ data class IconChoice(val pack: String, val drawable: String) {
         private val DRAWABLE = Regex("[A-Za-z0-9_]+")
         private const val MAX = 300
 
+        /** Whether [name] can be a drawable's name (letters, digits and underscores). */
+        fun isDrawableName(name: String): Boolean = name.length < MAX && DRAWABLE.matches(name)
+
         fun parse(text: String): IconChoice? {
             if (text.length > MAX) return null
             val at = text.indexOf('/')

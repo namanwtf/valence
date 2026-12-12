@@ -29,7 +29,7 @@ class LoadedPack(val packageName: String, private val res: Resources, val filter
      * The icons the pack offers to choose from, by drawable name, in the pack's own order: its `drawable.xml` list (packs
      * keep alternatives there), else every icon its appfilter names. Read once; blocking.
      */
-    val iconNames: List<String> by lazy { IconPacks.iconList(res, packageName) ?: filter.drawables.values.distinct().take(IconPacks.MAX_ICONS) }
+    val iconNames: List<String> by lazy { IconPacks.iconList(res, packageName) ?: IconPacks.cleanNames(filter.drawables.values.asSequence()) }
 
     /** Whether the pack has a drawable called [name]. */
     fun has(name: String): Boolean = idOf(name) != 0
@@ -142,7 +142,18 @@ class IconPacks(private val context: Context) {
         /** More icons than any pack offers; the picker shows at most these. */
         const val MAX_ICONS = 20_000
 
-        private val ITEM_DRAWABLE = Regex("""<item[^>]*\sdrawable\s*=\s*"([^"]+)"""")
+        // bounded, so a hostile file cannot make it backtrack for long
+        private val ITEM_DRAWABLE = Regex("""<item[^>]{0,512}?\sdrawable\s*=\s*"([^"<>]{1,300})"""")
+
+        /** The drawable names in a plain `drawable.xml`'s text. */
+        internal fun namesInText(text: String): Sequence<String> = ITEM_DRAWABLE.findAll(text).map { it.groupValues[1] }
+
+        /**
+         * [raw] names as an icon can be chosen by: "@drawable/" dropped, only real drawable names kept (anything else could
+         * not be stored, see [IconChoice]), each once, at most [MAX_ICONS]; empty when none is left.
+         */
+        internal fun cleanNames(raw: Sequence<String>): List<String> =
+            raw.map { it.trim().removePrefix("@drawable/").trim() }.filter(IconChoice::isDrawableName).distinct().take(MAX_ICONS).toList()
 
         /** The pack's `drawable.xml` list (compiled, or as a plain asset), or null when it has none or it cannot be read. */
         @SuppressLint("DiscouragedApi") // found by name, as every launcher does
@@ -161,9 +172,9 @@ class IconPacks(private val context: Context) {
                 } catch (e: java.io.FileNotFoundException) {
                     null
                 }
-                bytes?.decodeToString()?.let { text -> ITEM_DRAWABLE.findAll(text).map { it.groupValues[1] }.toList() }
+                bytes?.decodeToString()?.let { text -> namesInText(text).toList() }
             }
-            names?.map { it.removePrefix("@drawable/").trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_ICONS)?.takeIf { it.isNotEmpty() }
+            names?.let { cleanNames(it.asSequence()) }?.takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
             null
         }

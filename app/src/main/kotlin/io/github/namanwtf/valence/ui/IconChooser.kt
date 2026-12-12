@@ -2,7 +2,7 @@ package io.github.namanwtf.valence.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +34,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,8 @@ import io.github.namanwtf.valence.data.IconChoice
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.LoadedPack
 import io.github.namanwtf.valence.home.HomeViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Chooses one app's icon from an installed icon pack (D31): the pack's icons that look like the app first, a search over
@@ -75,7 +78,7 @@ fun IconChooser(vm: HomeViewModel, app: AppInfo) {
             Spacer(Modifier.height(8.dp))
             val list = packs
             when {
-                list == null -> Box(Modifier.fillMaxWidth().height(200.dp))
+                list == null -> Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
                 list.isEmpty() -> Text(
                     "No icon pack is installed. Icon packs are apps of their own; once one is installed, its icons can be chosen here, one app at a time.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -94,16 +97,25 @@ fun IconChooser(vm: HomeViewModel, app: AppInfo) {
                             }
                         }
                     }
-                    PackIcons(vm, app, shown, current)
+                    // a pack of its own: nothing of the last one (its icons, its search, its scroll) is shown, or tapped, for this one
+                    key(shown) { PackIcons(vm, app, shown, current) }
                 }
             }
         }
     }
 }
 
+private sealed interface PackRead {
+    data object Reading : PackRead
+    data object Failed : PackRead
+    class Ready(val pack: LoadedPack, val names: IconRanking.Names) : PackRead
+}
+
 @Composable
 private fun PackIcons(vm: HomeViewModel, app: AppInfo, pack: String, current: IconChoice?) {
-    val loaded by produceState<Pair<LoadedPack, List<String>>?>(null, pack) { value = vm.iconNamesOf(pack) }
+    val read by produceState<PackRead>(PackRead.Reading, pack) {
+        value = vm.iconNamesOf(pack)?.let { (lp, names) -> PackRead.Ready(lp, withContext(Dispatchers.Default) { IconRanking.Names(names) }) } ?: PackRead.Failed
+    }
     val query = rememberTextFieldState()
     OutlinedTextField(
         state = query,
@@ -112,17 +124,31 @@ private fun PackIcons(vm: HomeViewModel, app: AppInfo, pack: String, current: Ic
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     )
-    val l = loaded
-    if (l == null) {
-        Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
+    val r = read
+    if (r !is PackRead.Ready) {
+        if (r is PackRead.Failed) {
+            Text(
+                "This icon pack can't be read just now.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            )
+        } else {
+            Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
+        }
         return
     }
-    val (lp, names) = l
+    val lp = r.pack
     val q = query.text.toString()
-    val ranked = remember(names, q, app.key) { IconRanking.rank(names, app.label, app.key.packageName, q) }
-    if (ranked.isEmpty()) {
+    val chosenHere = current?.drawable?.takeIf { current.pack == lp.packageName }
+    // ranked off the main thread: a pack can hold thousands of icons, and this runs again as each letter is typed
+    val ranked by produceState<List<String>?>(null, r, q, app.key) {
+        value = withContext(Dispatchers.Default) { IconRanking.rank(r.names, app.label, app.key.packageName, q, first = chosenHere) }
+    }
+    val list = ranked ?: return
+    if (list.isEmpty()) {
         Text(
-            if (names.isEmpty()) "This pack lists no icons to choose from." else "No icon matches.",
+            if (r.names.names.isEmpty()) "This pack lists no icons to choose from." else "No icon matches.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
@@ -134,12 +160,17 @@ private fun PackIcons(vm: HomeViewModel, app: AppInfo, pack: String, current: Ic
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
         modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
     ) {
-        items(ranked, key = { it }) { name ->
-            PackIconCell(vm, lp, name, selected = current?.pack == pack && current.drawable == name) {
-                vm.setIcon(app, IconChoice(pack, name))
-            }
+        items(list, key = { it }) { name ->
+            // the choice is made of the pack whose icons these are, never of another chip tapped meanwhile
+            PackIconCell(vm, lp, name, selected = name == chosenHere) { vm.setIcon(app, IconChoice(lp.packageName, name)) }
         }
     }
+}
+
+private sealed interface Preview {
+    data object Drawing : Preview
+    data object None : Preview
+    class Drawn(val bitmap: ImageBitmap) : Preview
 }
 
 @Composable
@@ -147,18 +178,23 @@ private fun PackIconCell(vm: HomeViewModel, pack: LoadedPack, name: String, sele
     val env = LocalIcons.current
     val px = with(LocalDensity.current) { 48.dp.roundToPx() }
     val look = env.lookFor(px)
-    val bitmap by produceState<ImageBitmap?>(null, pack, name, look) { value = vm.icons.preview(pack, name, look) }
+    val preview by produceState<Preview>(Preview.Drawing, pack, name, look) {
+        value = vm.icons.preview(pack, name, look)?.let { Preview.Drawn(it) } ?: Preview.None
+    }
     val readable = name.replace('_', ' ')
+    val p = preview
+    // a name the pack lists but cannot draw is left out: an empty square that did something would only puzzle
+    if (p is Preview.None) return
     Box(
         Modifier
             .aspectRatio(1f)
             .padding(4.dp)
             .clip(RoundedCornerShape(16.dp))
             .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-            .clickable(onClickLabel = "Use this icon", onClick = onPick)
-            .semantics { contentDescription = if (selected) "$readable, chosen" else readable },
+            .selectable(selected = selected, enabled = p is Preview.Drawn, role = Role.Button, onClick = onPick)
+            .semantics { contentDescription = readable },
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(48.dp)) }
+        if (p is Preview.Drawn) Image(p.bitmap, contentDescription = null, modifier = Modifier.size(48.dp))
     }
 }
