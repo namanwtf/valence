@@ -136,7 +136,7 @@ fun FolderSheet(
                 }
                 .clip(RoundedCornerShape(32.dp))
                 // tonal, a step above the home screen's folder tiles, so the open folder reads as the same thing grown
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(folderColor())
                 // a tap on the card stays on it (not the dim around it, which closes the folder); not a button for TalkBack
                 .pointerInput(Unit) { detectTapGestures { } }
                 // while it shrinks away nothing in it can be tapped or picked up

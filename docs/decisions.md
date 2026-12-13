@@ -614,10 +614,11 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   starts at the icon's size and place and springs to its own (overshooting just past full size), while the home screen
   dims behind it. The icon's place is noted as it is laid out (`FolderOrigins`), never as state, and the animation is
   read only while drawing, so nothing recomposes frame by frame. While it shrinks away the home screen around it takes
-  touches again, the card takes none, a name being typed is kept and the keyboard goes, and TalkBack no longer sees it.
-  Another folder opened meanwhile is a sheet of its own. The name is a heading for TalkBack, and the card is a pane
-  named after the folder. A carried icon is drawn over it. Android's animation speed setting governs it, so with
-  animations off it simply appears.
+  touches again, the card takes none, a name being typed is kept and the keyboard goes, and TalkBack no longer sees
+  it. Another folder opened meanwhile is a sheet of its own. The name is a heading for TalkBack, and the card is a
+  pane named after the folder. A carried icon is drawn over it. In a dark theme the folder, on the home screen and
+  open, is a step lighter than the other surfaces, so it does not sink into a dark wallpaper and dark icons in it
+  stand out. Android's animation speed setting governs it, so with animations off it simply appears.
 - **Dropping an icon** no longer makes it appear in place: the icon glides from where its floating copy was let go and
   shrinks back to its size, on a spring that overshoots a little and settles in place, with a light tap (a firmer one
   when it is removed). It goes back the same way when let go over nothing. Its tile and dock slot do not clip it
@@ -626,9 +627,9 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   folder, or is on a page not shown). A widget is not carried this way.
 
 - **Predictive back.** A back swipe draws the drawer down a little, or an open folder part of the way back into its
-  icon, following the finger; let go, it closes, and given up, it comes back. The status bar keeps the drawer's colours
-  while it is pulled. On Android 13 to 15 this needs
-  `enableOnBackInvokedCallback`, now set (Valence has no back handling outside these callbacks).
+  icon, following the finger; let go, it closes, and given up, it comes back. The status bar keeps the drawer's
+  colours while it is pulled. On Android 13 to 15 this needs `enableOnBackInvokedCallback`, now set (Valence has no
+  back handling outside these callbacks).
 
 - **Settings** are grouped on cards over a tinted page, each card with its group's name (a heading for TalkBack) at
   its top, in place of dividers. The icon shapes are chosen by their own picture rather than by name.

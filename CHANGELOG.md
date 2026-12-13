@@ -4,6 +4,7 @@
 
 **Look**
 - A cleaner, more modern look. Where Android would leave icons square (on MagicOS and other phones whose own launcher draws its shapes), Valence draws its own rounded shape. Folders match the icons around them, and an open folder is a tonal card with its name as the heading, which grows out of the folder's icon and shrinks back into it.
+- In a dark theme, folders are a shade lighter, so they stand out on a dark wallpaper and so do the dark icons in them.
 - The app drawer no longer lets the home screen show through.
 - A new typeface (DM Sans), and a larger date at the top of the home screen.
 - A taller search bar; with Atom installed, its sparkle at the end asks Atom.

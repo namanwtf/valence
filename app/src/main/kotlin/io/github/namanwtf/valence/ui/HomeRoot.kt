@@ -117,7 +117,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
         }
     }
     // the items there as an app is let go, so only the icon it becomes glides in (see Landing)
-    pick.itemIds = { doc.items.keys.toSet() }
+    SideEffect { pick.itemIds = { doc.items.keys.toSet() } }
     val byKey = remember(apps) { apps.associateBy { it.key } }
 
     // the drawer's place follows the state; a drag moves it directly and the state follows when the finger lifts
@@ -147,9 +147,15 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             backPulling = false
             vm.onBack()
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            // given up: the swipe's own job is already cancelled, so the way back up runs on the screen's scope
-            backPulling = false
-            scope.launch { progress.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f)) }
+            // given up: the swipe's own job is already cancelled, so the way back up runs on the screen's scope; the bars
+            // stay the drawer's until it is back (and the drawer stays closed if something else closed it meanwhile)
+            scope.launch {
+                try {
+                    if (vm.ui.value.drawerOpen) progress.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f))
+                } finally {
+                    backPulling = false
+                }
+            }
             throw e
         }
     }

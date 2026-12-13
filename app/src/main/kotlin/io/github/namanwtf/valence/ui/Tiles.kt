@@ -1,5 +1,6 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asComposePath
 
 import androidx.compose.runtime.produceState
@@ -281,7 +282,7 @@ fun FolderFace(apps: List<AppInfo>, size: Dp) {
         Modifier
             .size(size)
             .clip(outline)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)),
+            .background(folderColor().copy(alpha = 0.9f)),
         contentAlignment = Alignment.Center,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(size * 0.05f)) {
@@ -329,4 +330,14 @@ private fun PinButton(name: String, onClick: () -> Unit) {
             drawLine(color, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), stroke, StrokeCap.Round)
         }
     }
+}
+
+/**
+ * A folder's colour, on the home screen and open: in a dark theme a step lighter than the other surfaces, so a folder is
+ * not a black hole on a dark wallpaper and the dark icons in it still stand out.
+ */
+@Composable
+fun folderColor(): androidx.compose.ui.graphics.Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
 }
