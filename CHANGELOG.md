@@ -7,6 +7,7 @@
 - The app drawer no longer lets the home screen show through.
 - A new typeface (DM Sans), and a larger date at the top of the home screen.
 - A taller search bar; with Atom installed, its sparkle at the end asks Atom.
+- Discover: crisper cards on any wallpaper, a larger greeting in line with the date, clearer section titles, and the feed fades out at the edges instead of being cut off. Unfolded, the filter chips sit beside the greeting, so both sides start level.
 
 **Search**
 - "Ask Atom" and the long-press on the search pill hand your words only to the real Atom: Valence checks Atom's signing certificate first, as it does for Engram.

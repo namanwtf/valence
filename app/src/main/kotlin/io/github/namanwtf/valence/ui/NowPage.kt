@@ -40,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -108,7 +111,7 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     val kinds = remember(ui.sections) { FeedFilter.kinds(ui.sections) }
     // a kind no longer in the feed is dropped, so it does not come back by itself when a later page holds one
     LaunchedEffect(kinds) { if (kind != null && kind !in kinds) kind = null }
-    val feed: LazyListScope.() -> Unit = { feed(ui, model, openProvider, kinds, kind) { kind = it } }
+    val feed: LazyListScope.(Boolean) -> Unit = { alone -> feed(ui, model, openProvider, kinds, kind, alone) { kind = it } }
     PullToRefreshBox(
         isRefreshing = ui.loading,
         onRefresh = { model.refresh(force = true) },
@@ -121,17 +124,17 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
         if (ranges.size >= 2) {
             // unfolded: what needs you on one side of the hinge, the feed on the other
             Panes(ranges, Modifier.fillMaxSize()) { col ->
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
-                    if (col == 0) top() else {
-                        item(key = "feed-top") { Spacer(Modifier.height(72.dp)) }
-                        feed()
-                    }
+                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 32.dp)) {
+                    // the filter chips stand level with the greeting, so the first cards on both sides line up
+                    if (col == 0) top() else feed(true)
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 32.dp)) {
                 top()
-                feed()
+                feed(false)
             }
         }
     }
@@ -157,8 +160,18 @@ private fun Header(glance: State<GlanceInfo>) {
         in 17..21 -> "Good evening"
         else -> "Good night"
     }
-    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 16.dp)) {
-        Text(greeting, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize, textAlign = TextAlign.Start), modifier = Modifier.semantics { heading() })
+    Box(Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(start = TITLE_START), contentAlignment = Alignment.CenterStart) {
+        Text(
+            greeting,
+            style = wallpaperLabel.copy(
+                fontFamily = io.github.namanwtf.valence.ui.theme.ValenceFonts.Display,
+                fontSize = MaterialTheme.typography.titleLarge.fontSize,
+                lineHeight = MaterialTheme.typography.titleLarge.lineHeight,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Start,
+            ),
+            modifier = Modifier.semantics { heading() },
+        )
     }
 }
 
@@ -192,7 +205,7 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
                 onAction = { a -> if (a.needsConfirm) onConfirm(card to a) else model.act(card, a) },
                 onDismiss = { model.dismiss(card) },
                 onSnooze = { until -> model.snooze(card, until) },
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(bottom = CARD_GAP),
             )
         }
     }
@@ -200,15 +213,16 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
 }
 
 /** The memories, by section, then the feed's end: the next page is read when the end comes into view. */
-private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit, kinds: List<ItemKind>, kind: ItemKind?, onKind: (ItemKind?) -> Unit) {
+private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> Unit, kinds: List<ItemKind>, kind: ItemKind?, ownPane: Boolean, onKind: (ItemKind?) -> Unit) {
     if (ui.result !is NowResult.Cards) return
     val chosen = kind?.takeIf { it in kinds }
     val shown = FeedFilter.only(ui.sections, chosen)
     if (kinds.size >= FeedFilter.MIN_KINDS) item(key = "filter") { KindFilter(kinds, chosen, onKind) }
+    else if (ownPane) item(key = "feed-top") { Spacer(Modifier.height(HEADER_HEIGHT)) }
     for (section in shown) {
         item(key = "section:" + section.title) { SectionTitle(section.title) }
         items(section.items, key = { "item:" + it.id }) { item ->
-            MemoryCard(item, model, ui.round, onOpen = openProvider, modifier = Modifier.padding(bottom = 12.dp))
+            MemoryCard(item, model, ui.round, onOpen = openProvider, modifier = Modifier.padding(bottom = CARD_GAP))
         }
     }
     item(key = "feed-end") {
@@ -235,9 +249,10 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
 @Composable
 private fun KindFilter(kinds: List<ItemKind>, chosen: ItemKind?, onKind: (ItemKind?) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(
-        contentPadding = PaddingValues(horizontal = 8.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().height(HEADER_HEIGHT),
     ) {
         item(key = "all") { KindChip("All", chosen == null) { onKind(null) } }
         items(kinds, key = { it.name }) { k -> KindChip(kindsLabel(k), chosen == k) { onKind(if (chosen == k) null else k) } }
@@ -279,10 +294,55 @@ internal fun kindsLabel(kind: ItemKind) = when (kind) {
 private fun SectionTitle(text: String) {
     Text(
         text,
-        style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize, fontWeight = FontWeight.Medium, textAlign = TextAlign.Start),
-        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 8.dp).semantics { heading() },
+        style = wallpaperLabel.copy(
+            fontSize = MaterialTheme.typography.titleMedium.fontSize,
+            lineHeight = MaterialTheme.typography.titleMedium.lineHeight,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Start,
+        ),
+        modifier = Modifier.padding(start = TITLE_START, top = 12.dp, bottom = 10.dp).semantics { heading() },
     )
 }
+
+/** The greeting's row, and the filter chips' when they stand beside it on the other side of the hinge. */
+private val HEADER_HEIGHT = 64.dp
+
+/** Where the greeting and the section titles start: level with the date above them. */
+private val TITLE_START = 8.dp
+
+private val CARD_GAP = 8.dp
+
+private val CARD_SHAPE = RoundedCornerShape(28.dp)
+
+/** A card on the wallpaper: near white in light, a raised grey in dark, so it reads on any picture. */
+@Composable
+private fun cardColor() = MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.96f)
+
+/**
+ * Fades the list out at its edges instead of cutting it off: at the bottom always (above the page dots), at the top once
+ * it has scrolled. Drawn in one offscreen layer, only while the page is on screen.
+ */
+private fun Modifier.fadingEdges(list: androidx.compose.foundation.lazy.LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val bottom = 32.dp.toPx().coerceAtMost(size.height / 4)
+        val top = if (list.canScrollBackward) 24.dp.toPx().coerceAtMost(size.height / 4) else 0f
+        if (top > 0f) {
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = top),
+                topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                size = androidx.compose.ui.geometry.Size(size.width, top),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
+        }
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - bottom, endY = size.height),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - bottom),
+            size = androidx.compose.ui.geometry.Size(size.width, bottom),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
 
 internal fun kindLabel(kind: ItemKind) = when (kind) {
     ItemKind.NOTE -> "Note"
@@ -317,8 +377,8 @@ private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Un
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(scheme.surfaceContainer.copy(alpha = 0.92f))
+            .clip(CARD_SHAPE)
+            .background(cardColor())
             .then(if (model.canOpen) Modifier.clickable(onClickLabel = "Open in Engram", onClick = onOpen) else Modifier),
     ) {
         if (FeedRules.picture(item) != null) {
@@ -326,8 +386,8 @@ private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Un
                 picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
         }
-        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(meta, style = MaterialTheme.typography.labelLarge, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(Modifier.padding(start = 20.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(meta, style = MaterialTheme.typography.labelMedium, color = scheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) {
                     Icon(painterResource(R.drawable.ic_more), contentDescription = "More for " + item.title.ifBlank { "this memory" }, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -339,9 +399,12 @@ private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Un
                 }
             }
         }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             if (item.title.isNotBlank()) Text(item.title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (body.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
             if (item.people.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text("With " + item.people.take(3).joinToString(", "), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -377,13 +440,13 @@ private fun NowCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(scheme.surfaceContainer.copy(alpha = 0.92f))
+            .clip(CARD_SHAPE)
+            .background(cardColor())
             .animateContentSize()
-            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(cardKindLabel(card.kind), style = MaterialTheme.typography.labelLarge, color = scheme.primary, modifier = Modifier.weight(1f))
+            Text(cardKindLabel(card.kind), style = MaterialTheme.typography.labelMedium, color = scheme.primary, modifier = Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) {
                     Icon(painterResource(R.drawable.ic_more), contentDescription = "Snooze or dismiss", tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -397,16 +460,22 @@ private fun NowCard(
                 }
             }
         }
-        Box(Modifier.padding(end = 12.dp)) {
+        Box(Modifier.padding(end = 16.dp)) {
             Column(
                 if (hidden) Modifier.blur(14.dp).clearAndSetSemantics { contentDescription = "Sensitive card, tap to show" }.clickable(onClick = onReveal) else Modifier,
             ) {
                 Text(card.title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                if (card.subtitle.isNotBlank()) Text(card.subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                if (card.subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(card.subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                }
                 // the reason can say as much as the card itself, so it is blurred (and not read aloud) with the rest
                 if (card.reason.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Why: ${card.reason}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = scheme.primary, modifier = Modifier.padding(top = 2.dp, end = 6.dp).size(14.dp))
+                        Text(card.reason, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "Why: " + card.reason })
+                    }
                 }
             }
             if (hidden) {
@@ -419,7 +488,7 @@ private fun NowCard(
             }
         }
         if (card.actions.isNotEmpty() && !hidden) {
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (a in card.actions.take(2)) FilledTonalButton(onClick = { onAction(a) }) { Text(a.label.ifEmpty { "Open" }) }
             }
         }
