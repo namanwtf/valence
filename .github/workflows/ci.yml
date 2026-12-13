@@ -76,6 +76,14 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+      - name: Design pictures (the real screens on a staged phone)
+        run: tools/ci/retry_on_download_error.sh tools/design-shots.sh build/design-shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: design-shots
+          path: build/design-shots/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

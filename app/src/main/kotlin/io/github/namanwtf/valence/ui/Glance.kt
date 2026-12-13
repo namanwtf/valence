@@ -260,8 +260,10 @@ fun GlanceView(glance: State<GlanceInfo>, modifier: Modifier = Modifier, large: 
             date,
             modifier = Modifier.clickable(onClickLabel = "Open the calendar", role = Role.Button) { SystemActions.openCalendar(context) },
             style = wallpaperLabel.copy(
-                fontSize = if (large) 28.sp else 15.sp, lineHeight = if (large) 34.sp else 20.sp,
-                fontWeight = FontWeight.Normal, textAlign = TextAlign.Start,
+                fontFamily = if (large) io.github.namanwtf.valence.ui.theme.ValenceFonts.Display else io.github.namanwtf.valence.ui.theme.ValenceFonts.Text,
+                fontSize = if (large) 32.sp else 15.sp, lineHeight = if (large) 38.sp else 20.sp,
+                letterSpacing = if (large) (-0.4).sp else 0.sp,
+                fontWeight = if (large) FontWeight.Normal else FontWeight.Medium, textAlign = TextAlign.Start,
             ),
         )
         val event = info.event

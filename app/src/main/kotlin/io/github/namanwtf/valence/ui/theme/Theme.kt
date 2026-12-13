@@ -12,5 +12,5 @@ import androidx.compose.ui.platform.LocalContext
 fun ValenceTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = colors, typography = ValenceTypography, content = content)
 }

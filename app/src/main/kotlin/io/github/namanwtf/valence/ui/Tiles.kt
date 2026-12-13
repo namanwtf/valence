@@ -1,5 +1,7 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.graphics.asComposePath
+
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.shape.CircleShape
@@ -265,17 +267,24 @@ fun Tile(
 /** A folder's face: up to four of its apps, small, on a frosted tile shaped like the icons. */
 @Composable
 fun FolderFace(apps: List<AppInfo>, size: Dp) {
+    // the same shape as the app icons around it, filled with a tonal surface, its first four apps in a grid inside
+    val iconShape = LocalIcons.current.look.iconShape
+    val outline = androidx.compose.runtime.remember(iconShape) {
+        androidx.compose.foundation.shape.GenericShape { s, _ ->
+            addPath(io.github.namanwtf.valence.data.IconRenderer.shapePath(iconShape, s.minDimension).asComposePath())
+        }
+    }
     val small = size * 0.36f
     Box(
         Modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.3f))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)),
+            .clip(outline)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)),
         contentAlignment = Alignment.Center,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(size * 0.06f)) {
+        Column(verticalArrangement = Arrangement.spacedBy(size * 0.05f)) {
             for (row in apps.take(4).chunked(2)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(size * 0.06f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(size * 0.05f)) {
                     for (a in row) AppIcon(a, size = small)
                     if (row.size == 1) Spacer(Modifier.size(small))
                 }

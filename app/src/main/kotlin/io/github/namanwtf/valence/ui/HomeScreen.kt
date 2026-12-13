@@ -36,6 +36,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -215,9 +216,9 @@ fun HomeScreen(
     val dots = @Composable { m: Modifier -> PageDots(total, pager.currentPage, m.padding(vertical = 8.dp)) }
     val search = @Composable { m: Modifier -> SearchPill(
             onTap = { vm.openDrawer(focusSearch = true) },
-            // a long press opens Atom, when it is installed
-            onLongPress = atom?.let { pkg -> { Atom.open(context, pkg) } },
-            m.padding(horizontal = 12.dp),
+            // Atom, when it is installed: the sparkle at the end, or a long press anywhere on the bar
+            onAtom = atom?.let { pkg -> { Atom.open(context, pkg) } },
+            m.padding(horizontal = 16.dp),
         ) }
     val dockRow = @Composable { m: Modifier ->
         if (panes.split.sideBySide && layout.dockSlots >= 2) {
@@ -569,20 +570,33 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchPill(onTap: () -> Unit, onLongPress: (() -> Unit)?, modifier: Modifier) {
+private fun SearchPill(onTap: () -> Unit, onAtom: (() -> Unit)?, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f))
-            .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = onLongPress?.let { "Ask Atom" })
+            .height(56.dp)
+            .clip(CircleShape)
+            .background(scheme.surfaceContainerHigh.copy(alpha = 0.92f))
+            .combinedClickable(onClick = onTap, onLongClick = onAtom, onLongClickLabel = onAtom?.let { "Ask Atom" })
             .semantics { contentDescription = "Open search" }
-            .padding(horizontal = 18.dp),
+            .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
+        Text("Search apps and more", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
+        if (onAtom != null) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer)
+                    .clickable(onClickLabel = "Ask Atom", role = Role.Button, onClick = onAtom),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_sparkle), contentDescription = "Ask Atom", tint = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
 

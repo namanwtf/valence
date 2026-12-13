@@ -147,6 +147,10 @@ dependencies {
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.4.21")
     testImplementation("junit:junit:4.13.2")
+    // design snapshots (tools/design-shots.sh): the real screens drawn on the JVM; test-only, never in the APK
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core-ktx:1.7.0")
+    testImplementation("androidx.test.ext:junit:1.3.0")
 
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:rules:1.7.0")
@@ -157,4 +161,14 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    // design pictures run only when a folder is given (tools/design-shots.sh); other runs leave them out entirely, so they
+    // do not fetch Robolectric's Android jar
+    val shots = providers.gradleProperty("valence.shots").orNull
+    if (shots != null) {
+        systemProperty("valence.shots", shots)
+        // each picture class in a fresh JVM: Valence keeps its graph in a process-wide singleton
+        forkEvery = 1
+    } else {
+        exclude("**/design/**")
+    }
 }

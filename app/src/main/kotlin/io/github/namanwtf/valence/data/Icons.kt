@@ -146,8 +146,24 @@ class IconRenderer(private val context: Context) {
             val mask = Path(AdaptiveIconDrawable(null, null).iconMask)
             val bounds = RectF().also { mask.computeBounds(it, true) }
             if (bounds.width() <= 0f) return Path().apply { addCircle(size / 2, size / 2, size / 2, Path.Direction.CW) }
+            // Android's own default mask is a square with barely rounded corners; phones that never set a shape (their
+            // launcher draws its own) would show square icons. Valence draws its squircle there instead.
+            if (isNearlySquare(mask, bounds)) return superellipse(size, 4.2)
             mask.transform(Matrix().apply { setRectToRect(bounds, RectF(0f, 0f, size, size), Matrix.ScaleToFit.FILL) })
             return mask
+        }
+
+        @Volatile private var nearlySquare: Boolean? = null
+
+        /** Whether the mask fills almost all of its square (over 97%: a circle fills 79%, a squircle about 91%). Worked out once. */
+        private fun isNearlySquare(mask: Path, bounds: RectF): Boolean = nearlySquare ?: run {
+            val n = 64
+            val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ALPHA_8)
+            val scaled = Path(mask).apply { transform(Matrix().apply { setRectToRect(bounds, RectF(0f, 0f, n.toFloat(), n.toFloat()), Matrix.ScaleToFit.FILL) }) }
+            Canvas(bmp).drawPath(scaled, Paint().apply { isAntiAlias = false })
+            val pixels = ByteArray(n * n).also { bmp.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(it)) }
+            bmp.recycle()
+            (pixels.count { it.toInt() != 0 } > n * n * 0.97).also { nearlySquare = it }
         }
 
         private fun superellipse(size: Float, n: Double): Path {

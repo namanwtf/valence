@@ -577,3 +577,24 @@ all pinned.
 - Checked when Atom is looked for (off the main thread) and again on the tap, since the app may have been replaced since.
 - A release or qa build without the fingerprint offers no Atom hand-off at all, and the release workflow refuses to publish
   without it, as it does without Engram's. A debug build also trusts an unpinned Atom by name: a developer's own build.
+
+## D36. A modern look, checked in pictures
+
+Valence had been checked only by tests and emulators, never looked at. `tools/design-shots.sh` now draws the real screens
+on a staged phone (a wallpaper, twenty apps with adaptive icons, the sample Discover feed), folded and unfolded, light
+and dark, on the JVM with Robolectric, and CI attaches the pictures to every run ("design-shots"). The test is left out of
+ordinary test runs. The first pictures showed what read as an old phone, and these changed:
+
+- **Icon shape.** "Phone's" shape used Android's mask as it is. Android's own default is a square with barely rounded
+  corners, and phones whose launcher draws its own shapes (MagicOS among them) never set another, so icons came out
+  square. When the mask fills over 97% of its square, Valence draws its squircle instead; a phone that sets a real shape
+  (a circle, a squircle) keeps it.
+- **Folders** take the icons' shape, filled with a tonal surface, with larger previews.
+- **The drawer** is an opaque tonal surface (it was 94% opaque, so the home screen showed through as ghosts).
+- **The search bar** is taller, with the search icon in the accent colour, and Atom's sparkle at its end when Atom is
+  installed (a tap asks Atom; a long press anywhere still does).
+- **Type.** DM Sans (SIL Open Font License, its licence in `assets/licences`), one 240 KB variable font, with its optical
+  size set for headings and for reading text; the date in At a Glance is larger. Labels keep a lighter shadow.
+
+Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
+

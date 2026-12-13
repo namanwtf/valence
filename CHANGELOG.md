@@ -2,6 +2,12 @@
 
 ## 0.3.0 (in development)
 
+**Look**
+- A cleaner, more modern look. Icons are rounded on every phone: where Android leaves them square (MagicOS among others), Valence draws its own rounded shape. Folders match the icons around them.
+- The app drawer no longer lets the home screen show through.
+- A new typeface (DM Sans), and a larger date at the top of the home screen.
+- A taller search bar; with Atom installed, its sparkle at the end asks Atom.
+
 **Search**
 - "Ask Atom" and the long-press on the search pill hand your words only to the real Atom: Valence checks Atom's signing certificate first, as it does for Engram.
 

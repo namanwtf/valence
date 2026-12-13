@@ -209,7 +209,7 @@ fun Drawer(
     Column(
         modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             // every touch on the drawer is the drawer's, its margins and bars included: none reaches the home screen below
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.ime))

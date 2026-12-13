@@ -26,7 +26,9 @@ feature that needs it. CI checks every build for this ([tools/privacy_check.py](
 ## Building
 
 Everything is built and released by GitHub Actions. Locally: JDK 21 and the Android SDK, then `./gradlew :app:assembleDebug`.
+`tools/design-shots.sh` draws the real screens on a staged phone, without a device; CI attaches them to every run.
 
 ## Licence
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). The typeface, DM Sans, is under the SIL Open Font License
+([app/src/main/assets/licences/dm-sans-OFL.txt](app/src/main/assets/licences/dm-sans-OFL.txt)).

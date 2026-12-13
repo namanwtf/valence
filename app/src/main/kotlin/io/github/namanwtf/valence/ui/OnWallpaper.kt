@@ -32,9 +32,13 @@ class OnWallpaper(val dark: Boolean) {
     val label = TextStyle(
         color = color,
         fontSize = 12.sp,
-        lineHeight = 14.sp,
+        lineHeight = 15.sp,
+        fontFamily = io.github.namanwtf.valence.ui.theme.ValenceFonts.Text,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
         textAlign = TextAlign.Center,
-        shadow = if (dark) Shadow(Color.White.copy(alpha = 0.35f), blurRadius = 6f) else Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 6f),
+        // a soft shadow keeps the text readable on a busy wallpaper without the heavy outline of older home screens
+        shadow = if (dark) Shadow(Color.White.copy(alpha = 0.3f), blurRadius = 8f)
+        else Shadow(Color.Black.copy(alpha = 0.4f), offset = androidx.compose.ui.geometry.Offset(0f, 1f), blurRadius = 8f),
     )
 
     companion object {
