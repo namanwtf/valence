@@ -616,15 +616,18 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   read only while drawing, so nothing recomposes frame by frame. While it shrinks away the home screen around it takes
   touches again, the card takes none, a name being typed is kept and the keyboard goes, and TalkBack no longer sees it.
   Another folder opened meanwhile is a sheet of its own. The name is a heading for TalkBack, and the card is a pane
-  named after the folder. It is drawn under a carried icon and the widget picker. Android's animation speed setting governs it, so with animations off it simply appears.
+  named after the folder. A carried icon is drawn over it. Android's animation speed setting governs it, so with
+  animations off it simply appears.
 - **Dropping an icon** no longer makes it appear in place: the icon glides from where its floating copy was let go and
-  shrinks back to its size, a spring that settles just past its place, with a light tap (a firmer one when it is
-  removed). It goes back the same way when let go over nothing. A landing names the item, or the app for one new from the
-  drawer, and is dropped after 0.6 s if no icon took it (it went into a folder, or is on a page not shown). A widget
-  is not carried this way.
+  shrinks back to its size, on a spring that overshoots a little and settles in place, with a light tap (a firmer one
+  when it is removed). It goes back the same way when let go over nothing. Its tile and dock slot do not clip it
+  meanwhile. A landing names the item, or for an app from the drawer or out of a folder the app, leaving out icons of
+  that app already on the home screen; an icon that first sees it more than 0.6 s late does not play it (it went into a
+  folder, or is on a page not shown). A widget is not carried this way.
 
 - **Predictive back.** A back swipe draws the drawer down a little, or an open folder part of the way back into its
-  icon, following the finger; let go, it closes, and given up, it comes back. On Android 13 to 15 this needs
+  icon, following the finger; let go, it closes, and given up, it comes back. The status bar keeps the drawer's colours
+  while it is pulled. On Android 13 to 15 this needs
   `enableOnBackInvokedCallback`, now set (Valence has no back handling outside these callbacks).
 
 More motion (pages, the drawer's icons, widgets) comes later.

@@ -117,6 +117,8 @@ fun Tile(
     actions: List<CustomAccessibilityAction> = emptyList(),
     /** Where the tile is, said after its name (a home screen item's page, row and column). */
     place: String? = null,
+    /** Its icon is gliding into place after a drop ([settles]): not clipped to the tile meanwhile, so it is seen whole. */
+    settling: Boolean = false,
     icon: @Composable () -> Unit,
 ) {
     val bounds = remember { BoundsHolder() }
@@ -133,7 +135,7 @@ fun Tile(
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(
             Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .then(if (settling) Modifier else Modifier.clip(RoundedCornerShape(16.dp)))
                 .onGloballyPositioned { placed.tile = it }
                 .indication(interaction, ripple())
                 .pointerInput(drag) {

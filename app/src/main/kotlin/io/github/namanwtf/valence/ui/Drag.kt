@@ -166,20 +166,20 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
         else -> 0
     }
 
+    /** The ids of the items on the home screen now; read as an icon is let go (see [Landing.before]). */
+    var itemIds: () -> Set<String> = { emptySet() }
+
     fun drop() {
         val what = source ?: return
         val where = hover
         // an icon that lands (or goes back where it was) glides from under the finger; one removed simply goes
-        landing = if (where == Hover.OnRemove || carryingWide) null else Landing(
-            key = when (what) {
-                is DragSource.HomeItem -> what.itemId
-                is DragSource.DrawerApp -> what.app.key
-                is DragSource.FolderApp -> what.app.key
-            },
-            from = pointer + grab,
-            scale = liftScale,
-            at = android.os.SystemClock.uptimeMillis(),
-        )
+        landing = if (where == Hover.OnRemove || carryingWide) null else when (what) {
+            is DragSource.HomeItem -> Landing(what.itemId, pointer + grab, liftScale, android.os.SystemClock.uptimeMillis(), emptySet())
+            // an app new to the home screen has no item yet: the landing names the app, and the items already there are
+            // left out, so other icons of the same app stay where they are
+            is DragSource.DrawerApp -> Landing(what.app.key, pointer + grab, liftScale, android.os.SystemClock.uptimeMillis(), itemIds())
+            is DragSource.FolderApp -> Landing(what.app.key, pointer + grab, liftScale, android.os.SystemClock.uptimeMillis(), itemIds())
+        }
         clear()
         onDrop(what, where)
     }
@@ -198,26 +198,43 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
     }
 }
 
-/** Where a dropped icon's floating copy was ([from], its top left in the root) and how much larger it was drawn. */
-class Landing(val key: Any, val from: Offset, val scale: Float, val at: Long)
+/**
+ * Where a dropped icon's floating copy was ([from], its top left in the root) and how much larger it was drawn. [key] is
+ * the item, or for an app new to the home screen the app; then [before] holds the items that were there already, which it
+ * is not.
+ */
+class Landing(val key: Any, val from: Offset, val scale: Float, val at: Long, val before: Set<String>) {
+    fun isFor(itemId: String, app: Any?): Boolean = key == itemId || (app != null && key == app && itemId !in before)
+}
 
 private const val LIFT = 1.12f
 
-/** A landing older than this is not played: the tile it was for never came (it went into a folder, or off screen). */
+/**
+ * A landing first seen by its tile later than this is not played: the tile it was for never came (it went into a folder,
+ * or off screen). It is decided once per landing, so a glide under way is not cut short.
+ */
 private const val LANDING_MS = 600L
 
 val LocalDrag = compositionLocalOf<DragController?> { null }
 
+/** The landing [itemId] (an app's icon also by its [app]) is to glide in from, or null. */
+@Composable
+fun landingFor(itemId: String, app: Any? = null): Landing? {
+    val l = LocalDrag.current?.landing ?: return null
+    if (!l.isFor(itemId, app)) return null
+    val fresh = remember(l) { android.os.SystemClock.uptimeMillis() - l.at <= LANDING_MS }
+    return l.takeIf { fresh }
+}
+
 /**
  * On a home screen icon: when the icon carried there is let go, the icon glides from where its floating copy was and
- * shrinks back to its size, instead of appearing in place. [keys] are what a landing may name this icon by: its item, and
- * for an app, the app (a new icon from the drawer has no item yet). Read while drawing, so nothing recomposes per frame.
+ * shrinks back to its size, instead of appearing in place. Read while drawing, so nothing recomposes per frame. Whatever
+ * holds the icon must not clip it while it glides (see [Tile]'s settling).
  */
 @Composable
-fun Modifier.settles(vararg keys: Any?): Modifier {
+fun Modifier.settles(itemId: String, app: Any? = null): Modifier {
     val drag = LocalDrag.current ?: return this
-    val l = drag.landing ?: return this
-    if (keys.none { it != null && it == l.key } || android.os.SystemClock.uptimeMillis() - l.at > LANDING_MS) return this
+    val l = landingFor(itemId, app) ?: return this
     val place = remember(l) { mutableStateOf<Offset?>(null) }
     val p = remember(l) { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(l) {

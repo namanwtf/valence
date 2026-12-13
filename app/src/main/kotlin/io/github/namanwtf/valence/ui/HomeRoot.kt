@@ -116,6 +116,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             }
         }
     }
+    // the items there as an app is let go, so only the icon it becomes glides in (see Landing)
+    pick.itemIds = { doc.items.keys.toSet() }
     val byKey = remember(apps) { apps.associateBy { it.key } }
 
     // the drawer's place follows the state; a drag moves it directly and the state follows when the finger lifts
@@ -136,12 +138,18 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     BackHandler(enabled = true) { vm.onBack() }
     // predictive back: the drawer follows the back swipe down a little, and closes when it is let go (or comes back up
     // when the swipe is given up). Registered after the plain handler, so it is asked first while it is on.
+    // while it is pulled, the bars stay the drawer's: they change once, as it closes, not back and forth with the finger
+    var backPulling by remember { mutableStateOf(false) }
     PredictiveBackHandler(enabled = ui.drawerOpen && ui.openFolder == null && ui.resizing == null && ui.widgetPick == null && !pick.active) { swipe ->
         try {
+            backPulling = true
             swipe.collect { e -> progress.snapTo(1f - BACK_PULL * e.progress) }
+            backPulling = false
             vm.onBack()
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            progress.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f))
+            // given up: the swipe's own job is already cancelled, so the way back up runs on the screen's scope
+            backPulling = false
+            scope.launch { progress.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f)) }
             throw e
         }
     }
@@ -153,7 +161,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     val darkText = wallpaperDark == true
     // the drawer takes the bars only once it all but covers the wallpaper (as Launcher3's scrim does), and never while an
     // app carried out of it is over the bare wallpaper
-    val overWallpaper by remember { derivedStateOf { pick.fromDrawer || carriedOut || progress.value < 0.9f } }
+    val overWallpaper by remember { derivedStateOf { pick.fromDrawer || carriedOut || (!backPulling && progress.value < 0.9f) } }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(wallpaperDark, overWallpaper, systemDark) {
@@ -248,11 +256,13 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                     swipe.collect { e -> folderBack.snapTo(e.progress) }
                     vm.onBack()
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    folderBack.animateTo(0f)
+                    // given up: the swipe's own job is already cancelled, so the way back runs on the screen's scope
+                    scope.launch { folderBack.animateTo(0f) }
                     throw e
                 }
             }
-            LaunchedEffect(showing == null) { if (showing == null) folderBack.snapTo(0f) }
+            // a folder opened (even while the last one, closed by a swipe, still shrinks away) starts unpulled
+            LaunchedEffect(folder?.id) { if (folder != null) folderBack.snapTo(0f) }
             // keyed, so another folder opened while one shrinks away is its own sheet, with nothing typed into it
             if (showing != null) androidx.compose.runtime.key(showing.id) {
                 FolderSheet(

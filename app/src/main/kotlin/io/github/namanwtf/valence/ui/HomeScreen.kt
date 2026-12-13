@@ -445,8 +445,8 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
                     .weight(1f)
                     // as tall as a tile even when empty, so each half of a split dock is a drop target all the way down
                     .heightIn(min = LocalIcons.current.baseSize + 12.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (i == over) wallpaperContent.copy(alpha = 0.18f) else Color.Transparent)
+                    // drawn in the shape, not clipped to it: an icon dropped here glides in from outside the slot
+                    .background(if (i == over) wallpaperContent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(20.dp))
                     .graphicsLayer { alpha = if (id != null && id == carried) 0f else 1f },
                 contentAlignment = Alignment.Center,
             ) {
@@ -492,6 +492,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             val app = byKey[item.app] ?: return
             Tile(
                 label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions, place = place,
+                settling = landingFor(item.id, app.key) != null,
                 onOpen = { vm.launch(app, view, it) },
                 dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 shortcuts = rememberShortcutMenu(vm, app),
@@ -512,6 +513,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             val folderDot = anyHasDot(inside)
             Tile(
                 label = item.title.ifEmpty { "Folder" }, showLabel = showLabel, labelStyle = wallpaperLabel, actions = actions, place = place,
+                settling = landingFor(item.id) != null,
                 onOpen = { vm.openFolder(item.id) },
                 dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 hasNotifications = folderDot,

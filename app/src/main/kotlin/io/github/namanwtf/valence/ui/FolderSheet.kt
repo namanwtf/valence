@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Rect
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,7 +137,8 @@ fun FolderSheet(
                 .clip(RoundedCornerShape(32.dp))
                 // tonal, a step above the home screen's folder tiles, so the open folder reads as the same thing grown
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                // a tap on the card stays on it (not the dim around it, which closes the folder); not a button for TalkBack
+                .pointerInput(Unit) { detectTapGestures { } }
                 // while it shrinks away nothing in it can be tapped or picked up
                 .then(if (open) Modifier else Modifier.pointerInput(Unit) {
                     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
