@@ -7,6 +7,7 @@
 - The app drawer no longer lets the home screen show through.
 - A new typeface (DM Sans), and a larger date at the top of the home screen.
 - A taller search bar; with Atom installed, its sparkle at the end asks Atom.
+- An icon you drop glides into place with a light tap, instead of appearing there.
 - Discover: crisper cards on any wallpaper, a larger greeting in line with the date, clearer section titles, and the feed fades out at the edges instead of being cut off. Unfolded, the filter chips sit beside the greeting, so both sides start level.
 
 **Search**

@@ -80,6 +80,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     // an app was just carried out of the drawer: the drawer stays hidden until it is closed, so it does not flash back
     var carriedOut by remember { mutableStateOf(false) }
     // edit mode: an icon picked up from the home screen, the dock or the drawer, and where it is let go
+    // the view to give haptic feedback through when an icon is let go (the drop is decided outside composition)
+    val dropView by androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalView.current)
     val pick = remember(vm) {
         DragController { what, where ->
             val from = when (what) {
@@ -94,6 +96,10 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 null -> null
             }
             if (to != null) vm.drop(from, to) else android.util.Log.d("ValenceUi", "drop on nothing")
+            // a light tap as it lands; a firmer one as it is removed
+            if (to != null) dropView.performHapticFeedback(
+                if (to == Drops.Where.Remove) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.GESTURE_END,
+            )
             // an app from the drawer: the drawer stays out of sight, closed
             if (what is DragSource.DrawerApp) {
                 carriedOut = true

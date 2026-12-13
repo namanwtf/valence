@@ -615,6 +615,11 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   dims behind it. The icon's place is noted as it is laid out (`FolderOrigins`), never as state, and the animation is
   read only while drawing, so nothing recomposes frame by frame. While it shrinks away it takes no touches and TalkBack
   no longer sees it. Android's animation speed setting governs it, so with animations off it simply appears.
+- **Dropping an icon** no longer makes it appear in place: the icon glides from where its floating copy was let go and
+  shrinks back to its size, a spring that settles just past its place, with a light tap (a firmer one when it is
+  removed). It goes back the same way when let go over nothing. A landing names the item, or the app for one new from the
+  drawer, and is dropped after 0.6 s if no icon took it (it went into a folder, or is on a page not shown). A widget
+  is not carried this way.
 
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 

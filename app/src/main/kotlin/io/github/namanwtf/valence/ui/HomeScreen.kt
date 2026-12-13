@@ -505,7 +505,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                         if (SystemActions.canUninstall(app)) add(MenuAction("Uninstall") { SystemActions.uninstall(context, app) })
                     }
                 },
-            ) { AppIconWithDot(app) }
+            ) { Box(Modifier.settles(item.id, app.key)) { AppIconWithDot(app) } }
         }
         is FolderItem -> {
             val inside = item.apps.mapNotNull { byKey[it] }
@@ -528,7 +528,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             ) {
                 val base = LocalIcons.current.baseSize
                 val origins = LocalFolderOrigins.current
-                Box(Modifier.size(base).onGloballyPositioned { origins[item.id] = it.boundsInRoot() }) {
+                Box(Modifier.size(base).onGloballyPositioned { origins[item.id] = it.boundsInRoot() }.settles(item.id)) {
                     FolderFace(inside, base)
                     if (folderDot) NotificationDot(Modifier.align(Alignment.TopEnd), base)
                 }

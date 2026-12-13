@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -85,6 +86,17 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
     internal var pointerId: PointerId? = null
         private set
 
+    /** The icon just let go, for the tile it became to glide from there into its place; null once it has. */
+    var landing by mutableStateOf<Landing?>(null)
+        private set
+
+    /** Something larger than an icon (a widget) is carried. */
+    val carryingWide: Boolean
+        get() = iconHeightPx > iconSizePx * 1.2f || iconSizePx > iconHeightPx * 1.2f
+
+    /** How much larger the carried copy is drawn: an icon a little, a widget (already large) only just. */
+    val liftScale: Float get() = if (carryingWide) 1.03f else LIFT
+
     // read when the finger moves, not stored: a page that scrolls, or a drawer that slides, is where it is now
     private val targets = HashMap<Any, () -> DropTarget?>()
 
@@ -105,6 +117,7 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
         icon: @Composable () -> Unit,
     ) {
         source = what
+        landing = null
         pointerId = pointer
         this.pointer = at
         grab = iconTopLeft - at
@@ -156,8 +169,24 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
     fun drop() {
         val what = source ?: return
         val where = hover
+        // an icon that lands (or goes back where it was) glides from under the finger; one removed simply goes
+        landing = if (where == Hover.OnRemove || carryingWide) null else Landing(
+            key = when (what) {
+                is DragSource.HomeItem -> what.itemId
+                is DragSource.DrawerApp -> what.app.key
+                is DragSource.FolderApp -> what.app.key
+            },
+            from = pointer + grab,
+            scale = liftScale,
+            at = android.os.SystemClock.uptimeMillis(),
+        )
         clear()
         onDrop(what, where)
+    }
+
+    /** The tile that took [l] is in place. */
+    fun settled(l: Landing) {
+        if (landing === l) landing = null
     }
 
     fun cancel() = clear()
@@ -169,7 +198,47 @@ class DragController(private val onDrop: (DragSource, Hover?) -> Unit) {
     }
 }
 
+/** Where a dropped icon's floating copy was ([from], its top left in the root) and how much larger it was drawn. */
+class Landing(val key: Any, val from: Offset, val scale: Float, val at: Long)
+
+private const val LIFT = 1.12f
+
+/** A landing older than this is not played: the tile it was for never came (it went into a folder, or off screen). */
+private const val LANDING_MS = 600L
+
 val LocalDrag = compositionLocalOf<DragController?> { null }
+
+/**
+ * On a home screen icon: when the icon carried there is let go, the icon glides from where its floating copy was and
+ * shrinks back to its size, instead of appearing in place. [keys] are what a landing may name this icon by: its item, and
+ * for an app, the app (a new icon from the drawer has no item yet). Read while drawing, so nothing recomposes per frame.
+ */
+@Composable
+fun Modifier.settles(vararg keys: Any?): Modifier {
+    val drag = LocalDrag.current ?: return this
+    val l = drag.landing ?: return this
+    if (keys.none { it != null && it == l.key } || android.os.SystemClock.uptimeMillis() - l.at > LANDING_MS) return this
+    val place = remember(l) { mutableStateOf<Offset?>(null) }
+    val p = remember(l) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(l) {
+        p.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+        drag.settled(l)
+    }
+    return onGloballyPositioned { place.value = it.positionInRoot() }.graphicsLayer {
+        val at = place.value
+        if (at == null) {
+            // not laid out yet: hidden for that one frame rather than shown in place and then thrown back
+            alpha = 0f
+            return@graphicsLayer
+        }
+        val t = p.value
+        val s = l.scale + (1f - l.scale) * t
+        scaleX = s
+        scaleY = s
+        translationX = (l.from.x - at.x) * (1f - t)
+        translationY = (l.from.y - at.y) * (1f - t)
+    }
+}
 
 /**
  * For the root of the home screen: once a drag has started, every move of its finger is the drag's, and lifting it drops.
