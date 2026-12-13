@@ -17,7 +17,7 @@
 - Valence opens Atom, or hands it what you typed ("Ask Atom" in search), only if it is the real Atom: it checks Atom's signing certificate first, as it does for Engram. An Atom signed by anyone else is not offered.
 
 **Accessibility**
-- An open folder is announced as a pane named after the folder, with its name as a heading. On Discover, the reason a card is shown is read as "Why:", and the greeting's row grows with large text instead of cutting it off. Ask Atom on the search bar is a named button with a full-size touch target.
+- An open folder is announced as a pane named after the folder, with its name as a heading. Ask Atom on the search bar is a named button with a full-size touch target.
 
 ## 0.2.0
 
