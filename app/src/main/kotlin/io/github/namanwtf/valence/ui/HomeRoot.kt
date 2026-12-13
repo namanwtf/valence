@@ -1,5 +1,13 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.runtime.SideEffect
+
+import androidx.compose.animation.core.animateFloat
+
+import androidx.compose.animation.core.rememberTransition
+
+import androidx.compose.animation.core.MutableTransitionState
+
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.setValue
@@ -140,8 +148,9 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             isAppearanceLightNavigationBars = lightBars
         }
     }
+    val folderOrigins = remember { FolderOrigins() }
     CompositionLocalProvider(
-        LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots,
+        LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots, LocalFolderOrigins provides folderOrigins,
         LocalOnWallpaper provides if (darkText) OnWallpaper.Dark else OnWallpaper.Light,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().followDrags(pick)) {
@@ -214,7 +223,21 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             }
 
             val folder = ui.openFolder?.let { doc.items[it] } as? FolderItem
-            if (folder != null) FolderSheet(vm, folder, ui.screen, byKey)
+            // the folder grows out of its icon and, closed, shrinks back into it: kept on screen until it has
+            val folderShown = remember { MutableTransitionState(false) }
+            folderShown.targetState = folder != null
+            var lastFolder by remember { mutableStateOf<FolderItem?>(null) }
+            SideEffect { if (folder != null) lastFolder = folder }
+            val opening = rememberTransition(folderShown, label = "folder")
+            val folderProgress = opening.animateFloat(
+                transitionSpec = {
+                    if (targetState) spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                    else spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
+                },
+                label = "folder progress",
+            ) { if (it) 1f else 0f }
+            val showing = folder ?: lastFolder.takeIf { folderShown.targetState || !folderShown.isIdle }
+            if (showing != null) FolderSheet(vm, showing, ui.screen, byKey, progress = { folderProgress.value }, origin = folderOrigins[showing.id], open = folder != null)
 
             if (!isDefaultHome && !ui.drawerOpen) {
                 Column(

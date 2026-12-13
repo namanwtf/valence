@@ -610,6 +610,11 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
 - **Open folders** are a tonal card (`surfaceContainerHigh`, a step above the folder tiles) with the folder's name as
   its heading, in the display face at the card's start, and a little more room between rows. Unfolded, the card is
   wider for its four columns.
+- **Motion, first step.** An open folder grows out of its own icon and shrinks back into it when closed: the card
+  starts at the icon's size and place and springs to its own (settling just past full size), while the home screen
+  dims behind it. The icon's place is noted as it is laid out (`FolderOrigins`), never as state, and the animation is
+  read only while drawing, so nothing recomposes frame by frame. While it shrinks away it takes no touches and TalkBack
+  no longer sees it. Android's animation speed setting governs it, so with animations off it simply appears.
 
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 

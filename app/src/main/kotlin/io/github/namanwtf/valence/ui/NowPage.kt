@@ -484,6 +484,8 @@ private fun NowCard(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
+                        // read with a pause after "Why", which the two spaces only show
+                        modifier = Modifier.semantics { contentDescription = "Why: " + card.reason },
                     )
                 }
             }

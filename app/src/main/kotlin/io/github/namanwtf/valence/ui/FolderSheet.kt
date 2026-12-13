@@ -1,5 +1,15 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
+import androidx.compose.ui.layout.boundsInRoot
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.ui.geometry.Rect
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -57,7 +67,15 @@ import io.github.namanwtf.valence.home.SystemActions
  * outside closes it. It stays open across a fold or unfold.
  */
 @Composable
-fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>) {
+fun FolderSheet(
+    vm: HomeViewModel,
+    folder: FolderItem,
+    screen: ScreenClass,
+    byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>,
+    progress: () -> Float = { 1f },
+    origin: Rect? = null,
+    open: Boolean = true,
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val apps = folder.apps.mapNotNull { byKey[it] }
@@ -71,17 +89,41 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
     LaunchedEffect(drag) {
         if (drag != null) snapshotFlow { drag.source }.collect { if (it is DragSource.FolderApp && it.folderId == folderId) vm.openFolder(null) }
     }
+    // where the card sits when fully open, so it can start at the folder's icon and grow to there
+    var card by remember { mutableStateOf<Rect?>(null) }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.4f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.openFolder(null) },
+            // while it shrinks away it no longer takes touches: the home screen under it is live again
+            .then(if (open) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.openFolder(null) } else Modifier)
+            .then(if (open) Modifier else Modifier.clearAndSetSemantics {}),
         contentAlignment = Alignment.Center,
     ) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = progress().coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = 0.4f)))
         Column(
             Modifier
                 .widthIn(max = if (columns > 3) 440.dp else 360.dp)
                 .padding(24.dp)
+                .onGloballyPositioned { card = it.boundsInRoot() }
+                .graphicsLayer {
+                    val p = progress()
+                    val from = origin
+                    val to = card
+                    if (from != null && to != null && to.width > 0f) {
+                        // from the icon's size and place to the card's (a spring, so it can settle just past 1)
+                        val start = (from.width / to.width).coerceIn(0.05f, 1f)
+                        val scale = start + (1f - start) * p
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = (from.center.x - to.center.x) * (1f - p)
+                        translationY = (from.center.y - to.center.y) * (1f - p)
+                    } else {
+                        val scale = 0.9f + 0.1f * p
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    alpha = (p * 2.5f).coerceIn(0f, 1f)
+                }
                 .clip(RoundedCornerShape(32.dp))
                 // tonal, a step above the home screen's folder tiles, so the open folder reads as the same thing grown
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)

@@ -1,5 +1,9 @@
 package io.github.namanwtf.valence.ui
 
+import androidx.compose.ui.layout.boundsInRoot
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.compose.ui.semantics.onLongClick
 import android.content.Context
 import androidx.compose.foundation.background
@@ -523,7 +527,8 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 },
             ) {
                 val base = LocalIcons.current.baseSize
-                Box(Modifier.size(base)) {
+                val origins = LocalFolderOrigins.current
+                Box(Modifier.size(base).onGloballyPositioned { origins[item.id] = it.boundsInRoot() }) {
                     FolderFace(inside, base)
                     if (folderDot) NotificationDot(Modifier.align(Alignment.TopEnd), base)
                 }
