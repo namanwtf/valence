@@ -607,5 +607,8 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   offscreen layer. Unfolded, the filter chips stand in the greeting's row, so the first cards on both sides of the hinge
   line up. The greeting's row grows with large text rather than cutting it off.
 
+- **Settings** are grouped on cards over a tinted page, each card with its group's name (a heading for TalkBack) at
+  its top, in place of dividers. The icon shapes are chosen by their own picture rather than by name.
+
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 
