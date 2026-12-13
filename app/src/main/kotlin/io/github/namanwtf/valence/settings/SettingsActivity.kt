@@ -35,7 +35,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -164,7 +171,18 @@ private fun SettingsScreen(onBack: () -> Unit) {
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = { LargeTopAppBar(title = { Text("Home settings") }, scrollBehavior = scroll) },
+        // a tinted page with each group of settings on a card of its own
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        topBar = {
+            LargeTopAppBar(
+                title = { Text("Home settings") },
+                scrollBehavior = scroll,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val dir = LocalLayoutDirection.current
@@ -178,18 +196,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
         ) {
-            item { Section("Icons") }
-            item {
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            item { Section("Icons", first = true) }
+            row {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text("Shape", style = MaterialTheme.typography.bodyLarge)
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // each choice shows its own shape; one chosen at a time, as radio buttons
+                    Row(Modifier.padding(top = 8.dp).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((shape, name) in listOf(IconShape.SYSTEM to "Phone's", IconShape.CIRCLE to "Circle", IconShape.SQUIRCLE to "Squircle", IconShape.ROUNDED_SQUARE to "Square")) {
-                            FilterChip(selected = look.iconShape == shape, onClick = { update { it.copy(iconShape = shape) } }, label = { Text(name) })
+                            ShapeChoice(shape, name, selected = look.iconShape == shape, Modifier.weight(1f)) { update { it.copy(iconShape = shape) } }
                         }
                     }
                 }
             }
-            item {
+            row {
                 val current = packs?.firstOrNull { it.info.packageName == look.iconPack }
                 Action(
                     "Icon pack",
@@ -202,14 +221,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 ) { choosingPack = true }
             }
             if (Build.VERSION.SDK_INT >= 33) {
-                item {
+                row {
                     Toggle("Themed icons", "Icons in the wallpaper's colours, for apps that offer it", look.themedIcons) { v -> update { it.copy(themedIcons = v) } }
                 }
             }
-            item { Toggle("Labels on the home screen", null, look.showLabels) { v -> update { it.copy(showLabels = v) } } }
-            item {
+            row { Toggle("Labels on the home screen", null, look.showLabels) { v -> update { it.copy(showLabels = v) } } }
+            row {
                 var size by remember(look.iconSizePercent) { mutableFloatStateOf(look.iconSizePercent.toFloat()) }
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text("Icon size: ${size.toInt()}%", style = MaterialTheme.typography.bodyLarge)
                     Slider(
                         value = size, onValueChange = { size = it }, valueRange = 80f..120f, steps = 7,
@@ -219,7 +238,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("Layout") }
-            item {
+            row {
                 Toggle(
                     "Same layout on both screens",
                     "Folded and unfolded follow each other: what you change on one appears on the other. Off, each screen has its own.",
@@ -236,7 +255,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             for (screen in listOf(ScreenClass.COVER, ScreenClass.INNER)) {
-                item {
+                row {
                     val layout = doc.screen(screen)
                     Action(
                         if (screen == ScreenClass.COVER) "Grid when folded" else "Grid when unfolded",
@@ -244,19 +263,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     ) { sizing = screen }
                 }
             }
-            item {
+            row {
                 Toggle(
                     "Lock home screen",
                     "Nothing on the home screens can be moved, removed, resized or added by accident. Apps, folders and widgets still open.",
                     look.lockLayout,
                 ) { v -> update { it.copy(lockLayout = v) } }
             }
-            item {
+            row {
                 Toggle("Wallpaper scrolls with pages", "The wallpaper moves a little as you swipe between home pages.", look.wallpaperScroll) { v ->
                     update { it.copy(wallpaperScroll = v) }
                 }
             }
-            item {
+            row {
                 Toggle(
                     "Add new apps to home screen",
                     "An app you install gets an icon on the home screen, after the first page when there are more. Not while the home screen is locked, nor when many arrive at once.",
@@ -265,12 +284,12 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("App drawer") }
-            item {
+            row {
                 Toggle("Suggested apps", "A row of the apps you open most, counted on this phone only. Off, the count is forgotten.", look.suggestions) { v ->
                     update { it.copy(suggestions = v) }
                 }
             }
-            item {
+            row {
                 // contacts access can be given or taken back in App info while Settings is open: read again on return
                 var contactsAllowed by remember { mutableStateOf(io.github.namanwtf.valence.search.Contacts.allowed(context)) }
                 LifecycleResumeEffect(Unit) {
@@ -294,14 +313,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     if (contactsRefused) Note("Contacts access was not given, so no people are found. You can allow it in Valence's App info.")
                 }
             }
-            item {
+            row {
                 Toggle("Search your memories", "Drawer search also looks in Engram, when it lets Valence. Nothing is sent anywhere else.", look.memorySearch) { v ->
                     update { it.copy(memorySearch = v) }
                 }
             }
 
             item { Section("Notifications") }
-            item {
+            row {
                 val context = LocalContext.current
                 var on by remember { mutableStateOf(Dots.isOn(context)) }
                 var allowed by remember { mutableStateOf(Dots.isAllowed(context)) }
@@ -343,8 +362,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("Gestures") }
-            item {
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            row {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text("Swipe down", style = MaterialTheme.typography.bodyLarge)
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((choice, name) in listOf(
@@ -358,7 +377,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            item {
+            row {
                 val on by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
                 var allowed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) }
                 // Android keeps the permission while the toggle is off: turning it on again asks nothing
@@ -399,10 +418,10 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("At a Glance") }
-            item {
+            row {
                 Note("The date, your next alarm and the battery while charging, at the top of the home screen and the Now page. Read only while you look at them.")
             }
-            item {
+            row {
                 Column {
                     Toggle(
                         "Next calendar event",
@@ -421,7 +440,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("Now") }
-            item {
+            row {
                 Toggle(
                     "Now page",
                     "A page left of home with what needs you and the things you saved, like a Discover feed. It needs Engram, the Cosmos memory app; Valence reads none of your messages for it.",
@@ -429,16 +448,16 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 ) { v -> update { it.copy(nowPage = v) } }
             }
             if (BuildConfig.BUILD_TYPE != "release") {
-                item { Toggle("Sample cards and memories (test build)", "Shows made-up cards and memories, to try the Now page without Engram", look.demoCards) { v -> update { it.copy(demoCards = v) } } }
+                row { Toggle("Sample cards and memories (test build)", "Shows made-up cards and memories, to try the Now page without Engram", look.demoCards) { v -> update { it.copy(demoCards = v) } } }
             }
 
             val hidden = apps.filter { it.key.toString() in look.hiddenApps }
             item { Section("Hidden apps") }
             if (hidden.isEmpty()) {
-                item { Note("None. Long-press an app in the drawer to hide it.") }
+                row { Note("None. Long-press an app in the drawer to hide it.") }
             } else {
-                items(hidden, key = { it.key.toString() }) { app ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                rows(hidden, key = { it.key.toString() }) { app ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         TextButton(onClick = { update { it.copy(hiddenApps = it.hiddenApps - app.key.toString()) } }) { Text("Show") }
                     }
@@ -446,34 +465,35 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("Backup") }
-            item {
+            row {
                 Action("Save a backup", "Your home screen, hidden apps and these settings, in a file you choose") {
                     createBackup.launch(Backups.defaultName())
                 }
             }
-            item {
+            row {
                 Action("Restore", "Bring back a home screen and settings from a backup file") {
                     openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
                 }
             }
-            item { Note("Backups are made only when you ask, and go only where you put them. Valence never backs up to the cloud.") }
+            row { Note("Backups are made only when you ask, and go only where you put them. Valence never backs up to the cloud.") }
 
             item { Section("This phone") }
-            item {
+            row {
                 val facts by PhoneCheck.facts.collectAsStateWithLifecycle()
                 val f = facts
                 if (f == null) Note("Open the home screen once, then come back: the check reads what the home screen sees.")
-                else CompatLines(Compat.report(f), Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                else CompatLines(Compat.report(f), Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
 
             item { Section("Privacy") }
-            item {
+            row {
                 Note(
                     "Valence has no internet permission: nothing it knows can leave the phone. It shows no ads, has no analytics and " +
                         "no crash reporting, and does no work while you are not looking at it, except keeping notification dots up to date " +
                         "when you turn them on. Double-tap to lock, when on, can only lock the screen. Version ${BuildConfig.VERSION_NAME}.",
                 )
             }
+            item { CardEnd() }
         }
     }
 
@@ -691,7 +711,7 @@ private fun PackRow(label: String, icon: ImageBitmap?, selected: Boolean, onClic
 @Composable
 private fun Action(title: String, summary: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -701,17 +721,91 @@ private fun Action(title: String, summary: String?, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A group's title, at the top of its card; it also closes the card before it (all but the [first]). The list's rows sit
+ * between them ([row]), and [CardEnd] closes the last card.
+ */
 @Composable
-private fun Section(title: String) {
+private fun Section(title: String, first: Boolean = false) {
     Column {
-        HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(title, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp))
+        if (!first) CardEnd()
+        Spacer(Modifier.height(16.dp))
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier
+                .padding(horizontal = CARD_MARGIN)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = CARD_CORNER, topEnd = CARD_CORNER))
+                .background(cardColor())
+                .padding(start = 20.dp, top = 20.dp, bottom = 4.dp)
+                .semantics { heading() },
+        )
     }
 }
 
+/** One icon shape to choose: the shape itself, filled, over its name. */
+@Composable
+private fun ShapeChoice(shape: IconShape, name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val outline = remember(shape) {
+        androidx.compose.foundation.shape.GenericShape { s, _ ->
+            addPath(io.github.namanwtf.valence.data.IconRenderer.shapePath(shape, s.minDimension).asComposePath())
+        }
+    }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) scheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(40.dp).clip(outline).background(if (selected) scheme.primary else scheme.outline))
+        Text(
+            name,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/** The rounded foot of a card. */
+@Composable
+private fun CardEnd() {
+    Box(
+        Modifier
+            .padding(horizontal = CARD_MARGIN)
+            .fillMaxWidth()
+            .height(CARD_CORNER)
+            .clip(RoundedCornerShape(bottomStart = CARD_CORNER, bottomEnd = CARD_CORNER))
+            .background(cardColor()),
+    )
+}
+
+/** One row of a card: its content on the card's colour, the ripple of a tap kept inside the card. */
+@Composable
+private fun CardRow(content: @Composable () -> Unit) {
+    Box(Modifier.padding(horizontal = CARD_MARGIN).fillMaxWidth().background(cardColor())) { content() }
+}
+
+private fun LazyListScope.row(content: @Composable () -> Unit) = item { CardRow(content) }
+
+private fun <T : Any> LazyListScope.rows(list: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
+    items(list, key = key) { CardRow { content(it) } }
+
+@Composable
+private fun cardColor() = MaterialTheme.colorScheme.surfaceBright
+
+private val CARD_MARGIN = 16.dp
+private val CARD_CORNER = 24.dp
+
 @Composable
 private fun Note(text: String) {
-    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 }
 
 /** How many items [screen] shows (on its pages and in its dock) that the other screen class does not. */
@@ -727,7 +821,7 @@ private fun items(n: Int) = if (n == 1) "1 item" else "$n items"
 private fun Toggle(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         // one control for TalkBack and Switch Access: the row is the switch
-        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

@@ -630,5 +630,8 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   while it is pulled. On Android 13 to 15 this needs
   `enableOnBackInvokedCallback`, now set (Valence has no back handling outside these callbacks).
 
+- **Settings** are grouped on cards over a tinted page, each card with its group's name (a heading for TalkBack) at
+  its top, in place of dividers. The icon shapes are chosen by their own picture rather than by name.
+
 More motion (pages, the drawer's icons, widgets) comes later.
 
