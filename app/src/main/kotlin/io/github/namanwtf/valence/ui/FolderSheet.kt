@@ -53,8 +53,8 @@ import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
 
 /**
- * An open folder: a card over a dimmed home screen, its name at the top (tap it to rename). A tap outside closes it. It
- * stays open across a fold or unfold.
+ * An open folder: a tonal card over a dimmed home screen, its name as the heading at its start (tap it to rename). A tap
+ * outside closes it. It stays open across a fold or unfold.
  */
 @Composable
 fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>) {
@@ -74,27 +74,28 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
+            .background(Color.Black.copy(alpha = 0.4f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.openFolder(null) },
         contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
-                .widthIn(max = 360.dp)
+                .widthIn(max = if (columns > 3) 440.dp else 360.dp)
                 .padding(24.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .clip(RoundedCornerShape(32.dp))
+                // tonal, a step above the home screen's folder tiles, so the open folder reads as the same thing grown
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .padding(16.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 20.dp),
         ) {
             FolderTitle(
                 title = folder.title,
                 onRename = { name -> vm.edit { d -> vm.edits.renameFolder(d, folder.id, name) } },
-                modifier = Modifier.padding(bottom = 12.dp).align(Alignment.CenterHorizontally),
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
             )
             val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-            for (row in apps.chunked(columns)) {
-                Row {
+            for ((i, row) in apps.chunked(columns).withIndex()) {
+                Row(Modifier.padding(top = if (i == 0) 0.dp else 12.dp)) {
                     for (app in row) {
                         Tile(
                             label = app.label, showLabel = true, labelStyle = labelStyle,
@@ -124,7 +125,13 @@ fun FolderSheet(vm: HomeViewModel, folder: FolderItem, screen: ScreenClass, byKe
 @Composable
 private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Modifier) {
     var editing by rememberSaveable { mutableStateOf(false) }
-    val style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+    // the folder's name as its heading, in the display face, at the card's start
+    val style = MaterialTheme.typography.titleLarge.copy(
+        fontFamily = io.github.namanwtf.valence.ui.theme.ValenceFonts.Display,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Start,
+    )
     if (!editing) {
         Text(
             title.ifEmpty { "Folder" },

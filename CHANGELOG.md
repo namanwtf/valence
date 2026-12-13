@@ -3,7 +3,7 @@
 ## 0.3.0 (in development)
 
 **Look**
-- A cleaner, more modern look. Where Android would leave icons square (on MagicOS and other phones whose own launcher draws its shapes), Valence draws its own rounded shape. Folders match the icons around them.
+- A cleaner, more modern look. Where Android would leave icons square (on MagicOS and other phones whose own launcher draws its shapes), Valence draws its own rounded shape. Folders match the icons around them, and an open folder is a tonal card with its name as the heading.
 - The app drawer no longer lets the home screen show through.
 - A new typeface (DM Sans), and a larger date at the top of the home screen.
 - A taller search bar; with Atom installed, its sparkle at the end asks Atom.

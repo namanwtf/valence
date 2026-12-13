@@ -607,5 +607,9 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   offscreen layer. Unfolded, the filter chips stand in the greeting's row, so the first cards on both sides of the hinge
   line up. The greeting's row grows with large text rather than cutting it off.
 
+- **Open folders** are a tonal card (`surfaceContainerHigh`, a step above the folder tiles) with the folder's name as
+  its heading, in the display face at the card's start, and a little more room between rows. Unfolded, the card is
+  wider for its four columns.
+
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 
