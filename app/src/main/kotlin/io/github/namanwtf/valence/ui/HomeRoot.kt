@@ -140,7 +140,10 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     // when the swipe is given up). Registered after the plain handler, so it is asked first while it is on.
     // while it is pulled, the bars stay the drawer's: they change once, as it closes, not back and forth with the finger
     var backPulling by remember { mutableStateOf(false) }
+    // which swipe this is: only the last one's way back clears backPulling, not one a new swipe has cut short
+    val backSwipes = remember { intArrayOf(0) }
     PredictiveBackHandler(enabled = ui.drawerOpen && ui.openFolder == null && ui.resizing == null && ui.widgetPick == null && !pick.active) { swipe ->
+        val mine = ++backSwipes[0]
         try {
             backPulling = true
             swipe.collect { e -> progress.snapTo(1f - BACK_PULL * e.progress) }
@@ -153,7 +156,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 try {
                     if (vm.ui.value.drawerOpen) progress.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f))
                 } finally {
-                    backPulling = false
+                    if (backSwipes[0] == mine) backPulling = false
                 }
             }
             throw e

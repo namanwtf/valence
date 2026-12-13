@@ -135,7 +135,7 @@ fun FolderSheet(
                     alpha = (p * 2.5f).coerceIn(0f, 1f)
                 }
                 .clip(RoundedCornerShape(32.dp))
-                // tonal, a step above the home screen's folder tiles, so the open folder reads as the same thing grown
+                // the folder tile's own colour (see folderColor), so the open folder reads as the same thing grown
                 .background(folderColor())
                 // a tap on the card stays on it (not the dim around it, which closes the folder); not a button for TalkBack
                 .pointerInput(Unit) { detectTapGestures { } }
@@ -237,7 +237,8 @@ private fun FolderTitle(title: String, closing: Boolean, onRename: (String) -> U
         modifier = modifier
             .widthIn(min = 120.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            // a tint of the text colour over the card, so the field shows on a folder's colour in either theme
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             .heightIn(min = 48.dp)
             .wrapContentHeight()
             .padding(horizontal = 12.dp, vertical = 6.dp)
