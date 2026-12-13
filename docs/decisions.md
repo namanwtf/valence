@@ -128,8 +128,7 @@ best settings page; when nothing matches it does nothing, since the words leave 
 go (owner's decision: privacy first). Atom is looked for as `io.github.namanwtf.atom`; debug builds also look for its debug
 build, `io.github.namanwtf.atom.debug`, which release and qa builds can neither see nor start.
 A long press on the home screen's search pill opens Atom as the assistant (`ACTION_ASSIST` to Atom's package). Atom is
-found by package name only; these intents carry only what the user typed and chose to send, so they do not need the
-certificate check Cosmos Link uses for data that flows back.
+found by its package name and, since 0.3.0, its signing certificate too (D35).
 
 ## D12. Icon packs, and backups made by hand
 
@@ -566,3 +565,15 @@ a right-to-left screen left and right are as seen. None are offered while the ho
 
 - Widgets and the dock have no such actions yet: a widget can still be moved after a long press, and the dock's apps
   through Remove and Add to home.
+
+## D35. Atom is checked by its certificate
+
+Words typed into search go to Atom only on a tap, but an app can take any package name when it is installed from outside a
+store, so a name alone could hand them to a look-alike. Atom is therefore pinned like Engram (D10): the release
+fingerprint comes from the repository variable `ATOM_CERT_SHA256` at build time (`ATOM_TRUST` in BuildConfig, the same
+`TrustConfig` shape), and an app is taken for Atom only when its package is Atom's and its current signers are exactly the
+pinned certificates.
+
+- Checked when Atom is looked for (off the main thread) and again on the tap, since the app may have been replaced since.
+- A release or qa build without the fingerprint offers no Atom hand-off at all, and the release workflow refuses to publish
+  without it, as it does without Engram's. A debug build also trusts an unpinned Atom by name: a developer's own build.

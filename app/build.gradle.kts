@@ -5,7 +5,7 @@ plugins {
 }
 
 // Versioning: a versionName ending in "-dev" is built and verified by CI but never published as a release.
-val valenceVersionName = "0.2.0"
+val valenceVersionName = "0.3.0-dev"
 val valenceVersionCode = 2
 
 // Cosmos Link trust (spec section 4): the providers Valence binds to, pinned by package and signing certificate. The release
@@ -22,16 +22,23 @@ fun fingerprint(name: String): String? {
     return raw
 }
 
-fun cosmosTrust(debug: Boolean): String {
+/** A trust config (cosmos `TrustConfig`) pinning [pkg] to the fingerprint in [variable], and in a debug build its debug build too. */
+fun trust(pkg: String, variable: String, debug: Boolean): String {
     val entries = buildList {
-        fingerprint("ENGRAM_CERT_SHA256")?.let { add("""{"package":"io.github.namanwtf.engram","sha256":["$it"]}""") }
-        if (debug) fingerprint("ENGRAM_DEBUG_CERT_SHA256")?.let {
-            add("""{"package":"io.github.namanwtf.engram.debug","sha256":["$it"],"debugOnly":true}""")
+        fingerprint(variable)?.let { add("""{"package":"$pkg","sha256":["$it"]}""") }
+        if (debug) fingerprint(variable.replace("_CERT_", "_DEBUG_CERT_"))?.let {
+            add("""{"package":"$pkg.debug","sha256":["$it"],"debugOnly":true}""")
         }
     }
     val json = """{"v":1,"providers":[${entries.joinToString(",")}]}"""
     return "\"" + json.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
+
+fun cosmosTrust(debug: Boolean) = trust("io.github.namanwtf.engram", "ENGRAM_CERT_SHA256", debug)
+
+// Atom is pinned the same way, from ATOM_CERT_SHA256 (and ATOM_DEBUG_CERT_SHA256 for a debug build): Valence hands typed
+// words to Atom only when Atom's signing certificate is the pinned one (see search/Atom.kt).
+fun atomTrust(debug: Boolean) = trust("io.github.namanwtf.atom", "ATOM_CERT_SHA256", debug)
 
 android {
     namespace = "io.github.namanwtf.valence"
@@ -70,12 +77,14 @@ android {
         release {
             signingConfigs.findByName("valenceRelease")?.let { signingConfig = it }
             buildConfigField("String", "COSMOS_TRUST", cosmosTrust(debug = false))
+            buildConfigField("String", "ATOM_TRUST", atomTrust(debug = false))
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
             buildConfigField("String", "COSMOS_TRUST", cosmosTrust(debug = true))
+            buildConfigField("String", "ATOM_TRUST", atomTrust(debug = true))
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }

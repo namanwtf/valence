@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (in development)
+
+**Search**
+- "Ask Atom" and the long-press on the search pill hand your words only to the real Atom: Valence checks Atom's signing certificate first, as it does for Engram.
+
 ## 0.2.0
 
 **App drawer**

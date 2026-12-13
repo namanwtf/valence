@@ -9,7 +9,6 @@ import io.github.namanwtf.cosmos.CosmosLink
 import io.github.namanwtf.cosmos.TrustConfig
 import io.github.namanwtf.cosmos.TrustPolicy
 import io.github.namanwtf.valence.BuildConfig
-import java.security.MessageDigest
 
 /**
  * Finds the Cosmos Link providers Valence may bind to (spec section 4.3): the services that answer the Link action, declare
@@ -31,23 +30,13 @@ class Providers(private val context: Context) {
             val s = r.serviceInfo ?: continue
             if (!s.exported || s.packageName !in policy.packages) continue
             if (s.metaData?.getInt(CosmosLink.META_PROVIDER, 0) != CosmosLink.VERSION) continue
-            if (!policy.isTrusted(s.packageName, certificates(pm, s.packageName))) {
+            if (!policy.isTrusted(s.packageName, signers(pm, s.packageName))) {
                 Log.w(TAG, "a provider answers the Link action but its certificate is not the pinned one: not bound")
                 continue
             }
             return ComponentName(s.packageName, s.name)
         }
         return null
-    }
-
-    /** SHA-256 of the package's current signers (not its signing history: a key rotated away must not count). */
-    private fun certificates(pm: PackageManager, pkg: String): List<String> = try {
-        val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return emptyList()
-        info.apkContentsSigners.map { sig ->
-            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
-        }
-    } catch (e: PackageManager.NameNotFoundException) {
-        emptyList()
     }
 
     private companion object {
