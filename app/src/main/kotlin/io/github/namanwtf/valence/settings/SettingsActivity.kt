@@ -768,7 +768,9 @@ private fun ShapeChoice(shape: IconShape, name: String, selected: Boolean, modif
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.padding(top = 8.dp),
+            // with very large text on a narrow cover screen, a name ends in an ellipsis rather than mid-letter
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
         )
     }
 }

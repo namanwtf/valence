@@ -537,7 +537,7 @@ private fun SearchField(query: String, focus: Boolean, onChange: (String) -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Search apps", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             BasicTextField(

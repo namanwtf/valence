@@ -632,9 +632,9 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   back handling outside these callbacks).
 
 - **Settings** are grouped on cards over a tinted page, each card with its group's name (a heading for TalkBack) at
-  its top, in place of dividers. The icon shapes are chosen by their own picture rather than by name.
-- **The drawer's search field** is the home screen's search bar again: as tall (56dp), as round, with the search icon
-  in the accent colour, so opening the drawer from the bar does not change the bar under the finger.
+  its top, in place of dividers. The icon shapes are chosen by a picture of each shape, with its name under it.
+- **The drawer's search field** has the home bar's height (56dp), full rounding, accent-coloured search icon and gap
+  after it, so the two read as one control.
 
 More motion (pages, the drawer's icons, widgets) comes later.
 
