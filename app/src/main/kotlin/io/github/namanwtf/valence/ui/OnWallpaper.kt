@@ -38,7 +38,7 @@ class OnWallpaper(val dark: Boolean) {
         textAlign = TextAlign.Center,
         // a soft shadow keeps the text readable on a busy wallpaper without the heavy outline of older home screens
         shadow = if (dark) Shadow(Color.White.copy(alpha = 0.3f), blurRadius = 8f)
-        else Shadow(Color.Black.copy(alpha = 0.4f), offset = androidx.compose.ui.geometry.Offset(0f, 1f), blurRadius = 8f),
+        else Shadow(Color.Black.copy(alpha = 0.55f), offset = androidx.compose.ui.geometry.Offset(0f, 1f), blurRadius = 8f),
     )
 
     companion object {

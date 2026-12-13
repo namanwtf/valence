@@ -587,14 +587,16 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
 
 - **Icon shape.** "Phone's" shape used Android's mask as it is. Android's own default is a square with barely rounded
   corners, and phones whose launcher draws its own shapes (MagicOS among them) never set another, so icons came out
-  square. When the mask fills over 97% of its square, Valence draws its squircle instead; a phone that sets a real shape
-  (a circle, a squircle) keeps it.
-- **Folders** take the icons' shape, filled with a tonal surface, with larger previews.
+  square. When the mask fills over 99% of its square (Android's default, about 99.5%, or a plain square), Valence draws
+  its squircle instead. Any other shape the phone sets (a circle, a squircle, a system style's rounded square at about
+  98.8%) is kept. It is worked out once while Valence runs.
+- **Folders** take the icons' shape, filled with a tonal surface, their previews a little closer together.
 - **The drawer** is an opaque tonal surface (it was 94% opaque, so the home screen showed through as ghosts).
 - **The search bar** is taller, with the search icon in the accent colour, and Atom's sparkle at its end when Atom is
   installed (a tap asks Atom; a long press anywhere still does).
 - **Type.** DM Sans (SIL Open Font License, its licence in `assets/licences`), one 240 KB variable font, with its optical
-  size set for headings and for reading text; the date in At a Glance is larger. Labels keep a lighter shadow.
+  size set for headings and for reading text; the date in At a Glance is larger. Labels keep their shadow, softer at the edge. Material's wide letter spacing is narrowed
+  for DM Sans, and the drawer's labels are Medium rather than SemiBold.
 
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 

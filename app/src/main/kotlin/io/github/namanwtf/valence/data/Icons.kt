@@ -155,15 +155,19 @@ class IconRenderer(private val context: Context) {
 
         @Volatile private var nearlySquare: Boolean? = null
 
-        /** Whether the mask fills almost all of its square (over 97%: a circle fills 79%, a squircle about 91%). Worked out once. */
+        /**
+         * Whether the mask fills almost all of its square: over 99%, which is Android's default (about 99.5%) or a plain
+         * square. A rounded square a system style offers (about 98.8%), a squircle (about 93%) or a circle (79%) is kept.
+         * Worked out once.
+         */
         private fun isNearlySquare(mask: Path, bounds: RectF): Boolean = nearlySquare ?: run {
-            val n = 64
+            val n = 128
             val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ALPHA_8)
             val scaled = Path(mask).apply { transform(Matrix().apply { setRectToRect(bounds, RectF(0f, 0f, n.toFloat(), n.toFloat()), Matrix.ScaleToFit.FILL) }) }
             Canvas(bmp).drawPath(scaled, Paint().apply { isAntiAlias = false })
             val pixels = ByteArray(n * n).also { bmp.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(it)) }
             bmp.recycle()
-            (pixels.count { it.toInt() != 0 } > n * n * 0.97).also { nearlySquare = it }
+            (pixels.count { it.toInt() != 0 } > n * n * 0.99).also { nearlySquare = it }
         }
 
         private fun superellipse(size: Float, n: Double): Path {

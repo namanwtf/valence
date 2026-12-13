@@ -264,7 +264,7 @@ fun Tile(
     }
 }
 
-/** A folder's face: up to four of its apps, small, on a frosted tile shaped like the icons. */
+/** A folder's face: up to four of its apps, small, on a tonal tile shaped like the icons. */
 @Composable
 fun FolderFace(apps: List<AppInfo>, size: Dp) {
     // the same shape as the app icons around it, filled with a tonal surface, its first four apps in a grid inside

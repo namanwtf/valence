@@ -76,6 +76,11 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+      - name: Robolectric's Android jar, kept between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
       - name: Design pictures (the real screens on a staged phone)
         run: tools/ci/retry_on_download_error.sh tools/design-shots.sh build/design-shots
       - uses: actions/upload-artifact@v4

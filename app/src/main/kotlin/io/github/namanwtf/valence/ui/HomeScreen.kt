@@ -579,22 +579,25 @@ private fun SearchPill(onTap: () -> Unit, onAtom: (() -> Unit)?, modifier: Modif
             .background(scheme.surfaceContainerHigh.copy(alpha = 0.92f))
             .combinedClickable(onClick = onTap, onLongClick = onAtom, onLongClickLabel = onAtom?.let { "Ask Atom" })
             .semantics { contentDescription = "Open search" }
-            .padding(start = 20.dp, end = 8.dp),
+            .padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
         Text("Search apps and more", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
         if (onAtom != null) {
+            // a 48dp touch target around the 40dp circle; named once, as a button
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(scheme.primaryContainer)
-                    .clickable(onClickLabel = "Ask Atom", role = Role.Button, onClick = onAtom),
+                    .clickable(role = Role.Button, onClick = onAtom)
+                    .semantics { contentDescription = "Ask Atom" },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_sparkle), contentDescription = "Ask Atom", tint = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(scheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }

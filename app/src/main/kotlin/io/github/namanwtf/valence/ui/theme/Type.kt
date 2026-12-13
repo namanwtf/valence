@@ -16,7 +16,7 @@ import io.github.namanwtf.valence.R
 @OptIn(ExperimentalTextApi::class)
 object ValenceFonts {
     private fun family(opticalSize: Float) = FontFamily(
-        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { w ->
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map { w ->
             Font(
                 R.font.dm_sans,
                 weight = w,
@@ -31,7 +31,10 @@ object ValenceFonts {
 
 private val base = Typography()
 
-/** Material's type scale in DM Sans; headings a little tighter, as large geometric type reads best. */
+/**
+ * Material's type scale in DM Sans; headings a little tighter, as large geometric type reads best, and Material's wide
+ * tracking narrowed for it. Three weights; Bold falls back to SemiBold.
+ */
 val ValenceTypography = Typography(
     displayLarge = base.displayLarge.copy(fontFamily = ValenceFonts.Display, letterSpacing = (-0.5).sp),
     displayMedium = base.displayMedium.copy(fontFamily = ValenceFonts.Display, letterSpacing = (-0.4).sp),
@@ -42,10 +45,10 @@ val ValenceTypography = Typography(
     titleLarge = base.titleLarge.copy(fontFamily = ValenceFonts.Display),
     titleMedium = base.titleMedium.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.SemiBold),
     titleSmall = base.titleSmall.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.SemiBold),
-    bodyLarge = base.bodyLarge.copy(fontFamily = ValenceFonts.Text),
+    bodyLarge = base.bodyLarge.copy(fontFamily = ValenceFonts.Text, letterSpacing = 0.15.sp),
     bodyMedium = base.bodyMedium.copy(fontFamily = ValenceFonts.Text),
     bodySmall = base.bodySmall.copy(fontFamily = ValenceFonts.Text),
     labelLarge = base.labelLarge.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.SemiBold),
-    labelMedium = base.labelMedium.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.SemiBold),
-    labelSmall = base.labelSmall.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.Medium),
+    labelMedium = base.labelMedium.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
+    labelSmall = base.labelSmall.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
 )

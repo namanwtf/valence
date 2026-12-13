@@ -73,7 +73,7 @@ abstract class DesignShots {
     protected val out: String? = System.getProperty("valence.shots")
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private data class FakeApp(val label: String, val color: Int, val glyph: String)
+    private data class FakeApp(val label: String, val color: Int, val glyph: String, val pkg: String = "com.example." + label.lowercase())
 
     private val apps = listOf(
         FakeApp("Phone", 0xFF1E8E3E.toInt(), "☎"), FakeApp("Messages", 0xFF1A73E8.toInt(), "✉"),
@@ -86,6 +86,8 @@ abstract class DesignShots {
         FakeApp("Calculator", 0xFF00897B.toInt(), "±"), FakeApp("Contacts", 0xFF7B1FA2.toInt(), "☺"),
         FakeApp("Wallet", 0xFF202124.toInt(), "▭"), FakeApp("Podcasts", 0xFF8430CE.toInt(), "◍"),
         FakeApp("Translate", 0xFF1A73E8.toInt(), "文"), FakeApp("Recorder", 0xFFC5221F.toInt(), "●"),
+        // Atom, so the search bar shows its button (a debug build trusts it by name)
+        FakeApp("Atom", 0xFF6750A4.toInt(), "✦", pkg = "io.github.namanwtf.atom"),
     )
 
     // what the first layout looks for (DefaultLayout): the dock is made of these
@@ -110,7 +112,7 @@ abstract class DesignShots {
         val launcherApps = shadowOf(context.getSystemService(LauncherApps::class.java))
         val pm = shadowOf(context.packageManager)
         for (app in apps) {
-            val pkg = "com.example." + app.label.lowercase()
+            val pkg = app.pkg
             val ai = ApplicationInfo().apply { packageName = pkg; enabled = true; nonLocalizedLabel = app.label }
             pm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = ai })
             val activity = ActivityInfo().apply {
@@ -209,7 +211,6 @@ class PhoneShots : DesignShots() {
         liveIn(vm)
         settle()
         shoot("02-home", root)
-        shoot("03-home-light-wallpaper", root, dark = false)
         vm.openFolder(folderId)
         settle()
         shoot("04-folder", root)
