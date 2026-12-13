@@ -529,13 +529,14 @@ private fun SearchField(query: String, focus: Boolean, onChange: (String) -> Uni
     }
     Row(
         modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
+            // the same bar as on the home screen: as tall, as round, the search icon in the accent colour
+            .height(56.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 18.dp),
+            .padding(start = 20.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Search apps", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
