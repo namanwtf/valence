@@ -628,8 +628,9 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
 
 - **Predictive back.** A back swipe draws the drawer down a little, or an open folder part of the way back into its
   icon, following the finger; let go, it closes, and given up, it comes back. The status bar keeps the drawer's
-  colours while it is pulled, and while it comes back up. On Android 13 to 15 this needs
-  `enableOnBackInvokedCallback`, now set (Valence has no back handling outside these callbacks).
+  colours while it is pulled, and while it comes back up. The swipe is followed on Android 14 and newer (on 12 and 13
+  back simply closes); on 14 and 15 this needs `enableOnBackInvokedCallback`, now set (Valence has no back handling
+  outside these callbacks).
 
 - **Settings** are grouped on cards over a tinted page, each card with its group's name (a heading for TalkBack) at
   its top, in place of dividers. The icon shapes are chosen by a picture of each shape, with its name under it.

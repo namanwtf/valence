@@ -3,19 +3,21 @@
 ## 0.3.0
 
 **Look**
-- A cleaner, more modern look. Where Android would leave icons square (on MagicOS and other phones whose own launcher draws its shapes), Valence draws its own rounded shape. Folders match the icons around them, and an open folder is a tonal card with its name as the heading, which grows out of the folder's icon and shrinks back into it.
-- In a dark theme, folders are a shade lighter, so they stand out on a dark wallpaper and so do the dark icons in them.
+- A cleaner, more modern look. Where Android would leave icons square (on MagicOS and other phones whose own launcher draws its shapes), Valence draws its own rounded shape. Folders match the icons around them, and an open folder is a tonal card with its name as the heading, which grows out of the folder's icon and shrinks back into it. In a dark theme folders are a shade lighter than the rest, so they and the icons in them stand out on a dark wallpaper.
 - The app drawer no longer lets the home screen show through.
 - A new typeface (DM Sans), and a larger date at the top of the home screen.
-- A taller search bar; with Atom installed, its sparkle at the end asks Atom.
+- A taller search bar; with Atom installed, its sparkle at the end opens Atom.
 - An icon you drop glides into place with a light tap, instead of appearing there.
-- Predictive back: the back swipe draws the drawer, or an open folder, toward closed as you swipe.
+- Predictive back (Android 14 and newer): the back swipe draws the drawer, or an open folder, toward closed as you swipe.
 - Settings: groups on cards, and icon shapes chosen from a picture of each.
 - The app drawer's search field matches the search bar on the home screen.
 - Discover: crisper cards on any wallpaper, a larger greeting in line with the date, clearer section titles, and the feed fades out at the edges instead of being cut off. Unfolded, the filter chips sit beside the greeting, so both sides start level.
 
 **Search**
-- "Ask Atom" and the long-press on the search pill hand your words only to the real Atom: Valence checks Atom's signing certificate first, as it does for Engram.
+- Valence opens Atom, or hands it what you typed ("Ask Atom" in search), only if it is the real Atom: it checks Atom's signing certificate first, as it does for Engram. An Atom signed by anyone else is not offered.
+
+**Accessibility**
+- An open folder is announced as a pane named after the folder, with its name as a heading. On Discover, the reason a card is shown is read as "Why:", and the greeting's row grows with large text instead of cutting it off. Ask Atom on the search bar is a named button with a full-size touch target.
 
 ## 0.2.0
 
