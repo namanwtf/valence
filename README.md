@@ -14,7 +14,7 @@ pull requests; see [docs/design.md](docs/design.md) for how it works and [docs/d
 
 ## Status
 
-0.2.0 is the latest release. Get it from [GitHub Releases](https://github.com/namanwtf/valence/releases), or add this
+0.3.0 is the latest release. Get it from [GitHub Releases](https://github.com/namanwtf/valence/releases), or add this
 repository to Obtainium for updates. It runs on Android 12 or newer, without root. See [CHANGELOG.md](CHANGELOG.md) for
 what it does.
 

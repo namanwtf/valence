@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (in development)
+## 0.3.0
 
 **Look**
 - A cleaner, more modern look. Where Android would leave icons square (on MagicOS and other phones whose own launcher draws its shapes), Valence draws its own rounded shape. Folders match the icons around them, and an open folder is a tonal card with its name as the heading, which grows out of the folder's icon and shrinks back into it.
