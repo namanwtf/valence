@@ -16,7 +16,7 @@ import io.github.namanwtf.valence.R
 @OptIn(ExperimentalTextApi::class)
 object ValenceFonts {
     private fun family(opticalSize: Float) = FontFamily(
-        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map { w ->
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { w ->
             Font(
                 R.font.dm_sans,
                 weight = w,
@@ -33,7 +33,7 @@ private val base = Typography()
 
 /**
  * Material's type scale in DM Sans; headings a little tighter, as large geometric type reads best, and Material's wide
- * tracking narrowed for it. Three weights; Bold falls back to SemiBold.
+ * tracking narrowed for it. Four weights, each read only when something uses it (Bold marks the letters a search matched).
  */
 val ValenceTypography = Typography(
     displayLarge = base.displayLarge.copy(fontFamily = ValenceFonts.Display, letterSpacing = (-0.5).sp),

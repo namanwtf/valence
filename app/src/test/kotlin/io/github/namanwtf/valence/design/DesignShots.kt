@@ -52,7 +52,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.io.File
 
 /**
- * Pictures of the real screens on a staged phone (a wallpaper, twenty apps, the sample Discover feed), for design review.
+ * Pictures of the real screens on a staged phone (a wallpaper, twenty-one apps, the sample Discover feed), for design review.
  * Run only on request: tools/design-shots.sh. Without the folder property every test here is skipped.
  */
 @RunWith(AndroidJUnit4::class)
@@ -86,8 +86,9 @@ abstract class DesignShots {
         FakeApp("Calculator", 0xFF00897B.toInt(), "±"), FakeApp("Contacts", 0xFF7B1FA2.toInt(), "☺"),
         FakeApp("Wallet", 0xFF202124.toInt(), "▭"), FakeApp("Podcasts", 0xFF8430CE.toInt(), "◍"),
         FakeApp("Translate", 0xFF1A73E8.toInt(), "文"), FakeApp("Recorder", 0xFFC5221F.toInt(), "●"),
-        // Atom, so the search bar shows its button (a debug build trusts it by name)
-        FakeApp("Atom", 0xFF6750A4.toInt(), "✦", pkg = "io.github.namanwtf.atom"),
+        // Atom, so the search bar shows its button: its debug package, which a debug build trusts by name unless
+        // ATOM_DEBUG_CERT_SHA256 is set (CI sets only the release pin, which the staged app could not pass)
+        FakeApp("Atom", 0xFF6750A4.toInt(), "✦", pkg = "io.github.namanwtf.atom.debug"),
     )
 
     // what the first layout looks for (DefaultLayout): the dock is made of these

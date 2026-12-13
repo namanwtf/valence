@@ -581,7 +581,7 @@ all pinned.
 ## D36. A modern look, checked in pictures
 
 Valence had been checked only by tests and emulators, never looked at. `tools/design-shots.sh` now draws the real screens
-on a staged phone (a wallpaper, twenty apps with adaptive icons, the sample Discover feed), folded and unfolded, light
+on a staged phone (a wallpaper, twenty-one apps with adaptive icons, the sample Discover feed), folded and unfolded, light
 and dark, on the JVM with Robolectric, and CI attaches the pictures to every run ("design-shots"). The test is left out of
 ordinary test runs. The first pictures showed what read as an old phone, and these changed:
 
@@ -595,8 +595,9 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
 - **The search bar** is taller, with the search icon in the accent colour, and Atom's sparkle at its end when Atom is
   installed (a tap asks Atom; a long press anywhere still does).
 - **Type.** DM Sans (SIL Open Font License, its licence in `assets/licences`), one 240 KB variable font, with its optical
-  size set for headings and for reading text; the date in At a Glance is larger. Labels keep their shadow, softer at the edge. Material's wide letter spacing is narrowed
-  for DM Sans, and the drawer's labels are Medium rather than SemiBold.
+  size set for headings and for reading text; the date in At a Glance is larger. Labels keep their shadow, softer at
+  the edge. Material's wide letter spacing is narrowed for DM Sans, and the drawer's labels are Medium rather than
+  SemiBold, so the letters a search matched still stand out in Bold.
 
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 
