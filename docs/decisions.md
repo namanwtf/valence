@@ -600,11 +600,12 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   SemiBold, so the letters a search matched still stand out in Bold.
 
 - **Discover.** Cards are near white in light and a raised grey in dark (`surfaceBright`), so they read on any
-  wallpaper, with less padding above their label and a small sparkle beside "why" instead of the word (TalkBack still
-  says "Why"). The greeting is larger, in the display face, and starts level with the date; section titles are bolder.
-  The list fades out above the page dots (and at the top once scrolled) instead of being cut off; the fade is one
-  offscreen layer, drawn only while the page is shown. Unfolded, the filter chips stand in the greeting's row, so the
-  first cards on both sides of the hinge line up.
+  wallpaper; the cards for you have less padding above their label, and "Why" leads their reason in the accent colour.
+  The filter chips match the cards. The greeting is larger, in the display face, and starts level with the date (on the
+  phone and side by side unfolded; half open, the date sits a little further out); section titles are bolder. The list
+  fades out above the page dots (and at the top, growing as it scrolls) instead of being cut off; the fade is one
+  offscreen layer. Unfolded, the filter chips stand in the greeting's row, so the first cards on both sides of the hinge
+  line up. The greeting's row grows with large text rather than cutting it off.
 
 Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
 

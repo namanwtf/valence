@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.namanwtf.cosmos.FeedRules
@@ -160,7 +162,7 @@ private fun Header(glance: State<GlanceInfo>) {
         in 17..21 -> "Good evening"
         else -> "Good night"
     }
-    Box(Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(start = TITLE_START), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().heightIn(min = HEADER_HEIGHT).padding(start = TITLE_START), contentAlignment = Alignment.CenterStart) {
         Text(
             greeting,
             style = wallpaperLabel.copy(
@@ -217,7 +219,7 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
     if (ui.result !is NowResult.Cards) return
     val chosen = kind?.takeIf { it in kinds }
     val shown = FeedFilter.only(ui.sections, chosen)
-    if (kinds.size >= FeedFilter.MIN_KINDS) item(key = "filter") { KindFilter(kinds, chosen, onKind) }
+    if (kinds.size >= FeedFilter.MIN_KINDS) item(key = "filter") { KindFilter(kinds, chosen, besideGreeting = ownPane, onKind) }
     else if (ownPane) item(key = "feed-top") { Spacer(Modifier.height(HEADER_HEIGHT)) }
     for (section in shown) {
         item(key = "section:" + section.title) { SectionTitle(section.title) }
@@ -247,12 +249,13 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
 
 /** Chips to show one kind of memory (notes, photos, saved pages...) or all of them. */
 @Composable
-private fun KindFilter(kinds: List<ItemKind>, chosen: ItemKind?, onKind: (ItemKind?) -> Unit) {
+private fun KindFilter(kinds: List<ItemKind>, chosen: ItemKind?, besideGreeting: Boolean, onKind: (ItemKind?) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(
-        contentPadding = PaddingValues(horizontal = 4.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().height(HEADER_HEIGHT),
+        // beside the greeting, as tall as its row so both sides start level; on its own, only as tall as a chip needs
+        modifier = Modifier.fillMaxWidth().heightIn(min = if (besideGreeting) HEADER_HEIGHT else 48.dp),
     ) {
         item(key = "all") { KindChip("All", chosen == null) { onKind(null) } }
         items(kinds, key = { it.name }) { k -> KindChip(kindsLabel(k), chosen == k) { onKind(if (chosen == k) null else k) } }
@@ -272,7 +275,7 @@ private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
         } else null,
         // over the wallpaper: a filled chip reads on any picture
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = scheme.surfaceContainer.copy(alpha = 0.92f),
+            containerColor = cardColor(),
             selectedContainerColor = scheme.secondaryContainer,
         ),
         border = null,
@@ -320,14 +323,16 @@ private fun cardColor() = MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0
 
 /**
  * Fades the list out at its edges instead of cutting it off: at the bottom always (above the page dots), at the top once
- * it has scrolled. Drawn in one offscreen layer, only while the page is on screen.
+ * it has scrolled. Drawn in one offscreen layer.
  */
 private fun Modifier.fadingEdges(list: androidx.compose.foundation.lazy.LazyListState): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         val bottom = 32.dp.toPx().coerceAtMost(size.height / 4)
-        val top = if (list.canScrollBackward) 24.dp.toPx().coerceAtMost(size.height / 4) else 0f
+        // grows with the first few pixels of scrolling rather than appearing at once
+        val reach = 24.dp.toPx().coerceAtMost(size.height / 4)
+        val top = if (list.firstVisibleItemIndex > 0) reach else list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(reach)
         if (top > 0f) {
             drawRect(
                 androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = top),
@@ -472,10 +477,14 @@ private fun NowCard(
                 // the reason can say as much as the card itself, so it is blurred (and not read aloud) with the rest
                 if (card.reason.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = scheme.primary, modifier = Modifier.padding(top = 2.dp, end = 6.dp).size(14.dp))
-                        Text(card.reason, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.semantics { contentDescription = "Why: " + card.reason })
-                    }
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold)) { append("Why  ") }
+                            append(card.reason)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
                 }
             }
             if (hidden) {
