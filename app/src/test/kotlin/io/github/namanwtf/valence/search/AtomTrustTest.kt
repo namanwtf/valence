@@ -36,5 +36,6 @@ class AtomTrustTest {
         assertFalse(Atom.allows(none, atom, debug = false) { listOf(pinned) })
         assertFalse(Atom.allows(null, atom, debug = false) { listOf(pinned) })
         assertTrue(Atom.allows(none, "$atom.debug", debug = true) { emptyList() })
+        assertTrue(Atom.allows(null, atom, debug = true) { emptyList() })
     }
 }

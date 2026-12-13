@@ -24,8 +24,9 @@ concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true
 
-# The signing certificate of the Engram release, from the repository variable: the only provider Valence will bind to over
-# Cosmos Link. A fingerprint is public; without it the build trusts no provider.
+# The signing certificates of the Engram and Atom releases, from repository variables: Engram is the only provider Valence will
+# bind to over Cosmos Link, and Atom the only app it hands typed words to. A fingerprint is public; without one the build
+# trusts no such app.
 env:
   ENGRAM_CERT_SHA256: ${{ vars.ENGRAM_CERT_SHA256 }}
   ATOM_CERT_SHA256: ${{ vars.ATOM_CERT_SHA256 }}

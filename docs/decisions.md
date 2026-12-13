@@ -571,8 +571,8 @@ a right-to-left screen left and right are as seen. None are offered while the ho
 Words typed into search go to Atom only on a tap, but an app can take any package name when it is installed from outside a
 store, so a name alone could hand them to a look-alike. Atom is therefore pinned like Engram (D10): the release
 fingerprint comes from the repository variable `ATOM_CERT_SHA256` at build time (`ATOM_TRUST` in BuildConfig, the same
-`TrustConfig` shape), and an app is taken for Atom only when its package is Atom's and its current signers are exactly the
-pinned certificates.
+`TrustConfig` shape), and an app is taken for Atom only when its package is Atom's and its current signers (at least one) are
+all pinned.
 
 - Checked when Atom is looked for (off the main thread) and again on the tap, since the app may have been replaced since.
 - A release or qa build without the fingerprint offers no Atom hand-off at all, and the release workflow refuses to publish
