@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -133,6 +134,17 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     val hideDrawer = pick.fromDrawer || carriedOut
 
     BackHandler(enabled = true) { vm.onBack() }
+    // predictive back: the drawer follows the back swipe down a little, and closes when it is let go (or comes back up
+    // when the swipe is given up). Registered after the plain handler, so it is asked first while it is on.
+    PredictiveBackHandler(enabled = ui.drawerOpen && ui.openFolder == null && ui.resizing == null && ui.widgetPick == null && !pick.active) { swipe ->
+        try {
+            swipe.collect { e -> progress.snapTo(1f - BACK_PULL * e.progress) }
+            vm.onBack()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            progress.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.9f))
+            throw e
+        }
+    }
 
     // the state, not its value: HomeRoot does not read the set, so a new dot recomposes only the icons it changes
     val dots = io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
@@ -243,7 +255,24 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 label = "folder progress",
             ) { if (it) 1f else 0f }
             val showing = folder ?: lastFolder.takeIf { folderShown.targetState || !folderShown.isIdle }
-            if (showing != null) FolderSheet(vm, showing, ui.screen, byKey, progress = { folderProgress.value }, origin = folderOrigins[showing.id], open = folder != null)
+            // the back swipe draws an open folder part of the way back into its icon
+            val folderBack = remember { Animatable(0f) }
+            PredictiveBackHandler(enabled = folder != null && ui.resizing == null && ui.widgetPick == null) { swipe ->
+                try {
+                    swipe.collect { e -> folderBack.snapTo(e.progress) }
+                    vm.onBack()
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    folderBack.animateTo(0f)
+                    throw e
+                }
+            }
+            LaunchedEffect(showing == null) { if (showing == null) folderBack.snapTo(0f) }
+            if (showing != null) FolderSheet(
+                vm, showing, ui.screen, byKey,
+                progress = { folderProgress.value * (1f - BACK_PULL * folderBack.value) },
+                origin = folderOrigins[showing.id],
+                open = folder != null,
+            )
 
             if (!isDefaultHome && !ui.drawerOpen) {
                 Column(
@@ -257,6 +286,9 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
         }
     }
 }
+
+/** How far a back swipe draws the drawer, or an open folder, toward closed before it is let go. */
+private const val BACK_PULL = 0.25f
 
 /** Where the drawer is during a drag (0 closed, 1 open), or null when no drag is going on. Not state: nothing draws it. */
 private class DragState {
