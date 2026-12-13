@@ -1,6 +1,6 @@
 package io.github.namanwtf.valence.ui
 
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 
 import androidx.compose.ui.layout.onGloballyPositioned
 
@@ -528,7 +528,9 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
             ) {
                 val base = LocalIcons.current.baseSize
                 val origins = LocalFolderOrigins.current
-                Box(Modifier.size(base).onGloballyPositioned { origins[item.id] = it.boundsInRoot() }.settles(item.id)) {
+                androidx.compose.runtime.DisposableEffect(origins, item.id) { onDispose { origins.remove(item.id) } }
+                // its whole box, even while a page half scrolled away clips part of it
+                Box(Modifier.size(base).onGloballyPositioned { origins[item.id] = it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }.settles(item.id)) {
                     FolderFace(inside, base)
                     if (folderDot) NotificationDot(Modifier.align(Alignment.TopEnd), base)
                 }

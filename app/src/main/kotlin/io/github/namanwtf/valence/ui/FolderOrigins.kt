@@ -16,6 +16,11 @@ class FolderOrigins {
     operator fun set(id: String, rect: Rect) {
         bounds[id] = rect
     }
+
+    /** The icon is gone (the folder deleted, or a fold to a screen without it): the folder then simply scales in place. */
+    fun remove(id: String) {
+        bounds.remove(id)
+    }
 }
 
 val LocalFolderOrigins = staticCompositionLocalOf { FolderOrigins() }

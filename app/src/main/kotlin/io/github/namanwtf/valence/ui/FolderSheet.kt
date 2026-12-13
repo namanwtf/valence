@@ -54,6 +54,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import io.github.namanwtf.valence.core.FolderItem
@@ -109,8 +113,13 @@ fun FolderSheet(
                     val p = progress()
                     val from = origin
                     val to = card
+                    if (from != null && to == null) {
+                        // not measured yet (its first frame): hidden, rather than drawn in the middle and then thrown
+                        alpha = 0f
+                        return@graphicsLayer
+                    }
                     if (from != null && to != null && to.width > 0f) {
-                        // from the icon's size and place to the card's (a spring, so it can settle just past 1)
+                        // from the icon's size and place to the card's (a spring, overshooting just past full size)
                         val start = (from.width / to.width).coerceIn(0.05f, 1f)
                         val scale = start + (1f - start) * p
                         scaleX = scale
@@ -128,10 +137,16 @@ fun FolderSheet(
                 // tonal, a step above the home screen's folder tiles, so the open folder reads as the same thing grown
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                // while it shrinks away nothing in it can be tapped or picked up
+                .then(if (open) Modifier else Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+                })
+                .semantics { paneTitle = folder.title.ifEmpty { "Folder" } }
                 .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 20.dp),
         ) {
             FolderTitle(
                 title = folder.title,
+                closing = !open,
                 onRename = { name -> vm.edit { d -> vm.edits.renameFolder(d, folder.id, name) } },
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
             )
@@ -165,8 +180,9 @@ fun FolderSheet(
 
 /** The folder's name: tap to edit it in place; Done, or leaving the field, keeps it. An empty name shows as "Folder". */
 @Composable
-private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Modifier) {
+private fun FolderTitle(title: String, closing: Boolean, onRename: (String) -> Unit, modifier: Modifier) {
     var editing by rememberSaveable { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     // the folder's name as its heading, in the display face, at the card's start
     val style = MaterialTheme.typography.titleLarge.copy(
         fontFamily = io.github.namanwtf.valence.ui.theme.ValenceFonts.Display,
@@ -183,7 +199,8 @@ private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Mod
                 .clickable(onClickLabel = "Rename folder") { editing = true }
                 .heightIn(min = 48.dp)
                 .wrapContentHeight()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .semantics { heading() },
         )
         return
     }
@@ -200,6 +217,13 @@ private fun FolderTitle(title: String, onRename: (String) -> Unit, modifier: Mod
     // the sheet closed while the name was being typed (a tap outside, Home, Back): what was typed is kept
     val latest by rememberUpdatedState(::done)
     DisposableEffect(Unit) { onDispose { latest() } }
+    // and as soon as it starts to close, so the keyboard goes with it rather than after it
+    LaunchedEffect(closing) {
+        if (closing) {
+            done()
+            focusManager.clearFocus()
+        }
+    }
     BasicTextField(
         state = state,
         lineLimits = TextFieldLineLimits.SingleLine,

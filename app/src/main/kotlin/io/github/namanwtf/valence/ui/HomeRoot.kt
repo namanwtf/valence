@@ -224,6 +224,45 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 )
             }
 
+            // the open folder: over the home screen and the drawer, under a carried icon and the widget picker
+            val folder = ui.openFolder?.let { doc.items[it] } as? FolderItem
+            // the folder grows out of its icon and, closed, shrinks back into it: kept on screen until it has
+            val folderShown = remember { MutableTransitionState(false) }
+            folderShown.targetState = folder != null
+            // the folder last shown, kept while it shrinks away (a plain holder: nothing is drawn from it changing)
+            val lastFolder = remember { arrayOfNulls<FolderItem>(1) }
+            if (folder != null) lastFolder[0] = folder
+            val opening = rememberTransition(folderShown, label = "folder")
+            val folderProgress = opening.animateFloat(
+                transitionSpec = {
+                    if (targetState) spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                    else spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
+                },
+                label = "folder progress",
+            ) { if (it) 1f else 0f }
+            val showing = folder ?: lastFolder[0].takeIf { folderShown.targetState || !folderShown.isIdle }
+            // the back swipe draws an open folder part of the way back into its icon
+            val folderBack = remember { Animatable(0f) }
+            PredictiveBackHandler(enabled = folder != null && ui.resizing == null && ui.widgetPick == null) { swipe ->
+                try {
+                    swipe.collect { e -> folderBack.snapTo(e.progress) }
+                    vm.onBack()
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    folderBack.animateTo(0f)
+                    throw e
+                }
+            }
+            LaunchedEffect(showing == null) { if (showing == null) folderBack.snapTo(0f) }
+            // keyed, so another folder opened while one shrinks away is its own sheet, with nothing typed into it
+            if (showing != null) androidx.compose.runtime.key(showing.id) {
+                FolderSheet(
+                    vm, showing, ui.screen, byKey,
+                    progress = { folderProgress.value * (1f - BACK_PULL * folderBack.value) },
+                    origin = folderOrigins[showing.id],
+                    open = folder?.id == showing.id,
+                )
+            }
+
             if (pick.active) DragLayer(pick)
 
             if (ui.widgetPick != null) WidgetPicker(vm, onDismiss = vm::closeWidgetPicker)
@@ -240,39 +279,6 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 CompatDialog(Compat.report(f)) { vm.prefs.update { it.copy(compatSeen = true) } }
             }
 
-            val folder = ui.openFolder?.let { doc.items[it] } as? FolderItem
-            // the folder grows out of its icon and, closed, shrinks back into it: kept on screen until it has
-            val folderShown = remember { MutableTransitionState(false) }
-            folderShown.targetState = folder != null
-            var lastFolder by remember { mutableStateOf<FolderItem?>(null) }
-            SideEffect { if (folder != null) lastFolder = folder }
-            val opening = rememberTransition(folderShown, label = "folder")
-            val folderProgress = opening.animateFloat(
-                transitionSpec = {
-                    if (targetState) spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
-                    else spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
-                },
-                label = "folder progress",
-            ) { if (it) 1f else 0f }
-            val showing = folder ?: lastFolder.takeIf { folderShown.targetState || !folderShown.isIdle }
-            // the back swipe draws an open folder part of the way back into its icon
-            val folderBack = remember { Animatable(0f) }
-            PredictiveBackHandler(enabled = folder != null && ui.resizing == null && ui.widgetPick == null) { swipe ->
-                try {
-                    swipe.collect { e -> folderBack.snapTo(e.progress) }
-                    vm.onBack()
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    folderBack.animateTo(0f)
-                    throw e
-                }
-            }
-            LaunchedEffect(showing == null) { if (showing == null) folderBack.snapTo(0f) }
-            if (showing != null) FolderSheet(
-                vm, showing, ui.screen, byKey,
-                progress = { folderProgress.value * (1f - BACK_PULL * folderBack.value) },
-                origin = folderOrigins[showing.id],
-                open = folder != null,
-            )
 
             if (!isDefaultHome && !ui.drawerOpen) {
                 Column(

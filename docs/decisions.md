@@ -611,15 +611,21 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
   its heading, in the display face at the card's start, and a little more room between rows. Unfolded, the card is
   wider for its four columns.
 - **Motion, first step.** An open folder grows out of its own icon and shrinks back into it when closed: the card
-  starts at the icon's size and place and springs to its own (settling just past full size), while the home screen
+  starts at the icon's size and place and springs to its own (overshooting just past full size), while the home screen
   dims behind it. The icon's place is noted as it is laid out (`FolderOrigins`), never as state, and the animation is
-  read only while drawing, so nothing recomposes frame by frame. While it shrinks away it takes no touches and TalkBack
-  no longer sees it. Android's animation speed setting governs it, so with animations off it simply appears.
+  read only while drawing, so nothing recomposes frame by frame. While it shrinks away the home screen around it takes
+  touches again, the card takes none, a name being typed is kept and the keyboard goes, and TalkBack no longer sees it.
+  Another folder opened meanwhile is a sheet of its own. The name is a heading for TalkBack, and the card is a pane
+  named after the folder. It is drawn under a carried icon and the widget picker. Android's animation speed setting governs it, so with animations off it simply appears.
 - **Dropping an icon** no longer makes it appear in place: the icon glides from where its floating copy was let go and
   shrinks back to its size, a spring that settles just past its place, with a light tap (a firmer one when it is
   removed). It goes back the same way when let go over nothing. A landing names the item, or the app for one new from the
   drawer, and is dropped after 0.6 s if no icon took it (it went into a folder, or is on a page not shown). A widget
   is not carried this way.
 
-Motion (folders opening from their icon, drag lift and settle, predictive back) is the next step.
+- **Predictive back.** A back swipe draws the drawer down a little, or an open folder part of the way back into its
+  icon, following the finger; let go, it closes, and given up, it comes back. On Android 13 to 15 this needs
+  `enableOnBackInvokedCallback`, now set (Valence has no back handling outside these callbacks).
+
+More motion (pages, the drawer's icons, widgets) comes later.
 
