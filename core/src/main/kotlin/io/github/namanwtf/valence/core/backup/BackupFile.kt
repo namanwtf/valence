@@ -44,6 +44,8 @@ data class BackupSettings(
     val appNames: Map<String, String>? = null,
     /** App key to `pack/drawable`, the icons chosen for single apps; checked by the app as it is restored. */
     val iconChoices: Map<String, String>? = null,
+    /** Gesture keys ("doubleTap", "swipeUp", ...) to actions ([io.github.namanwtf.valence.core.GestureAction.encode]). */
+    val gestures: Map<String, String>? = null,
 )
 
 /** A backup as read: the home layout (already repaired) and the settings, and the day it was made when the file says. */
@@ -157,6 +159,7 @@ object BackupFile {
             addNewApps = bool("addNewApps"),
             appNames = field("appNames") { el -> stringMap(el) },
             iconChoices = field("iconChoices") { el -> stringMap(el) },
+            gestures = field("gestures") { el -> stringMap(el) },
         )
     }
 

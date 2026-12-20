@@ -52,6 +52,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedTextField
+import io.github.namanwtf.valence.data.action
+import io.github.namanwtf.valence.data.gesturesNeedService
+import io.github.namanwtf.valence.ui.label
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -363,60 +368,29 @@ private fun SettingsScreen(onBack: () -> Unit) {
 
             item { Section("Gestures") }
             row {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text("Swipe down", style = MaterialTheme.typography.bodyLarge)
-                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((choice, name) in listOf(
-                            SwipeDown.NOTIFICATIONS to "Notifications",
-                            SwipeDown.QUICK_SETTINGS to "Quick settings",
-                            SwipeDown.SEARCH to "Search",
-                            SwipeDown.NOTHING to "Nothing",
-                        )) {
-                            FilterChip(selected = look.swipeDown == choice, onClick = { update { it.copy(swipeDown = choice) } }, label = { Text(name) })
-                        }
-                    }
-                }
-            }
-            row {
-                val on by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
-                var allowed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) }
-                // Android keeps the permission while the toggle is off: turning it on again asks nothing
-                var listed by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isListed(context)) }
-                LifecycleResumeEffect(Unit) {
-                    allowed = io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)
-                    listed = io.github.namanwtf.valence.lock.ScreenLock.isListed(context)
-                    onPauseOrDispose { }
-                }
                 Column {
-                    Toggle(
-                        "Double-tap to lock",
-                        when {
-                            !on && listed -> "Double-tap empty space on the home screen to lock the phone. Already allowed in Android."
-                            !on -> "Double-tap empty space on the home screen to lock the phone. Android asks you to allow it once, as an " +
-                                "accessibility service. Android's prompt lists everything such a service could do; Valence's only locks the screen."
-                            allowed -> "On. Valence's service reads nothing on screen: it only locks the phone. Android may remind you now and then that it is on."
-                            else -> "Not allowed in Android yet, so double-tap does nothing."
-                        },
-                        on,
-                    ) { v ->
-                        io.github.namanwtf.valence.lock.ScreenLock.setOn(context, v)
-                        // off: Android stops the service at once. On: if it was allowed before, Android starts it again
-                        // by itself, and nothing needs to be opened
-                        allowed = v && io.github.namanwtf.valence.lock.ScreenLock.isListed(context)
-                        if (v && !allowed) openLockSettings(context)
+                    for (g in io.github.namanwtf.valence.core.Gesture.entries) {
+                        GestureRow(g, look.action(g), apps) { a -> update { it.copy(gestures = it.gestures + (g to a)) } }
                     }
-                    if (on && !allowed) {
-                        Action("Allow in Android", "Opens Android's accessibility settings: choose Valence, then turn it on") { openLockSettings(context) }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (look.gesturesNeedService) {
+                        var ok by remember { mutableStateOf(io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context)) }
+                        LifecycleResumeEffect(Unit) { ok = io.github.namanwtf.valence.lock.ScreenLock.isAllowed(context); onPauseOrDispose { } }
+                        if (!ok) {
                             Note(
-                                "If Android says this setting is restricted (Valence was installed from a file), open Valence's " +
-                                    "App info, tap ⋮, choose Allow restricted settings and try again.",
+                                "Lock the phone, recent apps, screenshot and the power menu need Valence's accessibility service. " +
+                                    "Android asks you to allow it once; Valence's service only does those four things and reads nothing on screen.",
                             )
+                            Action("Allow in Android", "Opens Android's accessibility settings: choose Valence, then turn it on") { openLockSettings(context) }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                Note(
+                                    "If Android says this setting is restricted (Valence was installed from a file), open Valence's " +
+                                        "App info, tap ⋮, choose Allow restricted settings and try again.",
+                                )
+                            }
                         }
                     }
                 }
             }
-
             item { Section("At a Glance") }
             row {
                 Note("The date, your next alarm and the battery while charging, at the top of the home screen and the Now page. Read only while you look at them.")
@@ -833,4 +807,127 @@ private fun Toggle(title: String, summary: String?, checked: Boolean, onChange: 
         Spacer(Modifier.size(16.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
+}
+
+/** The name of a gesture, as its row shows it. */
+private fun gestureName(g: io.github.namanwtf.valence.core.Gesture): String = when (g) {
+    io.github.namanwtf.valence.core.Gesture.DOUBLE_TAP -> "Double-tap"
+    io.github.namanwtf.valence.core.Gesture.SWIPE_UP -> "Swipe up"
+    io.github.namanwtf.valence.core.Gesture.SWIPE_DOWN -> "Swipe down"
+    io.github.namanwtf.valence.core.Gesture.HOME_BUTTON -> "Home button"
+}
+
+/** One gesture and what it does, opening a chooser when tapped (D37). */
+@Composable
+private fun GestureRow(
+    g: io.github.namanwtf.valence.core.Gesture,
+    action: io.github.namanwtf.valence.core.GestureAction,
+    apps: List<io.github.namanwtf.valence.data.AppInfo>,
+    onChoose: (io.github.namanwtf.valence.core.GestureAction) -> Unit,
+) {
+    var choosing by remember { mutableStateOf(false) }
+    val current = action.label { key -> apps.firstOrNull { it.key.toString() == key }?.label }
+    Row(
+        Modifier.fillMaxWidth().clickable { choosing = true }.padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(gestureName(g), style = MaterialTheme.typography.bodyLarge)
+            Text(current, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (choosing) GestureChooser(gestureName(g), action, apps, onDismiss = { choosing = false }) { a -> onChoose(a); choosing = false }
+}
+
+private val GESTURE_KINDS = listOf(
+    io.github.namanwtf.valence.core.GestureAction.Kind.NOTHING,
+    io.github.namanwtf.valence.core.GestureAction.Kind.DRAWER,
+    io.github.namanwtf.valence.core.GestureAction.Kind.SEARCH,
+    io.github.namanwtf.valence.core.GestureAction.Kind.NOTIFICATIONS,
+    io.github.namanwtf.valence.core.GestureAction.Kind.QUICK_SETTINGS,
+    io.github.namanwtf.valence.core.GestureAction.Kind.NOW,
+    io.github.namanwtf.valence.core.GestureAction.Kind.LOCK,
+    io.github.namanwtf.valence.core.GestureAction.Kind.RECENTS,
+    io.github.namanwtf.valence.core.GestureAction.Kind.SCREENSHOT,
+    io.github.namanwtf.valence.core.GestureAction.Kind.POWER_MENU,
+    io.github.namanwtf.valence.core.GestureAction.Kind.APP,
+)
+
+/** Pick what a gesture does: one of the actions, or an app (which then opens an app picker). */
+@Composable
+private fun GestureChooser(
+    title: String,
+    action: io.github.namanwtf.valence.core.GestureAction,
+    apps: List<io.github.namanwtf.valence.data.AppInfo>,
+    onDismiss: () -> Unit,
+    onChoose: (io.github.namanwtf.valence.core.GestureAction) -> Unit,
+) {
+    var pickingApp by remember { mutableStateOf(false) }
+    if (pickingApp) {
+        GestureAppPicker(apps, onDismiss = onDismiss) { app -> onChoose(io.github.namanwtf.valence.core.GestureAction.app(app.key.toString())) }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                for (kind in GESTURE_KINDS) {
+                    val isApp = kind == io.github.namanwtf.valence.core.GestureAction.Kind.APP
+                    val selected = action.kind == kind
+                    val label = if (isApp) "An app…" else io.github.namanwtf.valence.core.GestureAction(kind).label { null }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .selectable(selected = selected, role = Role.RadioButton) {
+                                if (isApp) pickingApp = true else onChoose(io.github.namanwtf.valence.core.GestureAction(kind))
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Pick an app for a gesture, with a search box. */
+@Composable
+private fun GestureAppPicker(
+    apps: List<io.github.namanwtf.valence.data.AppInfo>,
+    onDismiss: () -> Unit,
+    onChoose: (io.github.namanwtf.valence.data.AppInfo) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(query, apps) {
+        val q = query.trim()
+        (if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }).sortedBy { it.label.lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose an app") },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text("Search apps") }, modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
+                    items(shown, key = { it.key.toString() }) { app ->
+                        Text(
+                            app.label,
+                            Modifier.fillMaxWidth().clickable { onChoose(app) }.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            }
+        },
+    )
 }

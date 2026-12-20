@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (in development)
+
+**Gestures**
+- Give any home screen gesture any action. Double-tap, swipe up, swipe down and the home button can each open the app drawer, search, the notifications or quick settings, the Engram page, lock the phone, open recent apps, take a screenshot, show the power menu, open an app you pick, or do nothing (Settings, Gestures).
+- Locking, recent apps, screenshot and the power menu use one accessibility service that does only those four things and reads nothing on screen. Android asks you to allow it once, only when a gesture needs it, and it turns off when none does. The old "Double-tap to lock" switch becomes the double-tap's action, kept as it was.
+
 ## 0.3.0
 
 **Look**

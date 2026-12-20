@@ -12,10 +12,11 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 
 /**
- * Double-tap to lock. Android lets a launcher lock the screen only through an accessibility service, so Valence has one
- * that does nothing else: it hears no events, reads no windows and no text, and its only action is "lock the screen", when
- * the person double-taps empty space on the home screen. It is off (its component disabled) until the person turns
- * "Double-tap to lock" on in Valence, and then works only once they also allow it in Android's accessibility settings.
+ * Gestures that lock the phone, open recents, take a screenshot or show the power menu (D37). Android lets a launcher do
+ * these only through an accessibility service, so Valence has one that does nothing else: it hears no events, reads no
+ * windows and no text, and its only actions are those four, when the person makes the gesture they gave one of them to. It
+ * is off (its component disabled) until some gesture is given one of them, and then works only once the person also allows
+ * it in Android's accessibility settings.
  */
 object ScreenLock {
     fun component(context: Context) = ComponentName(context, LockService::class.java)
@@ -62,7 +63,13 @@ object ScreenLock {
     }
 
     /** Locks the screen; false when the service is not running (not allowed in Android, or turned off). */
-    fun lock(): Boolean = LockService.running?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true
+    fun lock(): Boolean = global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+
+    /**
+     * One of Android's global actions (lock, recents, screenshot, power menu), as a gesture asks; false when the service is
+     * not running. These are the only things the service ever does.
+     */
+    fun global(action: Int): Boolean = LockService.running?.performGlobalAction(action) == true
 
     /**
      * Android's accessibility settings, with Valence's entry picked out where the phone supports it (there is no public
@@ -77,7 +84,10 @@ object ScreenLock {
     }
 }
 
-/** The accessibility service behind [ScreenLock]: connected while Android runs it, and it only ever locks the screen. */
+/**
+ * The accessibility service behind [ScreenLock]: connected while Android runs it, and it only ever performs the global
+ * action a gesture asks for (lock, recents, screenshot, power menu).
+ */
 class LockService : AccessibilityService() {
     override fun onServiceConnected() {
         running = this

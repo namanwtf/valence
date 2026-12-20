@@ -2,6 +2,8 @@ package io.github.namanwtf.valence.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.namanwtf.valence.core.Gesture
+import io.github.namanwtf.valence.core.GestureAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,8 +20,8 @@ data class Look(
     val appNames: Map<String, String> = emptyMap(),
     /** Icons the person chose for single apps: app key as text to `pack/drawable` ([IconChoice]). */
     val iconChoices: Map<String, String> = emptyMap(),
-    /** What a swipe down on the home screen does. */
-    val swipeDown: SwipeDown = SwipeDown.NOTIFICATIONS,
+    /** What each home screen gesture does (D37); a gesture left out does its default ([GestureAction.DEFAULTS]). */
+    val gestures: Map<Gesture, GestureAction> = GestureAction.DEFAULTS,
     val searchAtBottom: Boolean = false,
     /** The Now page, left of the first home page. Shows nothing until a Cosmos memory app (Engram) provides cards. */
     val nowPage: Boolean = true,
@@ -43,8 +45,14 @@ data class Look(
     val compatSeen: Boolean = false,
 )
 
+/** What [gesture] does. */
+fun Look.action(gesture: Gesture): GestureAction = gestures[gesture] ?: GestureAction.DEFAULTS.getValue(gesture)
+
+/** Some gesture needs Valence's accessibility service (to lock, open recents, take a screenshot or show the power menu). */
+val Look.gesturesNeedService: Boolean get() = Gesture.entries.any { action(it).needsService }
+
 /** Settings, in one small SharedPreferences file; observed as a flow by the UI. */
-class Prefs(context: Context) {
+class Prefs(private val context: Context) {
     private val sp: SharedPreferences = context.getSharedPreferences("valence", Context.MODE_PRIVATE)
     private val _look = MutableStateFlow(read())
     val look: StateFlow<Look> = _look
@@ -58,9 +66,7 @@ class Prefs(context: Context) {
         hiddenApps = sp.getStringSet("hiddenApps", emptySet())!!.toSet(),
         appNames = pairs(sp.getStringSet("appNames", emptySet())!!),
         iconChoices = pairs(sp.getStringSet("iconChoices", emptySet())!!).filterValues { IconChoice.parse(it) != null },
-        // before there was a choice it was on or off: that setting still counts until a choice is made
-        swipeDown = sp.getString("swipeDown", null)?.let { n -> SwipeDown.entries.firstOrNull { it.name == n } }
-            ?: if (sp.getBoolean("swipeDownForNotifications", true)) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING,
+        gestures = readGestures(),
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
@@ -74,10 +80,26 @@ class Prefs(context: Context) {
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
+    private fun readGestures(): Map<Gesture, GestureAction> = Gesture.entries.associateWith { g ->
+        sp.getString("gesture." + g.key, null)?.let { GestureAction.parse(it) } ?: when (g) {
+            // before any gesture could be chosen: the swipe-down choice (or, before that, on or off) still counts
+            Gesture.SWIPE_DOWN -> (
+                sp.getString("swipeDown", null)?.let { n -> SwipeDown.entries.firstOrNull { it.name == n } }
+                    ?: if (sp.getBoolean("swipeDownForNotifications", true)) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING
+                ).action
+            // and "Double-tap to lock" was on while Valence's lock service was
+            Gesture.DOUBLE_TAP -> if (io.github.namanwtf.valence.lock.ScreenLock.isOn(context)) GestureAction(GestureAction.Kind.LOCK) else GestureAction.NOTHING
+            else -> GestureAction.DEFAULTS.getValue(g)
+        }
+    }
+
     /** Changes the settings; safe from any thread (an icon pack that cannot be read is dropped from the icon worker). */
     @Synchronized
     fun update(change: (Look) -> Look) {
-        val next = change(_look.value)
+        val before = _look.value
+        val next = change(before)
+        // the lock service runs only while some gesture needs it: turned on, Android asks the person to allow it once
+        if (next.gesturesNeedService != before.gesturesNeedService) io.github.namanwtf.valence.lock.ScreenLock.setOn(context, next.gesturesNeedService)
         sp.edit()
             .putString("iconShape", next.iconShape.name)
             .putBoolean("themedIcons", next.themedIcons)
@@ -87,7 +109,7 @@ class Prefs(context: Context) {
             .putStringSet("hiddenApps", next.hiddenApps)
             .putStringSet("appNames", next.appNames.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
             .putStringSet("iconChoices", next.iconChoices.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
-            .putString("swipeDown", next.swipeDown.name)
+            .apply { for (g in Gesture.entries) putString("gesture." + g.key, next.action(g).encode()) }
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
@@ -122,8 +144,28 @@ fun cleanAppName(name: String): String {
     return plain.substring(0, end).trim()
 }
 
-/** What a swipe down on the home screen does (D29). */
-enum class SwipeDown { NOTIFICATIONS, QUICK_SETTINGS, SEARCH, NOTHING }
+/** What a swipe down did before every gesture could be given any action (D29); read from older settings and backups. */
+enum class SwipeDown {
+    NOTIFICATIONS, QUICK_SETTINGS, SEARCH, NOTHING;
+
+    val action: GestureAction get() = when (this) {
+        NOTIFICATIONS -> GestureAction(GestureAction.Kind.NOTIFICATIONS)
+        QUICK_SETTINGS -> GestureAction(GestureAction.Kind.QUICK_SETTINGS)
+        SEARCH -> GestureAction(GestureAction.Kind.SEARCH)
+        NOTHING -> GestureAction.NOTHING
+    }
+
+    companion object {
+        /** The older choice that does the same as [a], for backups read by older versions; null when there is none. */
+        fun of(a: GestureAction): SwipeDown? = when (a.kind) {
+            GestureAction.Kind.NOTIFICATIONS -> NOTIFICATIONS
+            GestureAction.Kind.QUICK_SETTINGS -> QUICK_SETTINGS
+            GestureAction.Kind.SEARCH -> SEARCH
+            GestureAction.Kind.NOTHING -> NOTHING
+            else -> null
+        }
+    }
+}
 
 // app key and value, kept as one string each in a string set
 private fun pairs(entries: Set<String>): Map<String, String> = entries.mapNotNull { e ->

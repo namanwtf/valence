@@ -13,8 +13,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /**
- * The home screen's vertical swipes: up moves the drawer with the finger, down past a short distance calls [onSwipeDown]
- * (what the person chose in Settings: the notifications, quick settings or search; D29).
+ * The home screen's vertical swipes (D37). Up moves the drawer with the finger when [dragUp] (the drawer is what swipe up was
+ * given); otherwise up past a short distance calls [onSwipeUp] once the finger lifts. Down past that distance calls
+ * [onSwipeDown]. Both do what the person chose in Settings.
  *
  * Every pointer event counts, the one that lifts the finger included. The stock drag detector drops the movement that comes
  * with the lift, so a quick flick, or the sparse events of an injected swipe, could lose most of its distance and leave the
@@ -27,12 +28,16 @@ import kotlin.math.abs
 fun Modifier.homeSwipes(
     onDrag: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
+    dragUp: Boolean,
+    onSwipeUp: (() -> Unit)?,
     onSwipeDown: (() -> Unit)?,
 ): Modifier {
     // the gesture outlives compositions: always call the latest callbacks, not the first ones
     val drag by rememberUpdatedState(onDrag)
     val end by rememberUpdatedState(onDragEnd)
     val down by rememberUpdatedState(onSwipeDown)
+    val up by rememberUpdatedState(onSwipeUp)
+    val follow by rememberUpdatedState(dragUp)
     return pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop
         val downDistance = 48.dp.toPx()
@@ -63,19 +68,20 @@ fun Modifier.homeSwipes(
                     val dx = abs(change.position.x - first.position.x)
                     if (abs(total) > slop && abs(total) > dx) {
                         dragging = true
-                        if (total < 0) drag(total)
+                        if (total < 0 && follow) drag(total)
                     } else if (dx > slop) {
                         break // sideways: the pager's
                     }
-                } else if (total < 0) {
+                } else if (total < 0 && follow) {
                     drag(maxOf(dy, total)) // only the part above where the finger started
                 }
                 if (dragging) change.consume()
                 if (!change.pressed) {
                     if (dragging) {
                         // the drag settles first: a swipe down that opens the drawer (search) is not then closed by it
-                        end(if (total < 0) -tracker.calculateVelocity().y else 0f)
+                        end(if (total < 0 && follow) -tracker.calculateVelocity().y else 0f)
                         if (total > downDistance) down?.invoke()
+                        if (!follow && total < -downDistance) up?.invoke()
                     }
                     break
                 }

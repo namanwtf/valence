@@ -1,5 +1,7 @@
 package io.github.namanwtf.valence.data
 
+import io.github.namanwtf.valence.core.Gesture
+import io.github.namanwtf.valence.core.GestureAction
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.backup.BackupFile
 import io.github.namanwtf.valence.core.backup.BackupRead
@@ -18,7 +20,7 @@ class BackupsTest {
         iconSizePercent = 115,
         iconPack = "com.example.pack",
         hiddenApps = setOf("com.a/.Main#0", "com.b/.Main#10"),
-        swipeDown = SwipeDown.SEARCH,
+        gestures = io.github.namanwtf.valence.core.GestureAction.DEFAULTS + (io.github.namanwtf.valence.core.Gesture.SWIPE_DOWN to io.github.namanwtf.valence.core.GestureAction(io.github.namanwtf.valence.core.GestureAction.Kind.SEARCH)),
         searchAtBottom = true,
         nowPage = false,
         suggestions = false,
@@ -85,15 +87,21 @@ class BackupsTest {
     }
 
     @Test
-    fun aBackupFromBeforeTheSwipeDownChoiceKeepsItsOnOrOff() {
-        assertEquals(SwipeDown.NOTHING, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false)).swipeDown)
-        assertEquals(SwipeDown.NOTIFICATIONS, Backups.applyTo(Look(swipeDown = SwipeDown.SEARCH), BackupSettings(swipeDownForNotifications = true)).swipeDown)
-        // the choice wins over the old switch; a choice this version does not know falls back to it
-        assertEquals(SwipeDown.QUICK_SETTINGS, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "QUICK_SETTINGS")).swipeDown)
-        assertEquals(SwipeDown.NOTHING, Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "SHAKE")).swipeDown)
-        // older versions read the old switch: on when the shade comes down
-        assertEquals(false, Backups.settingsOf(Look(swipeDown = SwipeDown.SEARCH)).swipeDownForNotifications)
-        assertEquals(true, Backups.settingsOf(Look(swipeDown = SwipeDown.QUICK_SETTINGS)).swipeDownForNotifications)
+    fun aBackupFromBeforeGesturesKeepsItsSwipeDown() {
+        fun down(look: Look) = look.action(Gesture.SWIPE_DOWN)
+        val none = GestureAction.NOTHING
+        val notifs = GestureAction(GestureAction.Kind.NOTIFICATIONS)
+        val qs = GestureAction(GestureAction.Kind.QUICK_SETTINGS)
+        // a backup with no gestures map, from before the choice: only its old on/off
+        assertEquals(none, down(Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false))))
+        assertEquals(notifs, down(Backups.applyTo(Look(gestures = mapOf(Gesture.SWIPE_DOWN to GestureAction(GestureAction.Kind.SEARCH))), BackupSettings(swipeDownForNotifications = true))))
+        // a backup with the later swipe-down choice but no gestures map
+        assertEquals(qs, down(Backups.applyTo(Look(), BackupSettings(swipeDownForNotifications = false, swipeDown = "QUICK_SETTINGS"))))
+        // the gestures map wins over the old fields
+        assertEquals(qs, down(Backups.applyTo(Look(), BackupSettings(swipeDown = "SEARCH", gestures = mapOf("swipeDown" to "QUICK_SETTINGS")))))
+        // older versions still read the old switch and choice from a new backup
+        assertEquals(false, Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to GestureAction(GestureAction.Kind.SEARCH)))).swipeDownForNotifications)
+        assertEquals("QUICK_SETTINGS", Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to qs))).swipeDown)
     }
 
     @Test

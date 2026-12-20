@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Valence</string>
-    <string name="lock_service_label">Valence: double-tap to lock</string>
-    <string name="lock_service_summary">Lock the screen with a double tap on the home screen</string>
-    <string name="lock_service_description">Lets Valence lock the screen when you double-tap empty space on the home screen. That is all it does: it reads nothing on screen, hears no events and sees nothing you type. Turn it off in Valence\'s settings at any time.</string>
+    <string name="lock_service_label">Valence: home screen gestures</string>
+    <string name="lock_service_summary">Lock the phone, open recents, take a screenshot or show the power menu from a home screen gesture</string>
+    <string name="lock_service_description">Lets a gesture on Valence\'s home screen lock the phone, open recents, take a screenshot or show the power menu, as you chose in Valence\'s settings. That is all it does: it reads nothing on screen, hears no events and sees nothing you type. It turns off when no gesture needs it.</string>
 </resources>

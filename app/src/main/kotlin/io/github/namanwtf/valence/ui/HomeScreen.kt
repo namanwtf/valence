@@ -89,6 +89,7 @@ import io.github.namanwtf.valence.core.WidgetItem
 import io.github.namanwtf.valence.core.Nudge
 import io.github.namanwtf.valence.core.GridEngine
 import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.data.action
 import io.github.namanwtf.valence.home.HomeUi
 import io.github.namanwtf.valence.home.HomeViewModel
 import io.github.namanwtf.valence.home.SystemActions
@@ -181,6 +182,14 @@ fun HomeScreen(
     val nowUi by vm.now.ui.collectAsStateWithLifecycle()
     val atom by vm.atom.collectAsStateWithLifecycle()
     val density = LocalDensity.current
+    val swipeUp = look.action(io.github.namanwtf.valence.core.Gesture.SWIPE_UP)
+    val swipeDown = look.action(io.github.namanwtf.valence.core.Gesture.SWIPE_DOWN)
+    val homeView = LocalView.current
+    val homeButton = look.action(io.github.namanwtf.valence.core.Gesture.HOME_BUTTON)
+    val homeButtonNow by rememberUpdatedState(homeButton)
+    LaunchedEffect(vm) {
+        vm.homePressed.collect { runGesture(homeButtonNow, context, vm, homeView) }
+    }
     val gestures = Modifier
         .graphicsLayer {
             // the home recedes a little as the drawer comes up
@@ -192,12 +201,10 @@ fun HomeScreen(
         .homeSwipes(
             onDrag = onDrag,
             onDragEnd = onDragEnd,
-            onSwipeDown = when (look.swipeDown) {
-                io.github.namanwtf.valence.data.SwipeDown.NOTIFICATIONS -> ({ SystemActions.expandNotifications(context) })
-                io.github.namanwtf.valence.data.SwipeDown.QUICK_SETTINGS -> ({ SystemActions.expandQuickSettings(context) })
-                io.github.namanwtf.valence.data.SwipeDown.SEARCH -> ({ vm.openDrawer(focusSearch = true) })
-                io.github.namanwtf.valence.data.SwipeDown.NOTHING -> null
-            },
+            // swipe up follows the finger when it opens the drawer; given anything else, it acts once it is let go (D37)
+            dragUp = swipeUp.kind == io.github.namanwtf.valence.core.GestureAction.Kind.DRAWER,
+            onSwipeUp = swipeUp.takeIf { it.kind != io.github.namanwtf.valence.core.GestureAction.Kind.NOTHING }?.let { a -> { runGesture(a, context, vm, homeView) } },
+            onSwipeDown = swipeDown.takeIf { it.kind != io.github.namanwtf.valence.core.GestureAction.Kind.NOTHING }?.let { a -> { runGesture(a, context, vm, homeView) } },
         )
         .semantics { contentDescription = "Valence home" }
         // under the open drawer the home screen is not read out
@@ -313,9 +320,11 @@ private fun HomePage(
     val drag = LocalDrag.current
     val grid = layout.grid
     val currentLayout by rememberUpdatedState(layout)
-    // double-tap to lock, when turned on in Settings: follows the setting and the service as they change
-    val lockOn by io.github.namanwtf.valence.lock.ScreenLock.onState(context).collectAsStateWithLifecycle()
-    val lockOnNow by rememberUpdatedState(lockOn)
+    // what a double tap on empty space does, as chosen in Settings (D37)
+    val doubleTap = LocalIcons.current.look.action(io.github.namanwtf.valence.core.Gesture.DOUBLE_TAP)
+    val doubleTapNow by rememberUpdatedState(doubleTap)
+    val view = LocalView.current
+    val apps by vm.catalog.apps.collectAsStateWithLifecycle()
     BoxWithConstraints(
         modifier.dropTarget("page $page") { DropTarget.Page(page, grid, it) }.pointerInput(Unit) {
             // a long press on empty space: the home screen's own menu. Icons and widgets see the same press and have their
@@ -332,7 +341,7 @@ private fun HomePage(
                     if (emptyAt(at)) menuAt = androidx.compose.ui.unit.DpOffset(at.x.toDp(), at.y.toDp())
                 },
                 // the page has no single-tap action, so listening for a second tap holds nothing back
-                onDoubleTap = { at -> if (lockOnNow && emptyAt(at)) lockScreen(context) },
+                onDoubleTap = { at -> if (emptyAt(at)) runGesture(doubleTapNow, context, vm, view) },
             )
         }.semantics {
             contentDescription = "Home screen page ${page + 1}"
@@ -341,9 +350,10 @@ private fun HomePage(
                 menuAt = androidx.compose.ui.unit.DpOffset(24.dp, 24.dp)
                 true
             }
-            // TalkBack's own double tap activates things: locking is offered as an action instead
-            if (lockOn) {
-                customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Lock screen") { lockScreen(context); true })
+            // TalkBack's own double tap activates things: the double tap's action is offered as an action instead
+            if (doubleTap.kind != io.github.namanwtf.valence.core.GestureAction.Kind.NOTHING) {
+                val name = doubleTap.label { key -> apps.firstOrNull { it.key.toString() == key }?.label }
+                customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(name) { runGesture(doubleTap, context, vm, view); true })
             }
         },
     ) {
@@ -610,12 +620,6 @@ private fun SearchPill(onTap: () -> Unit, onAtom: (() -> Unit)?, modifier: Modif
             }
         }
     }
-}
-
-/** Double-tap to lock: locks at once, or says how to allow it when Android does not run Valence's lock service yet. */
-private fun lockScreen(context: android.content.Context) {
-    if (io.github.namanwtf.valence.lock.ScreenLock.lock()) return
-    android.widget.Toast.makeText(context, "Allow Valence's double-tap to lock in Android's accessibility settings first", android.widget.Toast.LENGTH_SHORT).show()
 }
 
 

@@ -639,3 +639,23 @@ ordinary test runs. The first pictures showed what read as an old phone, and the
 
 More motion (pages, the drawer's icons, widgets) comes later.
 
+## D37. Any gesture, any action
+
+The swipe-down choice (D29) and "double-tap to lock" (the lock service) become one idea: each home screen gesture
+— double-tap on empty space, swipe up, swipe down, and the home button pressed while already on the first page — is given
+an action. The actions: nothing, open the drawer, search, notifications, quick settings, the Engram page, lock the phone,
+recent apps, a screenshot, the power menu, or open a chosen app. Defaults match Pixel: swipe up opens the drawer, swipe
+down the notifications, the rest nothing.
+
+- The model is in `core` (`Gesture`, `GestureAction`), so it is plain to test and the same words serve the UI, the store
+  and backups. An action is stored as one string (`SEARCH`, or `APP:<key>`); unknown gestures or actions are dropped on
+  read, so an older phone or a newer backup never crashes.
+- Swipe up still follows the finger only when it opens the drawer; given any other action it fires once the finger lifts,
+  past the same short distance as swipe down. The home button fires only when pressing it would otherwise do nothing
+  (already on the first home page, nothing open), so it never fights the usual "go home".
+- Lock, recent apps, screenshot and the power menu are Android global actions, which a launcher may call only through an
+  accessibility service. Valence's service does only those four and reads nothing (no events, no window content). It is
+  enabled only while some gesture needs it and disabled when none does; Android still asks the person to allow it once.
+- Migration: the old `swipeDown` setting (and, before it, the on/off switch) becomes the swipe-down action, and the lock
+  service being on becomes the double-tap's Lock action. Backups still carry the old `swipeDown` field for older versions
+  to read, alongside the full `gestures` map.

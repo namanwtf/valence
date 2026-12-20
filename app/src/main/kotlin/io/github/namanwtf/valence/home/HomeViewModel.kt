@@ -99,6 +99,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(HomeUi())
 
+    // the home button (or gesture) pressed while already on the first home page, idle: the UI runs the chosen action (D37)
+    private val _homePressed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val homePressed: kotlinx.coroutines.flow.SharedFlow<Unit> = _homePressed
+
     // declared before init, whose collectors may run at once
     private val loading = kotlinx.coroutines.sync.Mutex()
     /** The app whose name is being changed (its dialog is open), or null. */
@@ -345,7 +349,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         cancelPair()
         _renaming.value = null
         _choosingIcon.value = null
-        val wasOnNow = _ui.value.onNow
+        val before = _ui.value
+        val wasOnNow = before.onNow
+        // already on the first page with nothing open: pressing home navigates nowhere, so it runs its action (D37)
+        val homeIdle = alreadyOnHome && !wasOnNow && before.resizing == null && before.widgetPick == null &&
+            before.openFolder == null && !before.drawerOpen && before.page() == 0
         _ui.update {
             when {
                 it.resizing != null || it.widgetPick != null -> it.copy(resizing = null, widgetPick = null)
@@ -355,6 +363,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 else -> it.copy(onNow = false, pages = it.pages + (it.screen to 0))
             }
         }
+        if (homeIdle) _homePressed.tryEmit(Unit)
         // leaving the Now page hides its sensitive cards again, however it was left
         if (wasOnNow && !_ui.value.onNow) now.onHidden()
     }

@@ -1,5 +1,7 @@
 package io.github.namanwtf.valence.data
 
+import io.github.namanwtf.valence.core.Gesture
+import io.github.namanwtf.valence.core.GestureAction
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -36,9 +38,11 @@ object Backups {
         iconSizePercent = look.iconSizePercent,
         iconPack = look.iconPack.orEmpty(),
         hiddenApps = look.hiddenApps.sorted(),
-        // for older versions, which know only on or off: both of these pull the shade down
-        swipeDownForNotifications = look.swipeDown == SwipeDown.NOTIFICATIONS || look.swipeDown == SwipeDown.QUICK_SETTINGS,
-        swipeDown = look.swipeDown.name,
+        // for older versions, which know only the swipe down (and before that only on or off): both of these pull the shade
+        // down. A swipe down they have no word for is left out, so they keep their own
+        swipeDownForNotifications = SwipeDown.of(look.action(Gesture.SWIPE_DOWN))?.let { it == SwipeDown.NOTIFICATIONS || it == SwipeDown.QUICK_SETTINGS },
+        swipeDown = SwipeDown.of(look.action(Gesture.SWIPE_DOWN))?.name,
+        gestures = GestureAction.encodeAll(Gesture.entries.associateWith { look.action(it) }),
         searchAtBottom = look.searchAtBottom,
         nowPage = look.nowPage,
         suggestions = look.suggestions,
@@ -66,9 +70,16 @@ object Backups {
             else -> pack.takeIf { it.length <= 255 && PACKAGE_NAME.matches(it) } ?: look.iconPack
         },
         hiddenApps = s.hiddenApps?.asSequence()?.filter { it.isNotEmpty() && it.length <= 1024 }?.take(MAX_HIDDEN)?.toSet() ?: look.hiddenApps,
-        swipeDown = s.swipeDown?.let { name -> SwipeDown.entries.firstOrNull { it.name == name } }
-            ?: s.swipeDownForNotifications?.let { if (it) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING }
-            ?: look.swipeDown,
+        gestures = when (val g = s.gestures) {
+            // each gesture the file names in a form this version knows; any other keeps the phone's
+            null -> {
+                // a backup from before every gesture could be chosen: only its swipe down
+                val down = s.swipeDown?.let { name -> SwipeDown.entries.firstOrNull { it.name == name } }
+                    ?: s.swipeDownForNotifications?.let { if (it) SwipeDown.NOTIFICATIONS else SwipeDown.NOTHING }
+                if (down == null) look.gestures else look.gestures + (Gesture.SWIPE_DOWN to down.action)
+            }
+            else -> look.gestures + GestureAction.parseAll(g)
+        },
         searchAtBottom = s.searchAtBottom ?: look.searchAtBottom,
         nowPage = s.nowPage ?: look.nowPage,
         suggestions = s.suggestions ?: look.suggestions,
