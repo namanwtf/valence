@@ -782,3 +782,25 @@ down the notifications, the rest nothing.
   Atom behaviour, and the search itself are untouched. The choice shows in Settings → Layout only while the search bar is
   on.
 - Carries in backups with the usual leniency (an older backup, or an unknown style name, keeps the current choice).
+
+## D47. Custom accent colour
+
+- `accentColor` (nullable ARGB; null by default = follow the wallpaper's Material You scheme) lets the user pick an
+  accent hue, closing parity row 79. Offered in Settings → Theme as swatches (`ACCENT_PRESETS`) plus a "From wallpaper"
+  choice; no free-form colour picker, so no new dependency and a bounded, testable set.
+- `Accent.apply(base, seed, dark)` lays the seed over the wallpaper scheme, overriding only the accent roles (primary,
+  secondary and tertiary families, and inversePrimary) — surfaces, neutrals and error stay from the wallpaper, so Black
+  mode's surface blackening still applies afterwards. It is a single-hue (monochromatic) accent: secondary and tertiary
+  take the same ramp as primary.
+- Roles are built in HSL: the hue is the seed's, the lightness is set by the role's Material tone, and each on-colour is
+  plain black or white, whichever reads on the role. Fixing lightness by tone (not by the seed's own lightness) is what
+  guarantees contrast for any hue — a bright yellow and a deep blue land at the same lightness for the same tone.
+  `AccentTest` checks every preset and a few awkward hues (pure yellow, green, cyan, black, white) against WCAG AA in
+  both themes. No Material color-utilities / HCT dependency is used (the build is offline and does not have it); the HSL
+  ramp is hand-rolled and dependency-free.
+- One extra step for `primary` (and so secondary/tertiary, which share it): it is also used as a foreground *tint on the
+  surface* (icons, emphasis), where fixing lightness by tone is not enough, because a bright hue (amber, lime) is far
+  more luminous than a dark one at the same tone. So `foreground` steps the chosen colour darker (light theme) or lighter
+  (dark theme) from its tone until it meets AA against the surface. `AccentTest` asserts primary/tertiary-on-surface too.
+- Stored in SharedPreferences as an Int with 0 (transparent) meaning "no accent, follow the wallpaper". In backups it is
+  a nullable Int; absent (an older backup, or "from wallpaper") keeps the current choice, like every other field.

@@ -26,6 +26,7 @@ import java.util.UUID
 data class BackupSettings(
     val themeMode: String? = null,
     val appFont: String? = null,
+    val accentColor: Int? = null,
     val iconShape: String? = null,
     val themedIcons: Boolean? = null,
     val showLabels: Boolean? = null,
@@ -166,6 +167,7 @@ object BackupFile {
         return BackupSettings(
             themeMode = string("themeMode"),
             appFont = string("appFont"),
+            accentColor = field("accentColor") { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.intOrNull },
             iconShape = string("iconShape"),
             themedIcons = bool("themedIcons"),
             showLabels = bool("showLabels"),

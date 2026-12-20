@@ -5,6 +5,7 @@
 **Theme**
 - Choose the launcher's colours: follow the system, or force light, dark, or a true-black dark for OLED screens (Settings, Theme).
 - Choose the font: Valence's own (DM Sans) or your phone's (Settings, Theme).
+- Choose an accent colour from a set of swatches, or leave it on **From wallpaper** (the default) to follow Material You (Settings, Theme). The chosen hue recolours the accents while the surfaces stay from your wallpaper.
 
 **Folders**
 - Choose how an open folder previews on the home screen: a small grid of the first apps, or a stack (Settings, Folders).

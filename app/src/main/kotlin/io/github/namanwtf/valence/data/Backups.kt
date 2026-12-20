@@ -34,6 +34,7 @@ object Backups {
     fun settingsOf(look: Look) = BackupSettings(
         themeMode = look.themeMode.name,
         appFont = look.appFont.name,
+        accentColor = look.accentColor,
         iconShape = look.iconShape.name,
         themedIcons = look.themedIcons,
         showLabels = look.showLabels,
@@ -83,6 +84,8 @@ object Backups {
     fun applyTo(look: Look, s: BackupSettings) = look.copy(
         themeMode = s.themeMode?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: look.themeMode,
         appFont = s.appFont?.let { name -> AppFont.entries.firstOrNull { it.name == name } } ?: look.appFont,
+        // absent (an older backup, or "from wallpaper") keeps the current choice, as every other field does
+        accentColor = s.accentColor ?: look.accentColor,
         iconShape = s.iconShape?.let { name -> IconShape.entries.firstOrNull { it.name == name } } ?: look.iconShape,
         themedIcons = s.themedIcons ?: look.themedIcons,
         showLabels = s.showLabels ?: look.showLabels,

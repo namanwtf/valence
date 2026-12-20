@@ -13,6 +13,8 @@ data class Look(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** The app's typeface. */
     val appFont: AppFont = AppFont.DM_SANS,
+    /** A chosen accent colour (opaque ARGB), or null to follow the wallpaper's Material You colours. */
+    val accentColor: Int? = null,
     val iconShape: IconShape = IconShape.SYSTEM,
     val themedIcons: Boolean = false,
     /** Labels under the icons on the home screen. */
@@ -103,6 +105,8 @@ class Prefs(private val context: Context) {
     private fun read() = Look(
         themeMode = runCatching { ThemeMode.valueOf(sp.getString("themeMode", null) ?: "") }.getOrDefault(ThemeMode.SYSTEM),
         appFont = runCatching { AppFont.valueOf(sp.getString("appFont", null) ?: "") }.getOrDefault(AppFont.DM_SANS),
+        // 0 (transparent) is the "no accent, follow the wallpaper" marker; any stored opaque colour wins
+        accentColor = sp.getInt("accentColor", 0).takeIf { it != 0 },
         iconShape = runCatching { IconShape.valueOf(sp.getString("iconShape", null) ?: "") }.getOrDefault(IconShape.SYSTEM),
         themedIcons = sp.getBoolean("themedIcons", false),
         showLabels = sp.getBoolean("showLabels", true),
@@ -167,6 +171,7 @@ class Prefs(private val context: Context) {
         sp.edit()
             .putString("themeMode", next.themeMode.name)
             .putString("appFont", next.appFont.name)
+            .putInt("accentColor", next.accentColor ?: 0)
             .putString("iconShape", next.iconShape.name)
             .putBoolean("themedIcons", next.themedIcons)
             .putBoolean("showLabels", next.showLabels)
@@ -243,6 +248,23 @@ enum class AppFont { DM_SANS, SYSTEM }
  * thin outline. Only its shape and fill change — it searches the same.
  */
 enum class SearchBarStyle { PILL, RECTANGLE, OUTLINE }
+
+/**
+ * The accent colours the setting offers as swatches (name to opaque ARGB seed). A hue only: the theme builds the light and
+ * dark accent roles from it. "From wallpaper" (the null choice) is offered alongside these, not in this list.
+ */
+val ACCENT_PRESETS: List<Pair<String, Int>> = listOf(
+    "Blue" to 0xFF1A73E8.toInt(),
+    "Teal" to 0xFF008577.toInt(),
+    "Green" to 0xFF3B873E.toInt(),
+    "Lime" to 0xFF7CB342.toInt(),
+    "Amber" to 0xFFE8A000.toInt(),
+    "Orange" to 0xFFE8590C.toInt(),
+    "Red" to 0xFFD93025.toInt(),
+    "Rose" to 0xFFD81B60.toInt(),
+    "Violet" to 0xFF7C4DFF.toInt(),
+    "Indigo" to 0xFF3F51B5.toInt(),
+)
 
 /** The lowest drawer background opacity the setting offers, so the drawer stays legible. */
 const val MIN_DRAWER_OPACITY = 40

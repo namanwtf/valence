@@ -41,8 +41,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -96,6 +99,7 @@ import io.github.namanwtf.valence.data.MIN_FOLDER_OPACITY
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.AppFont
 import io.github.namanwtf.valence.data.IconShape
+import io.github.namanwtf.valence.data.ACCENT_PRESETS
 import io.github.namanwtf.valence.data.SearchBarStyle
 import io.github.namanwtf.valence.data.ThemeMode
 import io.github.namanwtf.valence.data.MIN_DRAWER_OPACITY
@@ -234,6 +238,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     look.appFont,
                 ) { font -> update { it.copy(appFont = font) } }
             }
+            row { AccentRow(look.accentColor) { c -> update { it.copy(accentColor = c) } } }
 
             item { Section("Icons") }
             row {
@@ -982,6 +987,45 @@ private fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, current
                 PillChoice(name, selected = current == value, Modifier.weight(1f)) { onChoose(value) }
             }
         }
+    }
+}
+
+/**
+ * The accent colour picker: a "From wallpaper" swatch (the null choice, drawn in the wallpaper's own primary) then the
+ * preset hues. The chosen one wears a ring; each is a radio button for TalkBack, named by its colour.
+ */
+@Composable
+private fun AccentRow(current: Int?, onChoose: (Int?) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text("Accent", style = MaterialTheme.typography.bodyLarge)
+        FlowRow(
+            Modifier.padding(top = 10.dp).fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Swatch("From wallpaper", scheme.primary, selected = current == null) { onChoose(null) }
+            for ((name, argb) in ACCENT_PRESETS) {
+                Swatch(name, Color(argb), selected = current == argb) { onChoose(argb) }
+            }
+        }
+    }
+}
+
+/** One accent swatch: a filled circle, ringed when selected. */
+@Composable
+private fun Swatch(name: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        // the selected swatch gets an outer ring (a gap, then the theme outline) so it reads on any colour
+        if (selected) Box(Modifier.size(48.dp).clip(CircleShape).border(2.dp, scheme.primary, CircleShape))
+        Box(Modifier.size(34.dp).clip(CircleShape).background(color).border(1.dp, scheme.outlineVariant, CircleShape))
     }
 }
 

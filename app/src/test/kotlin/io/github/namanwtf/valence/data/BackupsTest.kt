@@ -16,6 +16,7 @@ class BackupsTest {
     private val look = Look(
         themeMode = ThemeMode.BLACK,
         appFont = AppFont.SYSTEM,
+        accentColor = 0xFF1A73E8.toInt(),
         iconShape = IconShape.CIRCLE,
         themedIcons = true,
         showLabels = false,
@@ -158,6 +159,17 @@ class BackupsTest {
         // older versions still read the old switch and choice from a new backup
         assertEquals(false, Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to GestureAction(GestureAction.Kind.SEARCH)))).swipeDownForNotifications)
         assertEquals("QUICK_SETTINGS", Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to qs))).swipeDown)
+    }
+
+    @Test
+    fun accentColourIsKeptOnRestore() {
+        val blue = 0xFF1A73E8.toInt()
+        // absent (older backup, or "from wallpaper") keeps the current choice
+        assertEquals(blue, Backups.applyTo(Look(accentColor = blue), BackupSettings()).accentColor)
+        assertNull(Backups.applyTo(Look(accentColor = null), BackupSettings()).accentColor)
+        // a stored seed wins
+        assertEquals(blue, Backups.applyTo(Look(), BackupSettings(accentColor = blue)).accentColor)
+        assertEquals(blue, Backups.settingsOf(Look(accentColor = blue)).accentColor)
     }
 
     @Test

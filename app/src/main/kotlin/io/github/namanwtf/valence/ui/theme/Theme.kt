@@ -25,6 +25,8 @@ fun ValenceTheme(look: Look = Look(), content: @Composable () -> Unit) {
         ThemeMode.DARK, ThemeMode.BLACK -> true
     }
     var colors = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    // a chosen accent recolours the accent roles over the wallpaper scheme; the surfaces below still go black in Black mode
+    look.accentColor?.let { colors = Accent.apply(colors, it, dark) }
     if (look.themeMode == ThemeMode.BLACK) {
         // the empty areas go pure black for an OLED screen; cards (surfaceBright) keep their dark tone so they still stand out.
         // surfaceContainer is what paints the app drawer, the Settings page and the dock panel, so it must go black too for
