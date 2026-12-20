@@ -43,6 +43,7 @@ class BackupsTest {
         addNewApps = false,
         dotCount = true,
         dotColor = true,
+        notifPreviews = true,
         folderColumns = 5,
         folderOpacity = 70,
         folderTint = FolderTint.SECONDARY,
@@ -156,6 +157,16 @@ class BackupsTest {
         // older versions still read the old switch and choice from a new backup
         assertEquals(false, Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to GestureAction(GestureAction.Kind.SEARCH)))).swipeDownForNotifications)
         assertEquals("QUICK_SETTINGS", Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to qs))).swipeDown)
+    }
+
+    @Test
+    fun notificationSettingsAreKeptOnRestore() {
+        // a backup from before previews leaves the current choice alone
+        assertEquals(true, Backups.applyTo(Look(notifPreviews = true), BackupSettings()).notifPreviews)
+        assertEquals(false, Backups.applyTo(Look(notifPreviews = false), BackupSettings()).notifPreviews)
+        // one that carries it wins
+        assertEquals(true, Backups.applyTo(Look(), BackupSettings(notifPreviews = true)).notifPreviews)
+        assertEquals(true, Backups.settingsOf(Look(notifPreviews = true)).notifPreviews)
     }
 
     @Test

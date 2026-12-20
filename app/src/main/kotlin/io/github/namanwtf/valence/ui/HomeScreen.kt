@@ -512,6 +512,7 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 dragSource = if (locked) null else DragSource.HomeItem(item.id),
                 shortcuts = rememberShortcutMenu(vm, app),
                 hasNotifications = hasDot(app),
+                notifications = notePreviews(app),
                 menu = {
                     buildList {
                         if (!locked) add(MenuAction("Rename") { vm.startRename(app) })

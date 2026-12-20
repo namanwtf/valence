@@ -167,6 +167,7 @@ fun FolderSheet(
                             dragSource = if (locked) null else DragSource.FolderApp(folder.id, app),
                             shortcuts = rememberShortcutMenu(vm, app),
                             hasNotifications = hasDot(app),
+                            notifications = notePreviews(app),
                             menu = {
                                 buildList {
                                     if (!locked) add(MenuAction("Take out of folder") { vm.takeOutOfFolder(screen, folder.id, app.key) })

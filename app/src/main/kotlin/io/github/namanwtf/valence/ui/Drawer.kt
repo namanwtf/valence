@@ -250,6 +250,7 @@ fun Drawer(
             dragSource = if (look.lockLayout) null else DragSource.DrawerApp(app),
             shortcuts = rememberShortcutMenu(vm, app),
             hasNotifications = hasDot(app),
+            notifications = notePreviews(app),
             menu = {
                 buildList {
                     if (!look.lockLayout) add(MenuAction("Add to home") { vm.addToHome(app) })

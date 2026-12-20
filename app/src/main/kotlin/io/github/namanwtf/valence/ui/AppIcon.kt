@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import io.github.namanwtf.valence.data.AppInfo
 import io.github.namanwtf.valence.dots.DotInfo
 import io.github.namanwtf.valence.dots.Dots
+import io.github.namanwtf.valence.dots.NotePreview
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.data.Look
 import io.github.namanwtf.valence.data.ThemedColors
@@ -111,6 +112,24 @@ fun dotInfo(app: AppInfo): DotInfo? {
     val key = dotKey(app)
     val info by remember(dots, key) { derivedStateOf { dots.value[key] } }
     return info
+}
+
+private val NoNotes: State<Map<String, List<NotePreview>>> = mutableStateOf(emptyMap())
+
+/**
+ * Each app's notification previews ("package#profile serial" → its notifications' title and text), empty unless the user
+ * turned previews on. Like [LocalDots] the state is provided, not the map, so only the menu reading one app's previews
+ * recomposes when its notifications change.
+ */
+val LocalNotes = staticCompositionLocalOf { NoNotes }
+
+/** [app]'s notification previews now, empty when it has none. Recomposes only when its own previews change. */
+@Composable
+fun notePreviews(app: AppInfo): List<NotePreview> {
+    val notes = LocalNotes.current
+    val key = dotKey(app)
+    val list by remember(notes, key) { derivedStateOf { notes.value[key].orEmpty() } }
+    return list
 }
 
 /** Whether any of [apps] (a folder's) has a notification dot now. */

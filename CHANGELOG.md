@@ -15,6 +15,7 @@
 **Notifications**
 - A notification dot can show the count — how many notifications the app has — as a small number (Settings, Notifications). Off by default.
 - A notification dot can take the colour the app set on its notification, instead of the theme's accent (Settings, Notifications). Off by default. As before, Valence learns only which apps have notifications, how many, and that colour — never a title or text, and nothing leaves the phone.
+- An app's long-press menu can show its notifications' title and a short line of text at the top (Settings, Notifications). Off by default; turning it on shows the notifications already there straight away. The previews are kept in memory only while this is on — never written to a file, never logged, and, as Valence has no internet permission, never sent anywhere.
 
 **Home screen**
 - Turn the home search bar off if you prefer (Settings, Layout); the drawer keeps its own search.

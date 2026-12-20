@@ -165,6 +165,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
 
     // the state, not its value: HomeRoot does not read the set, so a new dot recomposes only the icons it changes
     val dots = io.github.namanwtf.valence.dots.Dots.apps.collectAsStateWithLifecycle()
+    // likewise for previews: empty unless the user turned them on, read only by the long-press menu
+    val notes = io.github.namanwtf.valence.dots.Dots.notes.collectAsStateWithLifecycle()
     // dark text and dark status bar icons on a light wallpaper, as on Pixel phones (D33); the drawer follows the theme
     val wallpaperDark = rememberWallpaperWantsDarkText()
     val darkText = wallpaperDark == true
@@ -185,7 +187,7 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
     }
     val folderOrigins = remember { FolderOrigins() }
     CompositionLocalProvider(
-        LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots, LocalFolderOrigins provides folderOrigins,
+        LocalIcons provides icons, LocalDrag provides pick, LocalDots provides dots, LocalNotes provides notes, LocalFolderOrigins provides folderOrigins,
         LocalOnWallpaper provides if (darkText) OnWallpaper.Dark else OnWallpaper.Light,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().followDrags(pick)) {

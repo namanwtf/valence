@@ -503,6 +503,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     if (on && allowed) {
                         Toggle("Show the count", "The dot shows how many notifications the app has, as a small number.", look.dotCount) { v -> update { it.copy(dotCount = v) } }
                         Toggle("Use the app's colour", "The dot takes the colour the app set on its notification, instead of the theme's accent.", look.dotColor) { v -> update { it.copy(dotColor = v) } }
+                        Toggle(
+                            "Show previews in the menu",
+                            "An app's long-press menu shows its notifications' title and text. Kept only in memory, never saved or sent anywhere.",
+                            look.notifPreviews,
+                        ) { v ->
+                            Dots.setPreviewsOn(v)
+                            update { it.copy(notifPreviews = v) }
+                        }
                     }
                 }
             }

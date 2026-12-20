@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.dots.NotePreview
 
 /** One entry of a long-press menu. */
 class MenuAction(val label: String, val run: (bounds: Rect?) -> Unit)
@@ -116,6 +117,8 @@ fun Tile(
     dragSource: DragSource? = null,
     /** The app's shortcuts, read when the menu opens; shown above [menu]'s entries. */
     shortcuts: (suspend () -> List<MenuShortcut>)? = null,
+    /** The app's notification previews, shown at the very top of the menu when the person turned previews on. */
+    notifications: List<NotePreview> = emptyList(),
     /** The app, or an app in the folder, has a notification dot: said after the label, as the dot is not seen. */
     hasNotifications: Boolean = false,
     /** More TalkBack actions on the tile, such as moving it a step (D34). */
@@ -245,6 +248,10 @@ fun Tile(
             val entries = remember { menu() }
             val offered by produceState(emptyList<MenuShortcut>()) { value = shortcuts?.invoke().orEmpty() }
             DropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(20.dp)) {
+                if (notifications.isNotEmpty()) {
+                    for (n in notifications) NotificationPreviewRow(n)
+                    if (offered.isNotEmpty() || entries.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                }
                 for (s in offered) {
                     DropdownMenuItem(
                         text = { Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -271,6 +278,41 @@ fun Tile(
                     })
                 }
             }
+        }
+    }
+}
+
+/**
+ * One notification's preview at the top of a long-press menu: its title in the menu's text style, a line of its text
+ * under it, dimmer. Not an action — it is a plain row, so a tap on it does nothing and leaves the menu open (only a tap
+ * outside dismisses it). The title or the text may be empty; the row is shown only when at least one is not.
+ */
+@Composable
+private fun NotificationPreviewRow(note: NotePreview) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOf(note.title, note.text).filter { it.isNotEmpty() }.joinToString(". ")
+            },
+    ) {
+        if (note.title.isNotEmpty()) {
+            Text(
+                note.title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (note.text.isNotEmpty()) {
+            Text(
+                note.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

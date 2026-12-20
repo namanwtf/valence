@@ -752,3 +752,23 @@ down the notifications, the rest nothing.
 - No colour picker: the tints reuse the scheme's existing accent roles, so this needs no colour-math dependency (the
   build is offline). A free-form accent colour is the separate, later accent-colour change (parity row 79).
 - All four carry in backups with the usual leniency (count Auto / opacity clamped / unknown tint or preview keeps current).
+
+## D45. Notification previews in the long-press menu
+
+- `notifPreviews` (off by default) is a second, deeper opt-in on top of dots: it lets `DotsListener` read a
+  notification's title and a short line of text (`EXTRA_TEXT`, falling back to `EXTRA_BIG_TEXT`), each trimmed and
+  capped at `MAX_PREVIEW_LEN=120`, kept only in memory on the `Dots.notes` flow. With it off, nothing of the content is
+  ever touched — the listener stores `preview = null` — so the privacy-by-default stance of dots is unchanged.
+- The listener reads the choice straight from SharedPreferences on connect, because Android can start the process for
+  the service alone, before any UI (and so before the `Graph` exists). The Settings toggle calls `Dots.setPreviewsOn`
+  directly so a change takes effect at once while the UI is up.
+- Turning previews on re-reads the notifications already showing (via a `rescanForPreviews` hook the listener registers
+  while connected), so an app's current notifications preview straight away, not only ones that arrive later. Turning it
+  off forgets the kept content immediately — the same hook re-reads the listener's store so the title and text are
+  dropped from `byKey` too, not just from the published flow — and stops the listener keeping more. Both the
+  `setPreviewsOn` path and the listener callbacks run on the process's main thread, so they do not race.
+- The menu renders the previews as non-clickable rows at the very top of the existing `DropdownMenu`, above shortcuts
+  and actions, with a divider when anything follows. Title in `labelLarge`, text in `bodySmall`/`onSurfaceVariant`,
+  merged for TalkBack. A folder tile shows none — it stands for no single app.
+- `notifPreviews` carries in backups with the usual leniency (a backup from before it keeps the current choice).
+- Nothing is ever written to disk, logged, or networked (Valence has no INTERNET permission). This closes parity row 23.

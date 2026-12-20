@@ -72,6 +72,8 @@ data class Look(
     val dotCount: Boolean = false,
     /** A notification dot takes the accent colour the app set on its notification, instead of the theme's. */
     val dotColor: Boolean = false,
+    /** An app's long-press menu shows its notifications' title and text at the top. Kept in memory only, never on disk. */
+    val notifPreviews: Boolean = false,
     /** How many columns an open folder shows, or 0 to choose by the screen (3 folded, 4 unfolded). */
     val folderColumns: Int = 0,
     /** The open folder's background opacity, as a percent (MIN_FOLDER_OPACITY..100). */
@@ -131,6 +133,7 @@ class Prefs(private val context: Context) {
         addNewApps = sp.getBoolean("addNewApps", true),
         dotCount = sp.getBoolean("dotCount", false),
         dotColor = sp.getBoolean("dotColor", false),
+        notifPreviews = sp.getBoolean("notifPreviews", false),
         folderColumns = sp.getInt("folderColumns", 0).let { if (it in FOLDER_COLUMNS) it else 0 },
         folderOpacity = sp.getInt("folderOpacity", 100).coerceIn(MIN_FOLDER_OPACITY, 100),
         folderTint = runCatching { FolderTint.valueOf(sp.getString("folderTint", null) ?: "") }.getOrDefault(FolderTint.THEME),
@@ -193,6 +196,7 @@ class Prefs(private val context: Context) {
             .putBoolean("addNewApps", next.addNewApps)
             .putBoolean("dotCount", next.dotCount)
             .putBoolean("dotColor", next.dotColor)
+            .putBoolean("notifPreviews", next.notifPreviews)
             .putInt("folderColumns", next.folderColumns)
             .putInt("folderOpacity", next.folderOpacity)
             .putString("folderTint", next.folderTint.name)
