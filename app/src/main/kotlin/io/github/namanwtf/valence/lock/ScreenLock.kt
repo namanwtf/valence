@@ -5,8 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -20,14 +18,6 @@ import android.view.accessibility.AccessibilityManager
  */
 object ScreenLock {
     fun component(context: Context) = ComponentName(context, LockService::class.java)
-
-    // whether it is on, read once per process and then kept as Settings changes it: the home screen watches this instead
-    // of asking the package manager each time it comes back
-    @Volatile private var state: MutableStateFlow<Boolean>? = null
-
-    /** [isOn], as a flow that follows the setting. */
-    fun onState(context: Context): StateFlow<Boolean> =
-        state ?: synchronized(this) { state ?: MutableStateFlow(isOn(context)).also { state = it } }
 
     /** The person turned double-tap to lock on in Valence (the service's component is enabled). */
     fun isOn(context: Context): Boolean =
@@ -49,7 +39,6 @@ object ScreenLock {
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
-        (onState(context) as MutableStateFlow).value = on
     }
 
     /**
@@ -61,9 +50,6 @@ object ScreenLock {
         val mine = component(context)
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == mine }
     }
-
-    /** Locks the screen; false when the service is not running (not allowed in Android, or turned off). */
-    fun lock(): Boolean = global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
 
     /**
      * One of Android's global actions (lock, recents, screenshot, power menu), as a gesture asks; false when the service is
