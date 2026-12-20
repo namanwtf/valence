@@ -388,8 +388,10 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         DrawerSortRow("A to Z", look.drawerSort == DrawerSort.AZ) { update { it.copy(drawerSort = DrawerSort.AZ) } }
                         DrawerSortRow("Most used", look.drawerSort == DrawerSort.MOST_USED) { update { it.copy(drawerSort = DrawerSort.MOST_USED) } }
                         DrawerSortRow("Newest first", look.drawerSort == DrawerSort.NEWEST) { update { it.copy(drawerSort = DrawerSort.NEWEST) } }
+                        DrawerSortRow("By category", look.drawerSort == DrawerSort.BY_CATEGORY) { update { it.copy(drawerSort = DrawerSort.BY_CATEGORY) } }
                     }
                     if (look.drawerSort == DrawerSort.MOST_USED) Note("Counted on this phone only, and only while suggested apps are on.")
+                    if (look.drawerSort == DrawerSort.BY_CATEGORY) Note("Grouped by the category each app gives itself; apps that give none fall under “Other”.")
                 }
             }
             row {

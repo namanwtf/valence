@@ -118,6 +118,8 @@ fun Drawer(
     backgroundOpacity: Int,
     /** Apps are in A–Z order (so the letter rail means something); false under another sort. */
     alphabetical: Boolean,
+    /** Draw the apps under category headings (Games, Social, …) instead of one flat list. */
+    grouped: Boolean,
     /** The list was pulled down at its top by this many pixels (positive: down). */
     onPull: (Float) -> Unit,
     /** The pull ended with this upward velocity in pixels a second. */
@@ -173,6 +175,10 @@ fun Drawer(
     }
     val letters = remember(browsing) { DrawerRules.letters(browsing.map { it.label }) }
     val rail = !searching && alphabetical && DrawerRules.showRail(browsing.size, columns)
+    // the apps under their category headings, worked out off the tiles; empty unless the drawer is grouped
+    val sections = remember(browsing, grouped) {
+        if (grouped) io.github.namanwtf.valence.core.AppCategories.group(browsing) { it.category } else emptyList()
+    }
     val scope = rememberCoroutineScope()
     // people, when turned on and allowed: read from the phone's contacts as the words change
     val look by vm.prefs.look.collectAsStateWithLifecycle()
@@ -294,8 +300,16 @@ fun Drawer(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-            val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
-            items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found -> AppTile(found.value, found.ranges) }
+            if (grouped && !searching) {
+                // one heading per category, then its apps; a category with no apps is already left out by the grouping
+                for (section in sections) {
+                    item(key = "cat-title:${section.category}", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel(section.label) }
+                    items(section.items, key = { "cat:${section.category}:${it.key}" }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
+                }
+            } else {
+                val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
+                items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found -> AppTile(found.value, found.ranges) }
+            }
             if (searching) {
                 if (results.apps.isEmpty() && sum == null) {
                     item(span = { GridItemSpan(maxLineSpan) }, contentType = 1) {

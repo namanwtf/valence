@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (in development)
+
+**App drawer**
+- Group the drawer by category — Games, Social, Productivity and so on — with a new **By category** order (Settings, App drawer, Order). Each app is placed by the category it gives itself; apps that give none fall under **Other**, shown last. Within each heading the apps stay A to Z.
+
 ## 0.4.0
 
 **Theme**

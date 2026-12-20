@@ -804,3 +804,19 @@ down the notifications, the rest nothing.
   (dark theme) from its tone until it meets AA against the surface. `AccentTest` asserts primary/tertiary-on-surface too.
 - Stored in SharedPreferences as an Int with 0 (transparent) meaning "no accent, follow the wallpaper". In backups it is
   a nullable Int; absent (an older backup, or "from wallpaper") keeps the current choice, like every other field.
+
+## D48 — Drawer: group by category
+
+- A fourth drawer order, **By category** (`DrawerSort.BY_CATEGORY`), groups the app list under headings — Games, Social
+  & communication, Productivity, and so on — closing parity row 60 ("Drawer folders or categories"). Chosen in Settings →
+  App drawer → Order, alongside A to Z / Most used / Newest.
+- The category comes from each app's own `ApplicationInfo.category` (the developer sets it in the manifest); Valence reads
+  it, never guesses. An app that declares none, or a value from a newer Android than we know, falls under **Other**, which
+  is always shown last so a mostly-uncategorised drawer does not open on a wall of "Other".
+- The grouping is a pure function, `AppCategories.group`, in `:core` (no Android), so it is unit-tested without a device
+  (`AppCategoriesTest`): sections follow a fixed order, empty categories drop out, and apps keep their incoming order — the
+  view model hands them over A to Z, so each heading reads A to Z. The Android `CATEGORY_*` codes are repeated as constants
+  in `:core` to keep that module Android-free; they match Android's values, so `AppInfo.category` needs no translation.
+- Under this order the A–Z letter rail is off (it means nothing across categories), the same as under Most used and Newest.
+  Grouping sits only in the drawer's browse list; a search still shows the usual flat, ranked results. `drawerSort` already
+  round-trips in backups by enum name, so the new value needs no backup change.

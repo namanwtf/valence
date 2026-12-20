@@ -126,6 +126,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 shown.sortedByDescending { scores.getValue(it) }
             }
             io.github.namanwtf.valence.data.DrawerSort.NEWEST -> shown.sortedByDescending { it.firstInstall }
+            // grouped by category in the drawer; A–Z here so each category reads alphabetically under its heading
+            io.github.namanwtf.valence.data.DrawerSort.BY_CATEGORY -> shown
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 

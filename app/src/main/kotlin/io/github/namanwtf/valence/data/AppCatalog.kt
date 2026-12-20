@@ -32,6 +32,11 @@ data class AppInfo(
     val androidLabel: String = label,
     /** When the package was first installed on this phone, for the drawer's "newest" order. */
     val firstInstall: Long = activity.firstInstallTime,
+    /**
+     * The category the app declares about itself (Android's `ApplicationInfo.category`: games, social, and so on), or
+     * [io.github.namanwtf.valence.core.AppCategories.OTHER] when it declares none. Used only to group the drawer by category.
+     */
+    val category: Int = activity.applicationInfo?.category ?: io.github.namanwtf.valence.core.AppCategories.OTHER,
 ) {
     val component: ComponentName get() = activity.componentName
 }

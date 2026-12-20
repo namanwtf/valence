@@ -235,7 +235,7 @@ fun cleanAppName(name: String): String {
 }
 
 /** The order the drawer lists its apps in. */
-enum class DrawerSort { AZ, MOST_USED, NEWEST }
+enum class DrawerSort { AZ, MOST_USED, NEWEST, BY_CATEGORY }
 
 /** Whether the app follows the system theme, or is forced light, dark, or black (a true-black dark, for OLED screens). */
 enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }

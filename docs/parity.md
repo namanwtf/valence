@@ -57,7 +57,7 @@ instead.
 | Work tab, pause work apps | yes | yes | done |
 | Private space (Android 15) | yes | yes | **gap** |
 | Hidden apps | yes | no | done |
-| Drawer folders or categories | yes | no | **gap** |
+| Drawer folders or categories | yes | no | done (group the drawer by app category) |
 | Sort: A to Z, most used, newest | yes | no | done |
 | Drawer columns | yes | no | done |
 | Drawer background opacity | yes | no | done |
