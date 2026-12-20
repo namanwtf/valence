@@ -38,6 +38,8 @@ data class Look(
     val searchAtBottom: Boolean = false,
     /** The search bar on the home screen. Off hides it (the drawer still has its own search). */
     val searchBar: Boolean = true,
+    /** The look of the home search bar: a filled pill, a filled rounded rectangle, or a thin outline. */
+    val searchStyle: SearchBarStyle = SearchBarStyle.PILL,
     /** Hide the status bar while the home screen is shown (it slides back on a swipe down). */
     val hideStatusBar: Boolean = false,
     /** A rounded panel behind the dock. */
@@ -116,6 +118,7 @@ class Prefs(private val context: Context) {
         gestures = readGestures(),
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
         searchBar = sp.getBoolean("searchBar", true),
+        searchStyle = runCatching { SearchBarStyle.valueOf(sp.getString("searchStyle", null) ?: "") }.getOrDefault(SearchBarStyle.PILL),
         hideStatusBar = sp.getBoolean("hideStatusBar", false),
         dockBackground = sp.getBoolean("dockBackground", false),
         dockOpacity = sp.getInt("dockOpacity", 60).coerceIn(0, 100),
@@ -179,6 +182,7 @@ class Prefs(private val context: Context) {
             .apply { for (g in Gesture.entries) putString("gesture." + g.key, next.action(g).encode()) }
             .putBoolean("searchAtBottom", next.searchAtBottom)
             .putBoolean("searchBar", next.searchBar)
+            .putString("searchStyle", next.searchStyle.name)
             .putBoolean("hideStatusBar", next.hideStatusBar)
             .putBoolean("dockBackground", next.dockBackground)
             .putInt("dockOpacity", next.dockOpacity)
@@ -233,6 +237,12 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }
 
 /** The app's typeface: Valence's bundled DM Sans, or the phone's own system font. */
 enum class AppFont { DM_SANS, SYSTEM }
+
+/**
+ * The look of the home search bar: a filled pill (the default), a filled rounded rectangle, or a transparent bar with a
+ * thin outline. Only its shape and fill change — it searches the same.
+ */
+enum class SearchBarStyle { PILL, RECTANGLE, OUTLINE }
 
 /** The lowest drawer background opacity the setting offers, so the drawer stays legible. */
 const val MIN_DRAWER_OPACITY = 40

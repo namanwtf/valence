@@ -772,3 +772,13 @@ down the notifications, the rest nothing.
   merged for TalkBack. A folder tile shows none — it stands for no single app.
 - `notifPreviews` carries in backups with the usual leniency (a backup from before it keeps the current choice).
 - Nothing is ever written to disk, logged, or networked (Valence has no INTERNET permission). This closes parity row 23.
+
+## D46. Search bar style
+
+- `searchStyle` (`SearchBarStyle.PILL` default, `RECTANGLE`, `OUTLINE`) chooses the home search bar's look, closing the
+  alternate-styles half of parity row 30 (hiding was already done). PILL keeps the filled, fully-round bar; RECTANGLE is
+  the same fill with 16dp corners; OUTLINE is transparent with a 1dp `outline` border and the round shape.
+- Only the container's shape and fill change — the icon, hint text and Atom sparkle, the tap-to-open and long-press-Ask-
+  Atom behaviour, and the search itself are untouched. The choice shows in Settings → Layout only while the search bar is
+  on.
+- Carries in backups with the usual leniency (an older backup, or an unknown style name, keeps the current choice).

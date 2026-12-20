@@ -7,6 +7,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.onLongClick
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -229,7 +230,8 @@ fun HomeScreen(
             onTap = { vm.openDrawer(focusSearch = true) },
             // Atom, when it is installed: the sparkle at the end, or a long press anywhere on the bar
             onAtom = atom?.let { pkg -> { Atom.open(context, pkg) } },
-            m.padding(horizontal = 16.dp),
+            style = look.searchStyle,
+            modifier = m.padding(horizontal = 16.dp),
         ) }
     val dockRow = @Composable { m: Modifier ->
         if (panes.split.sideBySide && layout.dockSlots >= 2) {
@@ -596,13 +598,19 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchPill(onTap: () -> Unit, onAtom: (() -> Unit)?, modifier: Modifier) {
+private fun SearchPill(onTap: () -> Unit, onAtom: (() -> Unit)?, style: io.github.namanwtf.valence.data.SearchBarStyle, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
+    // the pill is fully round; the rectangle is softly rounded; the outline is round but transparent with a thin border
+    val shape = when (style) {
+        io.github.namanwtf.valence.data.SearchBarStyle.RECTANGLE -> RoundedCornerShape(16.dp)
+        else -> CircleShape
+    }
+    val outline = style == io.github.namanwtf.valence.data.SearchBarStyle.OUTLINE
     Row(
         modifier
             .height(56.dp)
-            .clip(CircleShape)
-            .background(scheme.surfaceContainerHigh.copy(alpha = 0.92f))
+            .clip(shape)
+            .then(if (outline) Modifier.border(1.dp, scheme.outline, shape) else Modifier.background(scheme.surfaceContainerHigh.copy(alpha = 0.92f)))
             .combinedClickable(onClick = onTap, onLongClick = onAtom, onLongClickLabel = onAtom?.let { "Ask Atom" })
             .semantics { contentDescription = "Open search" }
             .padding(start = 20.dp, end = 4.dp),

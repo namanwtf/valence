@@ -40,6 +40,7 @@ class BackupsTest {
         drawerOpacity = 60,
         lockLayout = true,
         wallpaperScroll = false,
+        searchStyle = SearchBarStyle.OUTLINE,
         addNewApps = false,
         dotCount = true,
         dotColor = true,
@@ -157,6 +158,15 @@ class BackupsTest {
         // older versions still read the old switch and choice from a new backup
         assertEquals(false, Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to GestureAction(GestureAction.Kind.SEARCH)))).swipeDownForNotifications)
         assertEquals("QUICK_SETTINGS", Backups.settingsOf(Look(gestures = mapOf(Gesture.SWIPE_DOWN to qs))).swipeDown)
+    }
+
+    @Test
+    fun searchBarStyleIsKeptOnRestore() {
+        // a backup from before the style keeps the current choice; an unknown name is ignored
+        assertEquals(SearchBarStyle.OUTLINE, Backups.applyTo(Look(searchStyle = SearchBarStyle.OUTLINE), BackupSettings()).searchStyle)
+        assertEquals(SearchBarStyle.RECTANGLE, Backups.applyTo(Look(), BackupSettings(searchStyle = "RECTANGLE")).searchStyle)
+        assertEquals(SearchBarStyle.PILL, Backups.applyTo(Look(), BackupSettings(searchStyle = "NONSENSE")).searchStyle)
+        assertEquals("OUTLINE", Backups.settingsOf(Look(searchStyle = SearchBarStyle.OUTLINE)).searchStyle)
     }
 
     @Test

@@ -96,6 +96,7 @@ import io.github.namanwtf.valence.data.MIN_FOLDER_OPACITY
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.AppFont
 import io.github.namanwtf.valence.data.IconShape
+import io.github.namanwtf.valence.data.SearchBarStyle
 import io.github.namanwtf.valence.data.ThemeMode
 import io.github.namanwtf.valence.data.MIN_DRAWER_OPACITY
 import io.github.namanwtf.valence.data.SwipeDown
@@ -327,8 +328,21 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             row {
-                Toggle("Search bar", "The search bar on the home screen. Off, the drawer still has its own search.", look.searchBar) { v ->
-                    update { it.copy(searchBar = v) }
+                Column {
+                    Toggle("Search bar", "The search bar on the home screen. Off, the drawer still has its own search.", look.searchBar) { v ->
+                        update { it.copy(searchBar = v) }
+                    }
+                    if (look.searchBar) {
+                        ChoiceRow(
+                            "Style",
+                            listOf(
+                                SearchBarStyle.PILL to "Pill",
+                                SearchBarStyle.RECTANGLE to "Rectangle",
+                                SearchBarStyle.OUTLINE to "Outline",
+                            ),
+                            look.searchStyle,
+                        ) { s -> update { it.copy(searchStyle = s) } }
+                    }
                 }
             }
             row {

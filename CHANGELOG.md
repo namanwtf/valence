@@ -19,6 +19,7 @@
 
 **Home screen**
 - Turn the home search bar off if you prefer (Settings, Layout); the drawer keeps its own search.
+- Choose the search bar's style: a filled pill, a filled rounded rectangle, or a thin transparent outline (Settings, Layout).
 - Hide the status bar to give the home screen the whole display (Settings, Layout); a swipe down slides it back.
 - Add a rounded background panel behind the dock, at an opacity you choose (Settings, Layout). Off by default.
 
