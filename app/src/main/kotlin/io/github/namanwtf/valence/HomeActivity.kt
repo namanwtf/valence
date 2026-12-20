@@ -62,15 +62,15 @@ class HomeActivity : ComponentActivity() {
         }
         lifecycleScope.launch { vm.widgetSteps.collect(::take) }
         setContent {
-            ValenceTheme {
+            val look by vm.prefs.look.collectAsStateWithLifecycle()
+            ValenceTheme(look) {
                 // hide or show the status bar to match the setting; a swipe down still slides it back briefly
-                val hideBar by vm.prefs.look.collectAsStateWithLifecycle()
                 val view = androidx.compose.ui.platform.LocalView.current
-                androidx.compose.runtime.LaunchedEffect(hideBar.hideStatusBar) {
+                androidx.compose.runtime.LaunchedEffect(look.hideStatusBar) {
                     val bars = androidx.core.view.WindowInsetsCompat.Type.statusBars()
                     val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
                     controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    if (hideBar.hideStatusBar) controller.hide(bars) else controller.show(bars)
+                    if (look.hideStatusBar) controller.hide(bars) else controller.show(bars)
                 }
                 HomeRoot(vm, fold = fold.value, isDefaultHome = isDefault.value, onMakeDefault = ::askToBeDefaultHome)
             }

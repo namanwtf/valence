@@ -52,3 +52,24 @@ val ValenceTypography = Typography(
     labelMedium = base.labelMedium.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
     labelSmall = base.labelSmall.copy(fontFamily = ValenceFonts.Text, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
 )
+
+/** The same type scale, in the phone's own system font: Valence's sizes, weights and spacing, with the default family. */
+private fun androidx.compose.ui.text.TextStyle.systemFamily() = copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Default)
+
+val SystemTypography = Typography(
+    displayLarge = ValenceTypography.displayLarge.systemFamily(),
+    displayMedium = ValenceTypography.displayMedium.systemFamily(),
+    displaySmall = ValenceTypography.displaySmall.systemFamily(),
+    headlineLarge = ValenceTypography.headlineLarge.systemFamily(),
+    headlineMedium = ValenceTypography.headlineMedium.systemFamily(),
+    headlineSmall = ValenceTypography.headlineSmall.systemFamily(),
+    titleLarge = ValenceTypography.titleLarge.systemFamily(),
+    titleMedium = ValenceTypography.titleMedium.systemFamily(),
+    titleSmall = ValenceTypography.titleSmall.systemFamily(),
+    bodyLarge = ValenceTypography.bodyLarge.systemFamily(),
+    bodyMedium = ValenceTypography.bodyMedium.systemFamily(),
+    bodySmall = ValenceTypography.bodySmall.systemFamily(),
+    labelLarge = ValenceTypography.labelLarge.systemFamily(),
+    labelMedium = ValenceTypography.labelMedium.systemFamily(),
+    labelSmall = ValenceTypography.labelSmall.systemFamily(),
+)

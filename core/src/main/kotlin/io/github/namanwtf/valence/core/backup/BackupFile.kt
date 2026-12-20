@@ -24,6 +24,8 @@ import java.util.UUID
  */
 @Serializable
 data class BackupSettings(
+    val themeMode: String? = null,
+    val appFont: String? = null,
     val iconShape: String? = null,
     val themedIcons: Boolean? = null,
     val showLabels: Boolean? = null,
@@ -154,6 +156,8 @@ object BackupFile {
         fun bool(name: String) = field(name) { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.booleanOrNull }
         fun string(name: String) = field(name) { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         return BackupSettings(
+            themeMode = string("themeMode"),
+            appFont = string("appFont"),
             iconShape = string("iconShape"),
             themedIcons = bool("themedIcons"),
             showLabels = bool("showLabels"),

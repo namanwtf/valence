@@ -90,7 +90,9 @@ import io.github.namanwtf.valence.data.Backups
 import io.github.namanwtf.valence.data.DRAWER_COLUMNS
 import io.github.namanwtf.valence.data.DrawerSort
 import io.github.namanwtf.valence.data.IconPackInfo
+import io.github.namanwtf.valence.data.AppFont
 import io.github.namanwtf.valence.data.IconShape
+import io.github.namanwtf.valence.data.ThemeMode
 import io.github.namanwtf.valence.data.MIN_DRAWER_OPACITY
 import io.github.namanwtf.valence.data.SwipeDown
 import androidx.compose.foundation.layout.FlowRow
@@ -115,7 +117,10 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { ValenceTheme { SettingsScreen(onBack = ::finish) } }
+        setContent {
+            val look by graph.prefs.look.collectAsStateWithLifecycle()
+            ValenceTheme(look) { SettingsScreen(onBack = ::finish) }
+        }
     }
 }
 
@@ -204,7 +209,28 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 bottom = padding.calculateBottomPadding() + 24.dp,
             ),
         ) {
-            item { Section("Icons", first = true) }
+            item { Section("Theme", first = true) }
+            row {
+                ChoiceRow(
+                    "Colours",
+                    listOf(
+                        ThemeMode.SYSTEM to "System",
+                        ThemeMode.LIGHT to "Light",
+                        ThemeMode.DARK to "Dark",
+                        ThemeMode.BLACK to "Black",
+                    ),
+                    look.themeMode,
+                ) { mode -> update { it.copy(themeMode = mode) } }
+            }
+            row {
+                ChoiceRow(
+                    "Font",
+                    listOf(AppFont.DM_SANS to "Valence", AppFont.SYSTEM to "Phone's"),
+                    look.appFont,
+                ) { font -> update { it.copy(appFont = font) } }
+            }
+
+            item { Section("Icons") }
             row {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text("Shape", style = MaterialTheme.typography.bodyLarge)
@@ -841,6 +867,41 @@ private fun ShapeChoice(shape: IconShape, name: String, selected: Boolean, modif
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
         )
+    }
+}
+
+/** A text pill in a one-of-several choice row, chosen like a radio button. */
+@Composable
+private fun PillChoice(name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) scheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A labelled row of text pills for a small enum choice. */
+@Composable
+private fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, current: T, onChoose: (T) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((value, name) in options) {
+                PillChoice(name, selected = current == value, Modifier.weight(1f)) { onChoose(value) }
+            }
+        }
     }
 }
 

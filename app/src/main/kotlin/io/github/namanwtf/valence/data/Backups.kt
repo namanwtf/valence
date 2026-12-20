@@ -32,6 +32,8 @@ object Backups {
 
     /** The settings a backup carries. Test-build and first-run flags (sample cards, the compatibility report) stay out. */
     fun settingsOf(look: Look) = BackupSettings(
+        themeMode = look.themeMode.name,
+        appFont = look.appFont.name,
         iconShape = look.iconShape.name,
         themedIcons = look.themedIcons,
         showLabels = look.showLabels,
@@ -71,6 +73,8 @@ object Backups {
      * current value.
      */
     fun applyTo(look: Look, s: BackupSettings) = look.copy(
+        themeMode = s.themeMode?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: look.themeMode,
+        appFont = s.appFont?.let { name -> AppFont.entries.firstOrNull { it.name == name } } ?: look.appFont,
         iconShape = s.iconShape?.let { name -> IconShape.entries.firstOrNull { it.name == name } } ?: look.iconShape,
         themedIcons = s.themedIcons ?: look.themedIcons,
         showLabels = s.showLabels ?: look.showLabels,

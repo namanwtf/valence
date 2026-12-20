@@ -69,8 +69,9 @@ class PinActivity : ComponentActivity() {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(shortcut.`package`, 0)).toString()
         }.getOrNull()
 
+        val look = graph.prefs.look.value
         setContent {
-            ValenceTheme {
+            ValenceTheme(look) {
                 val px = with(LocalDensity.current) { 56.dp.roundToPx() }
                 val icon: ImageBitmap? by produceState<ImageBitmap?>(null) {
                     value = withContext(Dispatchers.Default) {

@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** How the home screen looks and behaves. Everything defaults to quiet: no badges, no new icons added by themselves. */
 data class Look(
+    /** Light, dark, black or following the system. */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** The app's typeface. */
+    val appFont: AppFont = AppFont.DM_SANS,
     val iconShape: IconShape = IconShape.SYSTEM,
     val themedIcons: Boolean = false,
     /** Labels under the icons on the home screen. */
@@ -81,6 +85,8 @@ class Prefs(private val context: Context) {
     val look: StateFlow<Look> = _look
 
     private fun read() = Look(
+        themeMode = runCatching { ThemeMode.valueOf(sp.getString("themeMode", null) ?: "") }.getOrDefault(ThemeMode.SYSTEM),
+        appFont = runCatching { AppFont.valueOf(sp.getString("appFont", null) ?: "") }.getOrDefault(AppFont.DM_SANS),
         iconShape = runCatching { IconShape.valueOf(sp.getString("iconShape", null) ?: "") }.getOrDefault(IconShape.SYSTEM),
         themedIcons = sp.getBoolean("themedIcons", false),
         showLabels = sp.getBoolean("showLabels", true),
@@ -135,6 +141,8 @@ class Prefs(private val context: Context) {
         // the lock service runs only while some gesture needs it: turned on, Android asks the person to allow it once
         if (next.gesturesNeedService != before.gesturesNeedService) io.github.namanwtf.valence.lock.ScreenLock.setOn(context, next.gesturesNeedService)
         sp.edit()
+            .putString("themeMode", next.themeMode.name)
+            .putString("appFont", next.appFont.name)
             .putString("iconShape", next.iconShape.name)
             .putBoolean("themedIcons", next.themedIcons)
             .putBoolean("showLabels", next.showLabels)
@@ -191,6 +199,12 @@ fun cleanAppName(name: String): String {
 
 /** The order the drawer lists its apps in. */
 enum class DrawerSort { AZ, MOST_USED, NEWEST }
+
+/** Whether the app follows the system theme, or is forced light, dark, or black (a true-black dark, for OLED screens). */
+enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }
+
+/** The app's typeface: Valence's bundled DM Sans, or the phone's own system font. */
+enum class AppFont { DM_SANS, SYSTEM }
 
 /** The lowest drawer background opacity the setting offers, so the drawer stays legible. */
 const val MIN_DRAWER_OPACITY = 40

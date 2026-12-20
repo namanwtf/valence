@@ -2,6 +2,10 @@
 
 ## 0.4.0 (in development)
 
+**Theme**
+- Choose the launcher's colours: follow the system, or force light, dark, or a true-black dark for OLED screens (Settings, Theme).
+- Choose the font: Valence's own (DM Sans) or your phone's (Settings, Theme).
+
 **Home screen**
 - Turn the home search bar off if you prefer (Settings, Layout); the drawer keeps its own search.
 - Hide the status bar to give the home screen the whole display (Settings, Layout); a swipe down slides it back.

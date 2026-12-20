@@ -94,8 +94,9 @@ class WidgetPinActivity : ComponentActivity() {
         if (pending != null) return
 
 
+        val look = graph.prefs.look.value
         setContent {
-            ValenceTheme {
+            ValenceTheme(look) {
                 val density = resources.displayMetrics.densityDpi
                 // the widget's name and its app's: another app's resources, read off the main thread
                 val names by produceState<Pair<String, String?>>("" to null) {

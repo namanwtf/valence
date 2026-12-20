@@ -707,3 +707,18 @@ down the notifications, the rest nothing.
   becomes zero when hidden, so content fills the space with no further change.
 - The dock can have a rounded background panel (`dockBackground`, default off, as on Pixel) at a chosen opacity
   (`dockOpacity`, 0–100, default 60). In the split dock each half draws its own panel. All four settings carry in backups.
+
+## D42. Theme: colours mode and font
+
+- `themeMode` (SYSTEM default, LIGHT, DARK, BLACK) drives `ValenceTheme`: SYSTEM follows the OS, LIGHT and DARK force a
+  scheme, and BLACK is DARK with background/surface/surfaceDim/surfaceContainerLowest forced to true black for OLED
+  screens (onBackground kept legible). The blacked tokens are the ones that paint the large "empty" areas: background and
+  surface, plus `surfaceContainer`, which is what the app drawer, the Settings page and the dock panel use — so Black
+  actually looks black on the surfaces a user sees most, not only in theory. Cards (`surfaceBright`) keep their dark tone
+  so they still stand out. Dynamic (wallpaper) colour still seeds the scheme on Android 12+, so BLACK only overrides those
+  surfaces, not the accent — custom accent stays a separate, later gap (parity row 79).
+- `appFont` (DM_SANS default, SYSTEM) chooses the typography: `ValenceTypography` (DM Sans) or `SystemTypography`, the
+  same styles remapped to `FontFamily.Default` so sizes, weights and spacing are unchanged — only the family differs.
+- `ValenceTheme` now takes a `Look` and is fed the live look in every activity that themes (Home, Settings, and the two
+  transient pin dialogs via a snapshot); design-shot tests keep the default `Look()`.
+- Both carry in backups with the usual leniency: an unknown mode or font name keeps the phone's current value.

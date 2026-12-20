@@ -14,6 +14,8 @@ import kotlin.test.assertNull
 
 class BackupsTest {
     private val look = Look(
+        themeMode = ThemeMode.BLACK,
+        appFont = AppFont.SYSTEM,
         iconShape = IconShape.CIRCLE,
         themedIcons = true,
         showLabels = false,
@@ -61,6 +63,15 @@ class BackupsTest {
         assertEquals(DrawerSort.MOST_USED, Backups.applyTo(Look(drawerSort = DrawerSort.MOST_USED), odd).drawerSort)
         assertEquals(100, Backups.applyTo(Look(), odd).drawerOpacity)
         assertEquals(DrawerSort.NEWEST, Backups.applyTo(Look(), BackupSettings(drawerSort = "NEWEST")).drawerSort)
+    }
+
+    @Test fun themeAndFontAreCheckedOnRestore() {
+        // a mode or font this version does not know keeps the phone's current one
+        val odd = BackupSettings(themeMode = "NEON", appFont = "COMIC")
+        assertEquals(ThemeMode.DARK, Backups.applyTo(Look(themeMode = ThemeMode.DARK), odd).themeMode)
+        assertEquals(AppFont.SYSTEM, Backups.applyTo(Look(appFont = AppFont.SYSTEM), odd).appFont)
+        assertEquals(ThemeMode.BLACK, Backups.applyTo(Look(), BackupSettings(themeMode = "BLACK")).themeMode)
+        assertEquals(AppFont.SYSTEM, Backups.applyTo(Look(), BackupSettings(appFont = "SYSTEM")).appFont)
     }
 
     @Test fun drawerColumnsOutOfRangeMeanAuto() {

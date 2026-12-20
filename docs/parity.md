@@ -75,9 +75,9 @@ instead.
 
 | Feature | Lawnchair | Pixel | Valence |
 |---|---|---|---|
-| Theme: system, light, dark, black | yes | system | **gap** |
+| Theme: system, light, dark, black | yes | system | done |
 | Accent colour: wallpaper, system, custom | yes | wallpaper | wallpaper only: **gap** |
-| Font | yes | Google Sans | DM Sans only: **gap** |
+| Font | yes | Google Sans | done (Valence or phone's) |
 | Motion: folder open, drop, predictive back | partial | yes | done |
 | Motion: pages, drawer icons, app open from its icon | partial | yes | **gap** |
 
