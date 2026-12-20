@@ -19,7 +19,7 @@ instead.
 | Labels on or off (home, dock, drawer separately) | yes | no | done |
 | Icon shape, themed icons, icon packs, per-app icon | yes | shape, themed | done |
 | Notification dots | yes | yes | done |
-| Dot with a count, dot colour | yes | no | **gap** |
+| Dot with a count, dot colour | yes | no | done (both opt-in) |
 | Notification previews in the long-press menu | no | yes | **gap** |
 | App shortcuts, pinned shortcuts | yes | yes | done |
 | Widgets: picker with search, resize, survive folds | yes | yes | done |

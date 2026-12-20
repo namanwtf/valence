@@ -459,6 +459,10 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                     if (!on && allowed) Action("Remove access in Android", "Opens Android's page for Valence's notification access") { openDotsSettings(context) }
+                    if (on && allowed) {
+                        Toggle("Show the count", "The dot shows how many notifications the app has, as a small number.", look.dotCount) { v -> update { it.copy(dotCount = v) } }
+                        Toggle("Use the app's colour", "The dot takes the colour the app set on its notification, instead of the theme's accent.", look.dotColor) { v -> update { it.copy(dotColor = v) } }
+                    }
                 }
             }
 

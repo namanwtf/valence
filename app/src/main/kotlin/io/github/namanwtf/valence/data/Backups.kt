@@ -63,6 +63,8 @@ object Backups {
         lockLayout = look.lockLayout,
         wallpaperScroll = look.wallpaperScroll,
         addNewApps = look.addNewApps,
+        dotCount = look.dotCount,
+        dotColor = look.dotColor,
         // always written, empty too: restoring a backup without renames clears the phone's
         appNames = look.appNames,
         iconChoices = look.iconChoices,
@@ -114,6 +116,8 @@ object Backups {
         lockLayout = s.lockLayout ?: look.lockLayout,
         wallpaperScroll = s.wallpaperScroll ?: look.wallpaperScroll,
         addNewApps = s.addNewApps ?: look.addNewApps,
+        dotCount = s.dotCount ?: look.dotCount,
+        dotColor = s.dotColor ?: look.dotColor,
         appNames = s.appNames?.asSequence()
             ?.filter { (k, v) -> k.isNotEmpty() && k.length <= 1024 && v.isNotBlank() && '\u001F' !in v && '\u001F' !in k }
             ?.take(MAX_HIDDEN)?.associate { (k, v) -> k to cleanAppName(v) }?.filterValues { it.isNotEmpty() } ?: look.appNames,

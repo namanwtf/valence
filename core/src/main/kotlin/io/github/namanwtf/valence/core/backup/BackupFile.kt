@@ -57,6 +57,8 @@ data class BackupSettings(
     val lockLayout: Boolean? = null,
     val wallpaperScroll: Boolean? = null,
     val addNewApps: Boolean? = null,
+    val dotCount: Boolean? = null,
+    val dotColor: Boolean? = null,
     val appNames: Map<String, String>? = null,
     /** App key to `pack/drawable`, the icons chosen for single apps; checked by the app as it is restored. */
     val iconChoices: Map<String, String>? = null,
@@ -186,6 +188,8 @@ object BackupFile {
             lockLayout = bool("lockLayout"),
             wallpaperScroll = bool("wallpaperScroll"),
             addNewApps = bool("addNewApps"),
+            dotCount = bool("dotCount"),
+            dotColor = bool("dotColor"),
             appNames = field("appNames") { el -> stringMap(el) },
             iconChoices = field("iconChoices") { el -> stringMap(el) },
             gestures = field("gestures") { el -> stringMap(el) },

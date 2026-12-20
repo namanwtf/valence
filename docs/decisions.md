@@ -722,3 +722,18 @@ down the notifications, the rest nothing.
 - `ValenceTheme` now takes a `Look` and is fed the live look in every activity that themes (Home, Settings, and the two
   transient pin dialogs via a snapshot); design-shot tests keep the default `Look()`.
 - Both carry in backups with the usual leniency: an unknown mode or font name keeps the phone's current value.
+
+## D43. Notification dots: count and colour
+
+- The dots pipeline now carries, per app, a `DotInfo(count, color)`: how many badge-able notifications the app has, and
+  the accent colour the app set on one of them (ARGB, or null). `Dots.apps` is a `Map<String, DotInfo>` instead of a set;
+  `LocalDots` and the lookups (`hasDot`, new `dotInfo`, `anyHasDot`) follow.
+- The listener reads the notification's `color` (a display hint the app chose, not its title or text) and counts keys per
+  app. The privacy posture is unchanged in substance — no title, no text, nothing persisted or logged, nothing leaves the
+  phone — and the listener's and `Dots`' doc comments now say colour and count are kept too.
+- Two opt-in settings, both default off so the plain tertiary dot stays the default (as on Pixel): `dotCount` shows the
+  number (the dot grows into a small pill, "9+" past nine, height matched to the plain dot so rows do not shift), and
+  `dotColor` paints the dot in the app's colour when it set one. The count text colour flips black/white by the fill's
+  luminance. A folder's aggregate dot stays a plain dot — it stands for no single app — by passing `DotInfo(1, null)`.
+- Both settings carry in backups with the usual leniency. Notification previews in the long-press menu (parity row 23)
+  are a separate, later PR: showing them means reading a notification's title and text, a larger privacy step.

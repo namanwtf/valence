@@ -41,6 +41,8 @@ class BackupsTest {
         lockLayout = true,
         wallpaperScroll = false,
         addNewApps = false,
+        dotCount = true,
+        dotColor = true,
         appNames = mapOf("com.a/.Main#0" to "Mail", "com.b/.Main#10" to "Work chat"),
         iconChoices = mapOf("com.a/.Main#0" to "com.example.pack/mail_alt"),
         demoCards = true,

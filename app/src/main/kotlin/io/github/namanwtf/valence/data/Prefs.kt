@@ -68,6 +68,10 @@ data class Look(
     val wallpaperScroll: Boolean = true,
     /** An app installed from now on gets an icon on the home screen, as on Pixel phones. */
     val addNewApps: Boolean = true,
+    /** A notification dot shows how many notifications the app has, not just that it has some. */
+    val dotCount: Boolean = false,
+    /** A notification dot takes the accent colour the app set on its notification, instead of the theme's. */
+    val dotColor: Boolean = false,
     /** The first-run compatibility report was shown. */
     val compatSeen: Boolean = false,
 )
@@ -117,6 +121,8 @@ class Prefs(private val context: Context) {
         lockLayout = sp.getBoolean("lockLayout", false),
         wallpaperScroll = sp.getBoolean("wallpaperScroll", true),
         addNewApps = sp.getBoolean("addNewApps", true),
+        dotCount = sp.getBoolean("dotCount", false),
+        dotColor = sp.getBoolean("dotColor", false),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
@@ -173,6 +179,8 @@ class Prefs(private val context: Context) {
             .putBoolean("lockLayout", next.lockLayout)
             .putBoolean("wallpaperScroll", next.wallpaperScroll)
             .putBoolean("addNewApps", next.addNewApps)
+            .putBoolean("dotCount", next.dotCount)
+            .putBoolean("dotColor", next.dotColor)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next

@@ -6,6 +6,10 @@
 - Choose the launcher's colours: follow the system, or force light, dark, or a true-black dark for OLED screens (Settings, Theme).
 - Choose the font: Valence's own (DM Sans) or your phone's (Settings, Theme).
 
+**Notifications**
+- A notification dot can show the count — how many notifications the app has — as a small number (Settings, Notifications). Off by default.
+- A notification dot can take the colour the app set on its notification, instead of the theme's accent (Settings, Notifications). Off by default. As before, Valence learns only which apps have notifications, how many, and that colour — never a title or text, and nothing leaves the phone.
+
 **Home screen**
 - Turn the home search bar off if you prefer (Settings, Layout); the drawer keeps its own search.
 - Hide the status bar to give the home screen the whole display (Settings, Layout); a swipe down slides it back.

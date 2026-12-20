@@ -549,7 +549,8 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 // its whole box, even while a page half scrolled away clips part of it
                 Box(Modifier.size(base).onGloballyPositioned { origins[item.id] = it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }.settles(item.id)) {
                     FolderFace(inside, base)
-                    if (folderDot) NotificationDot(Modifier.align(Alignment.TopEnd), base)
+                    // a folder shows a plain dot (no count or one app's colour): which app would it stand for?
+                    if (folderDot) NotificationDot(io.github.namanwtf.valence.dots.DotInfo(1, null), Modifier.align(Alignment.TopEnd), base)
                 }
             }
         }

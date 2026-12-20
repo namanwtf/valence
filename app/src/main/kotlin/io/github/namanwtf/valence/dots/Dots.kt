@@ -10,20 +10,28 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Notification dots: which apps have a notification that may show a dot. Off until the user turns it on in Valence's
- * settings and then allows it in Android's; turning it off in Valence disables the listener, so Android stops it.
+ * What a dot shows for one app: how many notifications it has that may show a dot, and the accent colour the app set on
+ * them (ARGB), or null when none set one. The count is always at least 1 for an app that has a dot.
+ */
+data class DotInfo(val count: Int, val color: Int?)
+
+/**
+ * Notification dots: which apps have a notification that may show a dot, how many, and the colour each chose. Off until
+ * the user turns it on in Valence's settings and then allows it in Android's; turning it off in Valence disables the
+ * listener, so Android stops it.
  *
- * Only the app and the profile of each notification are kept, in memory, never its content, never written anywhere.
+ * Only the app and profile of each notification are kept, with how many there are and the accent colour the app put on
+ * them — never its title or text, never written anywhere, never logged.
  */
 object Dots {
-    private val _apps = MutableStateFlow<Set<String>>(emptySet())
+    private val _apps = MutableStateFlow<Map<String, DotInfo>>(emptyMap())
 
-    /** "package#profile serial" of each app with a dot. */
-    val apps: StateFlow<Set<String>> = _apps
+    /** "package#profile serial" → what its dot shows, for each app with a dot. */
+    val apps: StateFlow<Map<String, DotInfo>> = _apps
 
     fun keyOf(packageName: String, userSerial: Long) = "$packageName#$userSerial"
 
-    internal fun publish(apps: Set<String>) {
+    internal fun publish(apps: Map<String, DotInfo>) {
         _apps.value = apps
     }
 
@@ -53,7 +61,7 @@ object Dots {
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
-        if (!on) publish(emptySet())
+        if (!on) publish(emptyMap())
     }
 
     /** Android's page where the user allows (or stops) Valence's access, for this listener only. */

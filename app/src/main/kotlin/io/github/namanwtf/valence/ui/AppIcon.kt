@@ -5,6 +5,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -19,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.namanwtf.valence.data.AppInfo
+import io.github.namanwtf.valence.dots.DotInfo
 import io.github.namanwtf.valence.dots.Dots
 import io.github.namanwtf.valence.data.IconCache
 import io.github.namanwtf.valence.data.Look
@@ -80,17 +84,18 @@ internal const val PAUSED_ALPHA = 0.6f
 
 internal val Greyed = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
 
-private val NoDots: State<Set<String>> = mutableStateOf(emptySet())
+private val NoDots: State<Map<String, DotInfo>> = mutableStateOf(emptyMap())
 
 /**
- * The apps with a notification dot ("package#profile serial"), empty while dots are off. The state itself is provided, not
- * its set: a change of the set recomposes only the icons whose dot came or went (see [hasDot]), not everything under it.
+ * The apps with a notification dot ("package#profile serial") and what each dot shows, empty while dots are off. The state
+ * itself is provided, not its map: a change recomposes only the icons whose dot came, went or changed (see [hasDot]), not
+ * everything under it.
  */
 val LocalDots = staticCompositionLocalOf { NoDots }
 
 private fun dotKey(app: AppInfo) = Dots.keyOf(app.component.packageName, app.key.user)
 
-/** Whether [app] has a notification dot now. Its caller recomposes when that answer changes, not on every change of the set. */
+/** Whether [app] has a notification dot now. Its caller recomposes when that answer changes, not on every change of the map. */
 @Composable
 fun hasDot(app: AppInfo): Boolean {
     val dots = LocalDots.current
@@ -99,12 +104,21 @@ fun hasDot(app: AppInfo): Boolean {
     return has
 }
 
+/** What [app]'s dot shows now (count and colour), or null when it has none. Recomposes only when its own dot changes. */
+@Composable
+fun dotInfo(app: AppInfo): DotInfo? {
+    val dots = LocalDots.current
+    val key = dotKey(app)
+    val info by remember(dots, key) { derivedStateOf { dots.value[key] } }
+    return info
+}
+
 /** Whether any of [apps] (a folder's) has a notification dot now. */
 @Composable
 fun anyHasDot(apps: List<AppInfo>): Boolean {
     val dots = LocalDots.current
     val keys = remember(apps) { apps.map(::dotKey) }
-    val has by remember(dots, keys) { derivedStateOf { dots.value.let { set -> keys.any { it in set } } } }
+    val has by remember(dots, keys) { derivedStateOf { dots.value.let { map -> keys.any { it in map } } } }
     return has
 }
 
@@ -113,21 +127,57 @@ fun anyHasDot(apps: List<AppInfo>): Boolean {
 fun AppIconWithDot(app: AppInfo, modifier: Modifier = Modifier, size: Dp = LocalIcons.current.baseSize) {
     Box(modifier.size(size)) {
         AppIcon(app, size = size)
-        if (hasDot(app)) NotificationDot(Modifier.align(androidx.compose.ui.Alignment.TopEnd), size)
+        dotInfo(app)?.let { NotificationDot(it, Modifier.align(androidx.compose.ui.Alignment.TopEnd), size) }
     }
 }
 
-/** The dot: small, in the theme's accent, with a thin ring so it reads on any icon. */
+/**
+ * The dot, with a thin ring so it reads on any icon. In the theme's accent, or the app's own colour when the user asked
+ * for that and the app set one. A plain circle, unless the user asked for the count and the app has more than one, when it
+ * grows into a small pill showing the number (9+ past nine).
+ */
 @Composable
-fun NotificationDot(modifier: Modifier, iconSize: Dp) {
+fun NotificationDot(info: DotInfo, modifier: Modifier, iconSize: Dp) {
+    val look = LocalIcons.current.look
+    val fill = if (look.dotColor && info.color != null) androidx.compose.ui.graphics.Color(info.color) else MaterialTheme.colorScheme.tertiary
+    val ring = MaterialTheme.colorScheme.surface
     val d = iconSize * 0.24f
+    val showCount = look.dotCount && info.count > 1
+    if (!showCount) {
+        Box(
+            modifier
+                .size(d)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(ring)
+                .padding(d * 0.14f)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(fill),
+        )
+        return
+    }
+    // a pill that fits the number; its height matches the plain dot so rows do not shift
+    val pill = androidx.compose.foundation.shape.RoundedCornerShape(50)
+    val text = if (info.count > 9) "9+" else info.count.toString()
+    val onFill = if (fill.luminance() < 0.5f) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
     Box(
         modifier
-            .size(d)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(d * 0.14f)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(MaterialTheme.colorScheme.tertiary),
-    )
+            .height(d)
+            .defaultMinSize(minWidth = d)
+            .clip(pill)
+            .background(ring)
+            .padding(d * 0.1f)
+            .clip(pill)
+            .background(fill)
+            .padding(horizontal = d * 0.22f),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        val size = androidx.compose.ui.unit.TextUnit(d.value * 0.5f, androidx.compose.ui.unit.TextUnitType.Sp)
+        androidx.compose.material3.Text(
+            text,
+            color = onFill,
+            // lineHeight pinned to the glyph so the line box equals its height and centres cleanly in the capped pill
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = size, lineHeight = size),
+            maxLines = 1,
+        )
+    }
 }
