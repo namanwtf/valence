@@ -243,7 +243,7 @@ fun Drawer(
         val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         @Composable
         fun AppTile(app: AppInfo, ranges: List<IntRange>) = Tile(
-            label = app.label, showLabel = true, labelStyle = labelStyle, highlight = ranges,
+            label = app.label, showLabel = look.drawerLabels, labelStyle = labelStyle, highlight = ranges,
             onOpen = { vm.launch(app, view, it) },
             // a locked home screen takes no new apps: nothing is carried out of the drawer, and Add to home is not offered
             dragSource = if (look.lockLayout) null else DragSource.DrawerApp(app),

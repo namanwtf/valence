@@ -13,9 +13,10 @@ instead.
 |---|---|---|---|
 | Grid size, per screen (folded, unfolded) | yes | fixed | done |
 | Dock size | yes | fixed | done |
-| Icon size | yes | no | done (home); drawer and dock: **gap** |
-| Label size, two-line labels, label colour | yes | no | **gap** |
-| Labels on or off (home, dock, drawer separately) | yes | no | home only: **gap** |
+| Icon size | yes | no | done (one size, applied on the home screen, the dock and the drawer) |
+| Label size, two-line labels | yes | no | done |
+| Label colour | yes | no | done: adapts to the wallpaper automatically (see "Dark text on light wallpapers") |
+| Labels on or off (home, dock, drawer separately) | yes | no | done |
 | Icon shape, themed icons, icon packs, per-app icon | yes | shape, themed | done |
 | Notification dots | yes | yes | done |
 | Dot with a count, dot colour | yes | no | **gap** |

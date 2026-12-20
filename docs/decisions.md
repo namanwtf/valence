@@ -684,3 +684,15 @@ down the notifications, the rest nothing.
 - Stored as an Int on `Look`: 0 (or anything outside 3–8) means Auto. `HomeRoot` resolves it over the width-based value,
   so the resolved count still flows to the suggested-apps row count and the letter rail unchanged. Backups keep it with
   the same leniency (an out-of-range value, 0 included, reads back as Auto).
+
+## D40. Labels: per-area on/off, size, two lines
+
+- Labels are shown or hidden per area: `showLabels` (home), `dockLabels` (default off, as on Pixel) and `drawerLabels`
+  (default on). The dock Box keeps a min-height floor and grows to fit a label line when dock labels are on, so turning
+  them on never clips. Folder-popup tiles keep their labels (a focused view where names help).
+- `labelSizePercent` (80–120) scales whatever text style a tile was given — home, dock or drawer — inside `Tile`, guarded
+  for an unspecified font size. `twoLineLabels` sets the label's `maxLines` to 2 (default 1), so a long name wraps rather
+  than being cut off.
+- Label colour is not a separate setting: Valence already adapts label colour to the wallpaper (D23), which beats a fixed
+  colour, so that parity row is met by the better behaviour.
+- All four carry in backups with the usual leniency (size clamped to 80–120; a missing field keeps the phone's value).

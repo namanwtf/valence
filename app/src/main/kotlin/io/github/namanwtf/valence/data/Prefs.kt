@@ -11,7 +11,16 @@ import kotlinx.coroutines.flow.StateFlow
 data class Look(
     val iconShape: IconShape = IconShape.SYSTEM,
     val themedIcons: Boolean = false,
+    /** Labels under the icons on the home screen. */
     val showLabels: Boolean = true,
+    /** Labels under the icons in the dock (off by default, as on Pixel). */
+    val dockLabels: Boolean = false,
+    /** Labels under the icons in the app drawer. */
+    val drawerLabels: Boolean = true,
+    /** Label text size, as a percent of the normal size (80..120). */
+    val labelSizePercent: Int = 100,
+    /** Labels may wrap to a second line instead of being cut off at one. */
+    val twoLineLabels: Boolean = false,
     val iconSizePercent: Int = 100,
     /** The icon pack's package, or null for Valence's own icons. */
     val iconPack: String? = null,
@@ -67,6 +76,10 @@ class Prefs(private val context: Context) {
         iconShape = runCatching { IconShape.valueOf(sp.getString("iconShape", null) ?: "") }.getOrDefault(IconShape.SYSTEM),
         themedIcons = sp.getBoolean("themedIcons", false),
         showLabels = sp.getBoolean("showLabels", true),
+        dockLabels = sp.getBoolean("dockLabels", false),
+        drawerLabels = sp.getBoolean("drawerLabels", true),
+        labelSizePercent = sp.getInt("labelSizePercent", 100).coerceIn(80, 120),
+        twoLineLabels = sp.getBoolean("twoLineLabels", false),
         iconSizePercent = sp.getInt("iconSizePercent", 100).coerceIn(70, 130),
         iconPack = sp.getString("iconPack", null)?.takeIf { it.isNotEmpty() },
         hiddenApps = sp.getStringSet("hiddenApps", emptySet())!!.toSet(),
@@ -113,6 +126,10 @@ class Prefs(private val context: Context) {
             .putString("iconShape", next.iconShape.name)
             .putBoolean("themedIcons", next.themedIcons)
             .putBoolean("showLabels", next.showLabels)
+            .putBoolean("dockLabels", next.dockLabels)
+            .putBoolean("drawerLabels", next.drawerLabels)
+            .putInt("labelSizePercent", next.labelSizePercent)
+            .putBoolean("twoLineLabels", next.twoLineLabels)
             .putInt("iconSizePercent", next.iconSizePercent)
             .putString("iconPack", next.iconPack)
             .putStringSet("hiddenApps", next.hiddenApps)

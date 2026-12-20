@@ -461,7 +461,7 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
                 contentAlignment = Alignment.Center,
             ) {
                 val item = id?.let { doc.items[it] }
-                if (item != null) ItemView(vm, item, byKey, showLabel = false)
+                if (item != null) ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.dockLabels)
             }
         }
     }

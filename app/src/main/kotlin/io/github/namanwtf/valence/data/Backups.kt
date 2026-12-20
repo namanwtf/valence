@@ -35,6 +35,10 @@ object Backups {
         iconShape = look.iconShape.name,
         themedIcons = look.themedIcons,
         showLabels = look.showLabels,
+        dockLabels = look.dockLabels,
+        drawerLabels = look.drawerLabels,
+        labelSizePercent = look.labelSizePercent,
+        twoLineLabels = look.twoLineLabels,
         iconSizePercent = look.iconSizePercent,
         iconPack = look.iconPack.orEmpty(),
         hiddenApps = look.hiddenApps.sorted(),
@@ -66,6 +70,10 @@ object Backups {
         iconShape = s.iconShape?.let { name -> IconShape.entries.firstOrNull { it.name == name } } ?: look.iconShape,
         themedIcons = s.themedIcons ?: look.themedIcons,
         showLabels = s.showLabels ?: look.showLabels,
+        dockLabels = s.dockLabels ?: look.dockLabels,
+        drawerLabels = s.drawerLabels ?: look.drawerLabels,
+        labelSizePercent = s.labelSizePercent?.coerceIn(80, 120) ?: look.labelSizePercent,
+        twoLineLabels = s.twoLineLabels ?: look.twoLineLabels,
         iconSizePercent = s.iconSizePercent?.coerceIn(80, 120) ?: look.iconSizePercent,
         iconPack = when (val pack = s.iconPack) {
             null -> look.iconPack

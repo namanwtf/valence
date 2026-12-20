@@ -2,6 +2,10 @@
 
 ## 0.4.0 (in development)
 
+**Labels**
+- Turn labels on or off for the home screen, the dock and the app drawer separately (Settings). The dock starts without labels, as on Pixel.
+- A **Label size** slider and a **Two-line labels** switch (Settings), so a long name can wrap instead of being cut off. Label size applies on the home screen, the dock and the drawer.
+
 **App drawer**
 - Choose how the drawer lists apps: A to Z, most used, or newest first (Settings, App drawer). "Most used" counts opens on this phone only, while suggested apps are on; "newest" goes by when each app was installed. The A–Z letter rail shows only under A to Z.
 - Set the drawer's background opacity, from solid down to partly see-through (Settings, App drawer). It defaults to solid.

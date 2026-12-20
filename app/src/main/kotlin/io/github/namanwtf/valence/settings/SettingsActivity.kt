@@ -234,6 +234,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             row { Toggle("Labels on the home screen", null, look.showLabels) { v -> update { it.copy(showLabels = v) } } }
+            row { Toggle("Labels in the dock", null, look.dockLabels) { v -> update { it.copy(dockLabels = v) } } }
+            row { Toggle("Labels in the app drawer", null, look.drawerLabels) { v -> update { it.copy(drawerLabels = v) } } }
+            row { Toggle("Two-line labels", "A long name wraps to a second line instead of being cut off.", look.twoLineLabels) { v -> update { it.copy(twoLineLabels = v) } } }
+            row {
+                var label by remember(look.labelSizePercent) { mutableFloatStateOf(look.labelSizePercent.toFloat()) }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Label size: ${label.toInt()}%", style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = label, onValueChange = { label = it }, valueRange = 80f..120f, steps = 7,
+                        onValueChangeFinished = { update { it.copy(labelSizePercent = label.toInt()) } },
+                    )
+                }
+            }
             row {
                 var size by remember(look.iconSizePercent) { mutableFloatStateOf(look.iconSizePercent.toFloat()) }
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {

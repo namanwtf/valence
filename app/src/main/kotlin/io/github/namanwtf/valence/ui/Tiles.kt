@@ -71,6 +71,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import io.github.namanwtf.valence.data.AppInfo
 
 /** One entry of a long-press menu. */
@@ -103,6 +104,8 @@ fun Tile(
     label: String,
     showLabel: Boolean,
     labelStyle: TextStyle,
+    /** How many lines the label may use before it is cut off; from the person's "two-line labels" choice by default. */
+    labelLines: Int = if (LocalIcons.current.look.twoLineLabels) 2 else 1,
     onOpen: (Rect?) -> Unit,
     menu: () -> List<MenuAction>,
     modifier: Modifier = Modifier,
@@ -224,10 +227,14 @@ fun Tile(
             ) { icon() }
             if (showLabel) {
                 Spacer(Modifier.height(6.dp))
+                // the person's label size scales whatever style this tile was given (home, dock or drawer)
+                val pct = LocalIcons.current.look.labelSizePercent
+                val style = if (pct == 100 || !labelStyle.fontSize.isSpecified) labelStyle
+                    else labelStyle.copy(fontSize = labelStyle.fontSize * (pct / 100f))
                 Text(
                     highlighted(label, highlight),
-                    style = labelStyle,
-                    maxLines = 1,
+                    style = style,
+                    maxLines = labelLines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
