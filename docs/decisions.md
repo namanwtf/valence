@@ -674,3 +674,13 @@ down the notifications, the rest nothing.
   choice, bounded to 40–100% in Settings so the drawer stays legible.
 - Drawer columns and private space (Android 15) are left for later: columns needs per-posture handling to stay right on a
   foldable, and private space is permission-heavy; neither should ride in on this change.
+
+## D39. Drawer columns
+
+- The drawer's column count is the person's own, or **Auto** (the default), which keeps the width breakpoints (4/5/6/8 by
+  screen width) so a folded and an unfolded screen each fit well — important on a foldable, where one fixed number would
+  waste space on the wide screen or crowd the narrow one. A fixed count (3–8) applies to both postures, as Lawnchair does;
+  that is the person's choice, while the default stays posture-aware.
+- Stored as an Int on `Look`: 0 (or anything outside 3–8) means Auto. `HomeRoot` resolves it over the width-based value,
+  so the resolved count still flows to the suggested-apps row count and the letter rail unchanged. Backups keep it with
+  the same leniency (an out-of-range value, 0 included, reads back as Auto).

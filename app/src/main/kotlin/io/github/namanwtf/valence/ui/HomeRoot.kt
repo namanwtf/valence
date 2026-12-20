@@ -224,7 +224,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
             )
 
             if (progress.value > 0f || ui.drawerOpen) {
-                val columns = when {
+                // the person's own column count, or one chosen by width so a folded and an unfolded screen each fit well
+                val columns = look.drawerColumns.takeIf { it in io.github.namanwtf.valence.data.DRAWER_COLUMNS } ?: when {
                     maxWidth >= 840.dp -> 8
                     maxWidth >= 600.dp -> 6
                     maxWidth >= 380.dp -> 5

@@ -87,6 +87,7 @@ import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.backup.Backup
 import io.github.namanwtf.valence.core.backup.BackupRead
 import io.github.namanwtf.valence.data.Backups
+import io.github.namanwtf.valence.data.DRAWER_COLUMNS
 import io.github.namanwtf.valence.data.DrawerSort
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.IconShape
@@ -300,6 +301,12 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         DrawerSortRow("Newest first", look.drawerSort == DrawerSort.NEWEST) { update { it.copy(drawerSort = DrawerSort.NEWEST) } }
                     }
                     if (look.drawerSort == DrawerSort.MOST_USED) Note("Counted on this phone only, and only while suggested apps are on.")
+                }
+            }
+            row {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    DrawerColumnsRow(look.drawerColumns) { next -> update { it.copy(drawerColumns = next) } }
+                    if (look.drawerColumns == 0) Note("Auto fits more columns on a wide or unfolded screen, fewer when folded.")
                 }
             }
             row {
@@ -702,6 +709,20 @@ private fun PackRow(label: String, icon: ImageBitmap?, selected: Boolean, onClic
             Spacer(Modifier.size(52.dp))
         }
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Drawer columns: "Auto" (0), then the fixed counts [DRAWER_COLUMNS]. − steps down to Auto, + steps up from it. */
+@Composable
+private fun DrawerColumnsRow(value: Int, onChange: (Int) -> Unit) {
+    val shown = if (value in DRAWER_COLUMNS) value.toString() else "Auto"
+    val canLess = value in DRAWER_COLUMNS // 3 → 0 (Auto) is the floor
+    val canMore = value != DRAWER_COLUMNS.last // Auto (0) → first, up to the last
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Columns", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onChange(if (value == DRAWER_COLUMNS.first) 0 else value - 1) }, enabled = canLess, modifier = Modifier.semantics { contentDescription = "Drawer columns: $shown. Fewer" }) { Text("−") }
+        Text(shown, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        TextButton(onClick = { onChange(if (value in DRAWER_COLUMNS) value + 1 else DRAWER_COLUMNS.first) }, enabled = canMore, modifier = Modifier.semantics { contentDescription = "Drawer columns: $shown. More" }) { Text("+") }
     }
 }
 

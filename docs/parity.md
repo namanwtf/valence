@@ -58,7 +58,7 @@ instead.
 | Hidden apps | yes | no | done |
 | Drawer folders or categories | yes | no | **gap** |
 | Sort: A to Z, most used, newest | yes | no | done |
-| Drawer columns | yes | no | **gap** |
+| Drawer columns | yes | no | done |
 | Drawer background opacity | yes | no | done |
 
 ## Gestures

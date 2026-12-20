@@ -31,6 +31,8 @@ data class Look(
     val suggestions: Boolean = true,
     /** The order the drawer lists apps in. */
     val drawerSort: DrawerSort = DrawerSort.AZ,
+    /** Columns in the drawer grid, or 0 to choose by screen width (so a folded and an unfolded screen each fit well). */
+    val drawerColumns: Int = 0,
     /** The drawer background's opacity, 0..100; 100 is the solid surface (as before). */
     val drawerOpacity: Int = 100,
     /** The drawer's search also looks in Engram's memories (asked over Cosmos Link, only while searching). */
@@ -76,6 +78,7 @@ class Prefs(private val context: Context) {
         demoCards = sp.getBoolean("demoCards", false),
         suggestions = sp.getBoolean("suggestions", true),
         drawerSort = runCatching { DrawerSort.valueOf(sp.getString("drawerSort", null) ?: "") }.getOrDefault(DrawerSort.AZ),
+        drawerColumns = sp.getInt("drawerColumns", 0).let { if (it in DRAWER_COLUMNS) it else 0 },
         drawerOpacity = sp.getInt("drawerOpacity", 100).coerceIn(MIN_DRAWER_OPACITY, 100),
         memorySearch = sp.getBoolean("memorySearch", true),
         glanceCalendar = sp.getBoolean("glanceCalendar", false),
@@ -121,6 +124,7 @@ class Prefs(private val context: Context) {
             .putBoolean("demoCards", next.demoCards)
             .putBoolean("suggestions", next.suggestions)
             .putString("drawerSort", next.drawerSort.name)
+            .putInt("drawerColumns", next.drawerColumns)
             .putInt("drawerOpacity", next.drawerOpacity)
             .putBoolean("memorySearch", next.memorySearch)
             .putBoolean("glanceCalendar", next.glanceCalendar)
@@ -157,6 +161,9 @@ enum class DrawerSort { AZ, MOST_USED, NEWEST }
 
 /** The lowest drawer background opacity the setting offers, so the drawer stays legible. */
 const val MIN_DRAWER_OPACITY = 40
+
+/** The fixed drawer column counts the setting offers; 0 (outside this range) means choose by screen width. */
+val DRAWER_COLUMNS = 3..8
 
 /** What a swipe down did before every gesture could be given any action (D29); read from older settings and backups. */
 enum class SwipeDown {

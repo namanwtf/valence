@@ -26,6 +26,7 @@ class BackupsTest {
         suggestions = false,
         memorySearch = false,
         drawerSort = DrawerSort.NEWEST,
+        drawerColumns = 6,
         drawerOpacity = 60,
         lockLayout = true,
         wallpaperScroll = false,
@@ -52,6 +53,14 @@ class BackupsTest {
         assertEquals(DrawerSort.MOST_USED, Backups.applyTo(Look(drawerSort = DrawerSort.MOST_USED), odd).drawerSort)
         assertEquals(100, Backups.applyTo(Look(), odd).drawerOpacity)
         assertEquals(DrawerSort.NEWEST, Backups.applyTo(Look(), BackupSettings(drawerSort = "NEWEST")).drawerSort)
+    }
+
+    @Test fun drawerColumnsOutOfRangeMeanAuto() {
+        // a count the setting does not offer (including a stored 0) means "by screen width", kept as 0
+        assertEquals(0, Backups.applyTo(Look(drawerColumns = 5), BackupSettings(drawerColumns = 99)).drawerColumns)
+        assertEquals(0, Backups.applyTo(Look(drawerColumns = 5), BackupSettings(drawerColumns = 0)).drawerColumns)
+        assertEquals(7, Backups.applyTo(Look(), BackupSettings(drawerColumns = 7)).drawerColumns)
+        assertEquals(5, Backups.applyTo(Look(drawerColumns = 5), BackupSettings()).drawerColumns)
     }
 
     @Test fun noIconPackIsWrittenAsNoneAndRestoredAsNone() {

@@ -48,6 +48,7 @@ object Backups {
         suggestions = look.suggestions,
         memorySearch = look.memorySearch,
         drawerSort = look.drawerSort.name,
+        drawerColumns = look.drawerColumns,
         drawerOpacity = look.drawerOpacity,
         lockLayout = look.lockLayout,
         wallpaperScroll = look.wallpaperScroll,
@@ -87,6 +88,8 @@ object Backups {
         suggestions = s.suggestions ?: look.suggestions,
         memorySearch = s.memorySearch ?: look.memorySearch,
         drawerSort = s.drawerSort?.let { name -> DrawerSort.entries.firstOrNull { it.name == name } } ?: look.drawerSort,
+        // 0 (or anything outside the offered range) means "by screen width"; kept as 0
+        drawerColumns = s.drawerColumns?.let { if (it in DRAWER_COLUMNS) it else 0 } ?: look.drawerColumns,
         drawerOpacity = s.drawerOpacity?.coerceIn(MIN_DRAWER_OPACITY, 100) ?: look.drawerOpacity,
         lockLayout = s.lockLayout ?: look.lockLayout,
         wallpaperScroll = s.wallpaperScroll ?: look.wallpaperScroll,

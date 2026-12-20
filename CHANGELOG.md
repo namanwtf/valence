@@ -5,6 +5,7 @@
 **App drawer**
 - Choose how the drawer lists apps: A to Z, most used, or newest first (Settings, App drawer). "Most used" counts opens on this phone only, while suggested apps are on; "newest" goes by when each app was installed. The A–Z letter rail shows only under A to Z.
 - Set the drawer's background opacity, from solid down to partly see-through (Settings, App drawer). It defaults to solid.
+- Choose how many columns the drawer shows, or leave it on Auto, which fits more on a wide or unfolded screen and fewer when folded (Settings, App drawer).
 
 **Gestures**
 - Give any home screen gesture any action. Double-tap, swipe up, swipe down and the home button can each open the app drawer, search, the notifications or quick settings, the Engram page, lock the phone, open recent apps, take a screenshot, show the power menu, open an app you pick, or do nothing (Settings, Gestures).
