@@ -65,6 +65,10 @@ object Backups {
         addNewApps = look.addNewApps,
         dotCount = look.dotCount,
         dotColor = look.dotColor,
+        folderColumns = look.folderColumns,
+        folderOpacity = look.folderOpacity,
+        folderTint = look.folderTint.name,
+        folderPreview = look.folderPreview.name,
         // always written, empty too: restoring a backup without renames clears the phone's
         appNames = look.appNames,
         iconChoices = look.iconChoices,
@@ -118,6 +122,10 @@ object Backups {
         addNewApps = s.addNewApps ?: look.addNewApps,
         dotCount = s.dotCount ?: look.dotCount,
         dotColor = s.dotColor ?: look.dotColor,
+        folderColumns = s.folderColumns?.let { if (it in FOLDER_COLUMNS) it else 0 } ?: look.folderColumns,
+        folderOpacity = s.folderOpacity?.coerceIn(MIN_FOLDER_OPACITY, 100) ?: look.folderOpacity,
+        folderTint = s.folderTint?.let { name -> FolderTint.entries.firstOrNull { it.name == name } } ?: look.folderTint,
+        folderPreview = s.folderPreview?.let { name -> FolderPreview.entries.firstOrNull { it.name == name } } ?: look.folderPreview,
         appNames = s.appNames?.asSequence()
             ?.filter { (k, v) -> k.isNotEmpty() && k.length <= 1024 && v.isNotBlank() && '\u001F' !in v && '\u001F' !in k }
             ?.take(MAX_HIDDEN)?.associate { (k, v) -> k to cleanAppName(v) }?.filterValues { it.isNotEmpty() } ?: look.appNames,

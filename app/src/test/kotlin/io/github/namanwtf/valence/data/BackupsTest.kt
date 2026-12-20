@@ -43,6 +43,10 @@ class BackupsTest {
         addNewApps = false,
         dotCount = true,
         dotColor = true,
+        folderColumns = 5,
+        folderOpacity = 70,
+        folderTint = FolderTint.SECONDARY,
+        folderPreview = FolderPreview.STACK,
         appNames = mapOf("com.a/.Main#0" to "Mail", "com.b/.Main#10" to "Work chat"),
         iconChoices = mapOf("com.a/.Main#0" to "com.example.pack/mail_alt"),
         demoCards = true,
@@ -74,6 +78,16 @@ class BackupsTest {
         assertEquals(AppFont.SYSTEM, Backups.applyTo(Look(appFont = AppFont.SYSTEM), odd).appFont)
         assertEquals(ThemeMode.BLACK, Backups.applyTo(Look(), BackupSettings(themeMode = "BLACK")).themeMode)
         assertEquals(AppFont.SYSTEM, Backups.applyTo(Look(), BackupSettings(appFont = "SYSTEM")).appFont)
+    }
+
+    @Test fun folderSettingsAreCheckedOnRestore() {
+        // a count or opacity out of range is clamped/Auto; an unknown tint or preview keeps the phone's
+        val odd = BackupSettings(folderColumns = 99, folderOpacity = 5, folderTint = "NEON", folderPreview = "FAN")
+        assertEquals(0, Backups.applyTo(Look(folderColumns = 4), odd).folderColumns)
+        assertEquals(MIN_FOLDER_OPACITY, Backups.applyTo(Look(), odd).folderOpacity)
+        assertEquals(FolderTint.PRIMARY, Backups.applyTo(Look(folderTint = FolderTint.PRIMARY), odd).folderTint)
+        assertEquals(FolderPreview.STACK, Backups.applyTo(Look(folderPreview = FolderPreview.STACK), odd).folderPreview)
+        assertEquals(FolderTint.TERTIARY, Backups.applyTo(Look(), BackupSettings(folderTint = "TERTIARY")).folderTint)
     }
 
     @Test fun drawerColumnsOutOfRangeMeanAuto() {

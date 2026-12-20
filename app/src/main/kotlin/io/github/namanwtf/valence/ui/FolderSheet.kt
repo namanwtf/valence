@@ -84,9 +84,13 @@ fun FolderSheet(
     val context = LocalContext.current
     val view = LocalView.current
     val apps = folder.apps.mapNotNull { byKey[it] }
-    val columns = if (screen == ScreenClass.INNER) 4 else 3
+    val look = LocalIcons.current.look
+    // the chosen fixed count, or by the screen (4 unfolded, 3 folded) when left on Auto
+    val columns = look.folderColumns.takeIf { it in io.github.namanwtf.valence.data.FOLDER_COLUMNS }
+        ?: if (screen == ScreenClass.INNER) 4 else 3
+    val (folderBg, folderOn) = folderColors(look.folderTint)
     // a locked home screen: apps stay in the folder (it can still be renamed)
-    val locked = LocalIcons.current.look.lockLayout
+    val locked = look.lockLayout
     // an app picked up here is carried out onto the home screen: the folder closes under it, the drag goes on (the home
     // screen's root follows the finger)
     val drag = LocalDrag.current
@@ -135,8 +139,8 @@ fun FolderSheet(
                     alpha = (p * 2.5f).coerceIn(0f, 1f)
                 }
                 .clip(RoundedCornerShape(32.dp))
-                // the folder tile's own colour (see folderColor), so the open folder reads as the same thing grown
-                .background(folderColor())
+                // the folder tile's own colour (see folderColors) at the chosen opacity, so the open folder reads as the same thing grown
+                .background(folderBg.copy(alpha = (look.folderOpacity / 100f).coerceIn(0f, 1f)))
                 // a tap on the card stays on it (not the dim around it, which closes the folder); not a button for TalkBack
                 .pointerInput(Unit) { detectTapGestures { } }
                 // while it shrinks away nothing in it can be tapped or picked up
@@ -149,10 +153,11 @@ fun FolderSheet(
             FolderTitle(
                 title = folder.title,
                 closing = !open,
+                color = folderOn,
                 onRename = { name -> vm.edit { d -> vm.edits.renameFolder(d, folder.id, name) } },
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
             )
-            val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+            val labelStyle = MaterialTheme.typography.labelMedium.copy(color = folderOn, textAlign = TextAlign.Center)
             for ((i, row) in apps.chunked(columns).withIndex()) {
                 Row(Modifier.padding(top = if (i == 0) 0.dp else 12.dp)) {
                     for (app in row) {
@@ -182,14 +187,14 @@ fun FolderSheet(
 
 /** The folder's name: tap to edit it in place; Done, or leaving the field, keeps it. An empty name shows as "Folder". */
 @Composable
-private fun FolderTitle(title: String, closing: Boolean, onRename: (String) -> Unit, modifier: Modifier) {
+private fun FolderTitle(title: String, closing: Boolean, color: Color, onRename: (String) -> Unit, modifier: Modifier) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     // the folder's name as its heading, in the display face, at the card's start
     val style = MaterialTheme.typography.titleLarge.copy(
         fontFamily = io.github.namanwtf.valence.ui.theme.ValenceFonts.Display,
         fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = color,
         textAlign = TextAlign.Start,
     )
     if (!editing) {

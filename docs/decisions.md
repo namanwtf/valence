@@ -737,3 +737,18 @@ down the notifications, the rest nothing.
   luminance. A folder's aggregate dot stays a plain dot — it stands for no single app — by passing `DotInfo(1, null)`.
 - Both settings carry in backups with the usual leniency. Notification previews in the long-press menu (parity row 23)
   are a separate, later PR: showing them means reading a notification's title and text, a larger privacy step.
+
+## D44. Folder look: columns, preview style, tint and opacity
+
+- `folderColumns` (0 = Auto, else 3..6) overrides the open folder's column count; Auto keeps the posture default (4
+  unfolded, 3 folded). The card's max width still widens past three columns.
+- `folderPreview` (GRID default, STACK) chooses the folder icon's preview: the first four in a 2×2 grid (as before), or
+  the first three fanned as a stack.
+- `folderTint` (THEME default, PRIMARY, SECONDARY, TERTIARY) and a matching content colour come from `folderColors`:
+  THEME keeps the surface tone the folder had; the others use the accent container tones with their on-container colour,
+  so the title and labels stay legible on any tint. The open folder and its icon preview share the background colour.
+- `folderOpacity` (MIN_FOLDER_OPACITY=50..100, default 100) sets the open folder's background alpha; floored so the
+  folder stays readable. The small icon preview keeps its own 0.9.
+- No colour picker: the tints reuse the scheme's existing accent roles, so this needs no colour-math dependency (the
+  build is offline). A free-form accent colour is the separate, later accent-colour change (parity row 79).
+- All four carry in backups with the usual leniency (count Auto / opacity clamped / unknown tint or preview keeps current).

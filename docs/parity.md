@@ -44,8 +44,8 @@ instead.
 | Feature | Lawnchair | Pixel | Valence |
 |---|---|---|---|
 | Folders, rename, open from icon | yes | yes | done |
-| Folder background colour and opacity | yes | no | **gap** |
-| Folder columns and preview style | yes | no | **gap** |
+| Folder background colour and opacity | yes | no | done (tint + opacity) |
+| Folder columns and preview style | yes | no | done (columns + grid/stack) |
 
 ## App drawer
 

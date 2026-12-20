@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -284,7 +285,6 @@ fun FolderFace(apps: List<AppInfo>, size: Dp) {
             addPath(io.github.namanwtf.valence.data.IconRenderer.shapePath(iconShape, s.minDimension).asComposePath())
         }
     }
-    val small = size * 0.36f
     Box(
         Modifier
             .size(size)
@@ -292,11 +292,28 @@ fun FolderFace(apps: List<AppInfo>, size: Dp) {
             .background(folderColor().copy(alpha = 0.9f)),
         contentAlignment = Alignment.Center,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(size * 0.05f)) {
-            for (row in apps.take(4).chunked(2)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(size * 0.05f)) {
-                    for (a in row) AppIcon(a, size = small)
-                    if (row.size == 1) Spacer(Modifier.size(small))
+        when (LocalIcons.current.look.folderPreview) {
+            io.github.namanwtf.valence.data.FolderPreview.GRID -> {
+                val small = size * 0.36f
+                Column(verticalArrangement = Arrangement.spacedBy(size * 0.05f)) {
+                    for (row in apps.take(4).chunked(2)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(size * 0.05f)) {
+                            for (a in row) AppIcon(a, size = small)
+                            if (row.size == 1) Spacer(Modifier.size(small))
+                        }
+                    }
+                }
+            }
+            io.github.namanwtf.valence.data.FolderPreview.STACK -> {
+                // the first few apps fanned from back to front, each a little lower and to the right
+                val big = size * 0.5f
+                val step = size * 0.13f
+                val shown = apps.take(3)
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                    for ((i, a) in shown.withIndex()) {
+                        val off = step * (i - (shown.size - 1) / 2f)
+                        AppIcon(a, size = big, modifier = Modifier.offset(x = off, y = off))
+                    }
                 }
             }
         }
@@ -340,11 +357,22 @@ private fun PinButton(name: String, onClick: () -> Unit) {
 }
 
 /**
- * A folder's colour, on the home screen and open: in a dark theme a step lighter than the other surfaces, so a folder is
- * not a black hole on a dark wallpaper and the dark icons in it still stand out.
+ * A folder's background and the colour of text on it, for the chosen tint (its own theme tone, or an accent container).
+ * In the THEME tint it is a step lighter than the other surfaces in a dark theme, so a folder is not a black hole on a
+ * dark wallpaper and the dark icons in it still stand out.
  */
 @Composable
-fun folderColor(): androidx.compose.ui.graphics.Color {
+fun folderColors(tint: io.github.namanwtf.valence.data.FolderTint = LocalIcons.current.look.folderTint): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
     val scheme = MaterialTheme.colorScheme
-    return if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
+    return when (tint) {
+        io.github.namanwtf.valence.data.FolderTint.THEME ->
+            (if (scheme.surface.luminance() < 0.5f) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh) to scheme.onSurface
+        io.github.namanwtf.valence.data.FolderTint.PRIMARY -> scheme.primaryContainer to scheme.onPrimaryContainer
+        io.github.namanwtf.valence.data.FolderTint.SECONDARY -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        io.github.namanwtf.valence.data.FolderTint.TERTIARY -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+    }
 }
+
+/** A folder's background colour for the chosen tint (the open folder and its icon preview share it). */
+@Composable
+fun folderColor(tint: io.github.namanwtf.valence.data.FolderTint = LocalIcons.current.look.folderTint) = folderColors(tint).first

@@ -89,6 +89,10 @@ import io.github.namanwtf.valence.core.backup.BackupRead
 import io.github.namanwtf.valence.data.Backups
 import io.github.namanwtf.valence.data.DRAWER_COLUMNS
 import io.github.namanwtf.valence.data.DrawerSort
+import io.github.namanwtf.valence.data.FOLDER_COLUMNS
+import io.github.namanwtf.valence.data.FolderPreview
+import io.github.namanwtf.valence.data.FolderTint
+import io.github.namanwtf.valence.data.MIN_FOLDER_OPACITY
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.AppFont
 import io.github.namanwtf.valence.data.IconShape
@@ -417,6 +421,43 @@ private fun SettingsScreen(onBack: () -> Unit) {
             row {
                 Toggle("Search your memories", "Drawer search also looks in Engram, when it lets Valence. Nothing is sent anywhere else.", look.memorySearch) { v ->
                     update { it.copy(memorySearch = v) }
+                }
+            }
+
+            item { Section("Folders") }
+            row {
+                ChoiceRow(
+                    "Preview",
+                    listOf(FolderPreview.GRID to "Grid", FolderPreview.STACK to "Stack"),
+                    look.folderPreview,
+                ) { p -> update { it.copy(folderPreview = p) } }
+            }
+            row {
+                ChoiceRow(
+                    "Background",
+                    listOf(
+                        FolderTint.THEME to "Theme",
+                        FolderTint.PRIMARY to "Primary",
+                        FolderTint.SECONDARY to "Second",
+                        FolderTint.TERTIARY to "Third",
+                    ),
+                    look.folderTint,
+                ) { t -> update { it.copy(folderTint = t) } }
+            }
+            row {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    FolderColumnsRow(look.folderColumns) { next -> update { it.copy(folderColumns = next) } }
+                    if (look.folderColumns == 0) Note("Auto shows four columns unfolded, three folded.")
+                }
+            }
+            row {
+                var opacity by remember(look.folderOpacity) { mutableFloatStateOf(look.folderOpacity.toFloat()) }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Background opacity: ${opacity.toInt()}%", style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = opacity, onValueChange = { opacity = it }, valueRange = MIN_FOLDER_OPACITY.toFloat()..100f, steps = 4,
+                        onValueChangeFinished = { update { it.copy(folderOpacity = opacity.toInt()) } },
+                    )
                 }
             }
 
@@ -793,6 +834,19 @@ private fun DrawerColumnsRow(value: Int, onChange: (Int) -> Unit) {
         TextButton(onClick = { onChange(if (value == DRAWER_COLUMNS.first) 0 else value - 1) }, enabled = canLess, modifier = Modifier.semantics { contentDescription = "Drawer columns: $shown. Fewer" }) { Text("−") }
         Text(shown, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         TextButton(onClick = { onChange(if (value in DRAWER_COLUMNS) value + 1 else DRAWER_COLUMNS.first) }, enabled = canMore, modifier = Modifier.semantics { contentDescription = "Drawer columns: $shown. More" }) { Text("+") }
+    }
+}
+
+@Composable
+private fun FolderColumnsRow(value: Int, onChange: (Int) -> Unit) {
+    val shown = if (value in FOLDER_COLUMNS) value.toString() else "Auto"
+    val canLess = value in FOLDER_COLUMNS // first → 0 (Auto) is the floor
+    val canMore = value != FOLDER_COLUMNS.last
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Columns", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onChange(if (value == FOLDER_COLUMNS.first) 0 else value - 1) }, enabled = canLess, modifier = Modifier.semantics { contentDescription = "Folder columns: $shown. Fewer" }) { Text("−") }
+        Text(shown, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        TextButton(onClick = { onChange(if (value in FOLDER_COLUMNS) value + 1 else FOLDER_COLUMNS.first) }, enabled = canMore, modifier = Modifier.semantics { contentDescription = "Folder columns: $shown. More" }) { Text("+") }
     }
 }
 

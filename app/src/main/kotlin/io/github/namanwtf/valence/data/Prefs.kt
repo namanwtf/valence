@@ -72,6 +72,14 @@ data class Look(
     val dotCount: Boolean = false,
     /** A notification dot takes the accent colour the app set on its notification, instead of the theme's. */
     val dotColor: Boolean = false,
+    /** How many columns an open folder shows, or 0 to choose by the screen (3 folded, 4 unfolded). */
+    val folderColumns: Int = 0,
+    /** The open folder's background opacity, as a percent (MIN_FOLDER_OPACITY..100). */
+    val folderOpacity: Int = 100,
+    /** The tint of a folder's background: the theme's own, or one of the accent container tones. */
+    val folderTint: FolderTint = FolderTint.THEME,
+    /** How a folder's icon previews the apps inside: a small grid, or a stack. */
+    val folderPreview: FolderPreview = FolderPreview.GRID,
     /** The first-run compatibility report was shown. */
     val compatSeen: Boolean = false,
 )
@@ -123,6 +131,10 @@ class Prefs(private val context: Context) {
         addNewApps = sp.getBoolean("addNewApps", true),
         dotCount = sp.getBoolean("dotCount", false),
         dotColor = sp.getBoolean("dotColor", false),
+        folderColumns = sp.getInt("folderColumns", 0).let { if (it in FOLDER_COLUMNS) it else 0 },
+        folderOpacity = sp.getInt("folderOpacity", 100).coerceIn(MIN_FOLDER_OPACITY, 100),
+        folderTint = runCatching { FolderTint.valueOf(sp.getString("folderTint", null) ?: "") }.getOrDefault(FolderTint.THEME),
+        folderPreview = runCatching { FolderPreview.valueOf(sp.getString("folderPreview", null) ?: "") }.getOrDefault(FolderPreview.GRID),
         compatSeen = sp.getBoolean("compatSeen", false),
     )
 
@@ -181,6 +193,10 @@ class Prefs(private val context: Context) {
             .putBoolean("addNewApps", next.addNewApps)
             .putBoolean("dotCount", next.dotCount)
             .putBoolean("dotColor", next.dotColor)
+            .putInt("folderColumns", next.folderColumns)
+            .putInt("folderOpacity", next.folderOpacity)
+            .putString("folderTint", next.folderTint.name)
+            .putString("folderPreview", next.folderPreview.name)
             .putBoolean("compatSeen", next.compatSeen)
             .apply()
         _look.value = next
@@ -219,6 +235,18 @@ const val MIN_DRAWER_OPACITY = 40
 
 /** The fixed drawer column counts the setting offers; 0 (outside this range) means choose by screen width. */
 val DRAWER_COLUMNS = 3..8
+
+/** The lowest open-folder background opacity the setting offers, so the folder stays legible. */
+const val MIN_FOLDER_OPACITY = 50
+
+/** The fixed open-folder column counts the setting offers; 0 (outside this range) means choose by the screen. */
+val FOLDER_COLUMNS = 3..6
+
+/** A folder background's tint: the theme's own surface tone, or one of the accent container tones. */
+enum class FolderTint { THEME, PRIMARY, SECONDARY, TERTIARY }
+
+/** How a folder's icon previews the apps inside. */
+enum class FolderPreview { GRID, STACK }
 
 /** What a swipe down did before every gesture could be given any action (D29); read from older settings and backups. */
 enum class SwipeDown {
