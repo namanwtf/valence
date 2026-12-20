@@ -114,6 +114,10 @@ fun Drawer(
     focusSearch: Boolean,
     gridState: LazyGridState,
     columns: Int,
+    /** The drawer background's opacity, 0..100; 100 is the solid surface. */
+    backgroundOpacity: Int,
+    /** Apps are in A–Z order (so the letter rail means something); false under another sort. */
+    alphabetical: Boolean,
     /** The list was pulled down at its top by this many pixels (positive: down). */
     onPull: (Float) -> Unit,
     /** The pull ended with this upward velocity in pixels a second. */
@@ -168,7 +172,7 @@ fun Drawer(
         suggestedKeys.mapNotNull { byKey[it] }
     }
     val letters = remember(browsing) { DrawerRules.letters(browsing.map { it.label }) }
-    val rail = !searching && DrawerRules.showRail(browsing.size, columns)
+    val rail = !searching && alphabetical && DrawerRules.showRail(browsing.size, columns)
     val scope = rememberCoroutineScope()
     // people, when turned on and allowed: read from the phone's contacts as the words change
     val look by vm.prefs.look.collectAsStateWithLifecycle()
@@ -209,7 +213,7 @@ fun Drawer(
     Column(
         modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = (backgroundOpacity / 100f).coerceIn(0f, 1f)))
             // every touch on the drawer is the drawer's, its margins and bars included: none reaches the home screen below
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
             .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.ime))

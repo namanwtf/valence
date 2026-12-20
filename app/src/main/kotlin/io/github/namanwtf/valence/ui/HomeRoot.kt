@@ -232,6 +232,8 @@ fun HomeRoot(vm: HomeViewModel, fold: Fold?, isDefaultHome: Boolean, onMakeDefau
                 }
                 Drawer(
                     vm, drawerApps, ui.query, ui.focusSearch, drawerGrid, columns,
+                    backgroundOpacity = look.drawerOpacity,
+                    alphabetical = look.drawerSort == io.github.namanwtf.valence.data.DrawerSort.AZ,
                     onPull = { dragBy(-it) },
                     onPullEnd = { settle(it) },
                     modifier = Modifier.graphicsLayer {

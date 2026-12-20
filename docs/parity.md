@@ -57,9 +57,9 @@ instead.
 | Private space (Android 15) | yes | yes | **gap** |
 | Hidden apps | yes | no | done |
 | Drawer folders or categories | yes | no | **gap** |
-| Sort: A to Z, most used, newest | yes | no | **gap** |
+| Sort: A to Z, most used, newest | yes | no | done |
 | Drawer columns | yes | no | **gap** |
-| Drawer background opacity | yes | no | **gap** |
+| Drawer background opacity | yes | no | done |
 
 ## Gestures
 

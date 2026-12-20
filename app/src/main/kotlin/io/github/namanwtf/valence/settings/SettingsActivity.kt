@@ -87,6 +87,7 @@ import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.backup.Backup
 import io.github.namanwtf.valence.core.backup.BackupRead
 import io.github.namanwtf.valence.data.Backups
+import io.github.namanwtf.valence.data.DrawerSort
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.IconShape
 import io.github.namanwtf.valence.data.SwipeDown
@@ -289,6 +290,27 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             item { Section("App drawer") }
+            row {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Order", style = MaterialTheme.typography.bodyLarge)
+                    Column(Modifier.selectableGroup()) {
+                        DrawerSortRow("A to Z", look.drawerSort == DrawerSort.AZ) { update { it.copy(drawerSort = DrawerSort.AZ) } }
+                        DrawerSortRow("Most used", look.drawerSort == DrawerSort.MOST_USED) { update { it.copy(drawerSort = DrawerSort.MOST_USED) } }
+                        DrawerSortRow("Newest first", look.drawerSort == DrawerSort.NEWEST) { update { it.copy(drawerSort = DrawerSort.NEWEST) } }
+                    }
+                    if (look.drawerSort == DrawerSort.MOST_USED) Note("Counted on this phone only, and only while suggested apps are on.")
+                }
+            }
+            row {
+                var opacity by remember(look.drawerOpacity) { mutableFloatStateOf(look.drawerOpacity.toFloat()) }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Background opacity: ${opacity.toInt()}%", style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = opacity, onValueChange = { opacity = it }, valueRange = 40f..100f, steps = 5,
+                        onValueChangeFinished = { update { it.copy(drawerOpacity = opacity.toInt()) } },
+                    )
+                }
+            }
             row {
                 Toggle("Suggested apps", "A row of the apps you open most, counted on this phone only. Off, the count is forgotten.", look.suggestions) { v ->
                     update { it.copy(suggestions = v) }
@@ -679,6 +701,17 @@ private fun PackRow(label: String, icon: ImageBitmap?, selected: Boolean, onClic
             Spacer(Modifier.size(52.dp))
         }
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun DrawerSortRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

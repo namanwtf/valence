@@ -659,3 +659,18 @@ down the notifications, the rest nothing.
 - Migration: the old `swipeDown` setting (and, before it, the on/off switch) becomes the swipe-down action, and the lock
   service being on becomes the double-tap's Lock action. Backups still carry the old `swipeDown` field for older versions
   to read, alongside the full `gestures` map.
+
+## D38. Drawer order and background opacity
+
+- The drawer can list apps A to Z (the default), most used, or newest first. "Most used" reuses the on-phone decaying
+  count already kept for suggested apps (`Usage`), so no new data is collected; it ranks by that score and leaves the
+  order untouched (A to Z under it) when suggestions are off and nothing is counted. "Newest" goes by the package's
+  first-install time, read from `LauncherActivityInfo`, needing no extra permission.
+- The order is computed once in `drawerApps` from the current count, not live on each launch, matching how Lawnchair and
+  Nova settle their drawer order; opening the drawer does not reshuffle under your finger.
+- The A–Z letter rail only makes sense alphabetically, so it is hidden under "most used" and "newest".
+- Background opacity multiplies the drawer's surface colour's alpha (default 100% = solid, as before). Below 100% the home
+  screen shows through rather than the wallpaper, because the drawer is drawn over the home screen; it is the person's
+  choice, bounded to 40–100% in Settings so the drawer stays legible.
+- Drawer columns and private space (Android 15) are left for later: columns needs per-posture handling to stay right on a
+  foldable, and private space is permission-heavy; neither should ride in on this change.

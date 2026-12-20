@@ -114,9 +114,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val choosingIcon: StateFlow<AppInfo?> = _choosingIcon
     val ui: StateFlow<HomeUi> = _ui
 
-    /** Apps for the drawer: hidden apps left out. */
+    /** Apps for the drawer: hidden apps left out, in the order the person chose (A–Z by default). */
     val drawerApps: StateFlow<List<AppInfo>> = combine(catalog.apps, prefs.look) { apps, look ->
-        if (look.hiddenApps.isEmpty()) apps else apps.filter { it.key.toString() !in look.hiddenApps }
+        val shown = if (look.hiddenApps.isEmpty()) apps else apps.filter { it.key.toString() !in look.hiddenApps }
+        // apps arrive A–Z, and sortedByDescending is stable, so ties keep that order under any sort
+        when (look.drawerSort) {
+            io.github.namanwtf.valence.data.DrawerSort.AZ -> shown
+            io.github.namanwtf.valence.data.DrawerSort.MOST_USED -> shown.sortedByDescending { usage.scoreOf(it.key.toString()) }
+            io.github.namanwtf.valence.data.DrawerSort.NEWEST -> shown.sortedByDescending { it.firstInstall }
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** The drawer's search over those apps, built again off the main thread when they change. */

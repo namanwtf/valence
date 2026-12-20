@@ -30,6 +30,8 @@ data class AppInfo(
     val build: String = activity.applicationInfo?.sourceDir.orEmpty(),
     /** The name Android gives the app; [label] differs only when the person renamed it. Search finds the app by both. */
     val androidLabel: String = label,
+    /** When the package was first installed on this phone, for the drawer's "newest" order. */
+    val firstInstall: Long = activity.firstInstallTime,
 ) {
     val component: ComponentName get() = activity.componentName
 }

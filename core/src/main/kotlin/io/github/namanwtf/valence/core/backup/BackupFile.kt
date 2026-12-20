@@ -38,6 +38,10 @@ data class BackupSettings(
     val nowPage: Boolean? = null,
     val suggestions: Boolean? = null,
     val memorySearch: Boolean? = null,
+    /** "AZ", "MOST_USED" or "NEWEST"; one this version does not know is ignored. */
+    val drawerSort: String? = null,
+    /** The drawer background's opacity, 0..100; 100 is the solid surface. */
+    val drawerOpacity: Int? = null,
     val lockLayout: Boolean? = null,
     val wallpaperScroll: Boolean? = null,
     val addNewApps: Boolean? = null,
@@ -154,6 +158,8 @@ object BackupFile {
             nowPage = bool("nowPage"),
             suggestions = bool("suggestions"),
             memorySearch = bool("memorySearch"),
+            drawerSort = string("drawerSort"),
+            drawerOpacity = field("drawerOpacity") { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.intOrNull },
             lockLayout = bool("lockLayout"),
             wallpaperScroll = bool("wallpaperScroll"),
             addNewApps = bool("addNewApps"),

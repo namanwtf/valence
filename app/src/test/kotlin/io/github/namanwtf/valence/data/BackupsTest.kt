@@ -25,6 +25,8 @@ class BackupsTest {
         nowPage = false,
         suggestions = false,
         memorySearch = false,
+        drawerSort = DrawerSort.NEWEST,
+        drawerOpacity = 60,
         lockLayout = true,
         wallpaperScroll = false,
         addNewApps = false,
@@ -42,6 +44,14 @@ class BackupsTest {
         assertEquals(look.copy(demoCards = false, compatSeen = false), restored)
         // ...and this phone's own flags are left alone
         assertEquals(true, Backups.applyTo(Look(compatSeen = true), settings).compatSeen)
+    }
+
+    @Test fun drawerSortAndOpacityAreCheckedOnRestore() {
+        // an order this version does not know keeps the phone's; opacity is clamped to 0..100
+        val odd = BackupSettings(drawerSort = "RANDOM", drawerOpacity = 250)
+        assertEquals(DrawerSort.MOST_USED, Backups.applyTo(Look(drawerSort = DrawerSort.MOST_USED), odd).drawerSort)
+        assertEquals(100, Backups.applyTo(Look(), odd).drawerOpacity)
+        assertEquals(DrawerSort.NEWEST, Backups.applyTo(Look(), BackupSettings(drawerSort = "NEWEST")).drawerSort)
     }
 
     @Test fun noIconPackIsWrittenAsNoneAndRestoredAsNone() {

@@ -29,6 +29,10 @@ data class Look(
     val demoCards: Boolean = false,
     /** The drawer shows a row of the apps opened most often lately (counted on this phone only). */
     val suggestions: Boolean = true,
+    /** The order the drawer lists apps in. */
+    val drawerSort: DrawerSort = DrawerSort.AZ,
+    /** The drawer background's opacity, 0..100; 100 is the solid surface (as before). */
+    val drawerOpacity: Int = 100,
     /** The drawer's search also looks in Engram's memories (asked over Cosmos Link, only while searching). */
     val memorySearch: Boolean = true,
     /** The drawer's search also finds people in the phone's contacts (asks for contacts access when turned on). */
@@ -71,6 +75,8 @@ class Prefs(private val context: Context) {
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
         suggestions = sp.getBoolean("suggestions", true),
+        drawerSort = runCatching { DrawerSort.valueOf(sp.getString("drawerSort", null) ?: "") }.getOrDefault(DrawerSort.AZ),
+        drawerOpacity = sp.getInt("drawerOpacity", 100).coerceIn(0, 100),
         memorySearch = sp.getBoolean("memorySearch", true),
         glanceCalendar = sp.getBoolean("glanceCalendar", false),
         contactSearch = sp.getBoolean("contactSearch", false),
@@ -114,6 +120,8 @@ class Prefs(private val context: Context) {
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
             .putBoolean("suggestions", next.suggestions)
+            .putString("drawerSort", next.drawerSort.name)
+            .putInt("drawerOpacity", next.drawerOpacity)
             .putBoolean("memorySearch", next.memorySearch)
             .putBoolean("glanceCalendar", next.glanceCalendar)
             .putBoolean("contactSearch", next.contactSearch)
@@ -143,6 +151,9 @@ fun cleanAppName(name: String): String {
     if (Character.isHighSurrogate(plain[end - 1])) end--
     return plain.substring(0, end).trim()
 }
+
+/** The order the drawer lists its apps in. */
+enum class DrawerSort { AZ, MOST_USED, NEWEST }
 
 /** What a swipe down did before every gesture could be given any action (D29); read from older settings and backups. */
 enum class SwipeDown {

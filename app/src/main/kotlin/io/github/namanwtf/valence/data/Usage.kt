@@ -42,6 +42,13 @@ class Usage(context: Context, private val clock: () -> Long = System::currentTim
             .toList()
     }
 
+    /** The app's current decayed score, 0 when it was never opened (or its score has faded away). */
+    @Synchronized
+    fun scoreOf(key: String): Float {
+        val now = clock()
+        return decayed(sp.getFloat(key, 0f), sp.getLong("$key@", now), now)
+    }
+
     @Synchronized
     fun clear() {
         sp.edit { clear() }

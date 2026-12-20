@@ -2,6 +2,10 @@
 
 ## 0.4.0 (in development)
 
+**App drawer**
+- Choose how the drawer lists apps: A to Z, most used, or newest first (Settings, App drawer). "Most used" counts opens on this phone only, while suggested apps are on; "newest" goes by when each app was installed. The A–Z letter rail shows only under A to Z.
+- Set the drawer's background opacity, from solid down to partly see-through (Settings, App drawer). It defaults to solid.
+
 **Gestures**
 - Give any home screen gesture any action. Double-tap, swipe up, swipe down and the home button can each open the app drawer, search, the notifications or quick settings, the Engram page, lock the phone, open recent apps, take a screenshot, show the power menu, open an app you pick, or do nothing (Settings, Gestures).
 - Locking, recent apps, screenshot and the power menu use one accessibility service that does only those four things and reads nothing on screen. Android asks you to allow it once, only when a gesture needs it, and it turns off when none does. The old "Double-tap to lock" switch becomes the double-tap's action, kept as it was.
