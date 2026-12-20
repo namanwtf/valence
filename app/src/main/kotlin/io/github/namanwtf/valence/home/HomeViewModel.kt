@@ -120,7 +120,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // apps arrive A–Z, and sortedByDescending is stable, so ties keep that order under any sort
         when (look.drawerSort) {
             io.github.namanwtf.valence.data.DrawerSort.AZ -> shown
-            io.github.namanwtf.valence.data.DrawerSort.MOST_USED -> shown.sortedByDescending { usage.scoreOf(it.key.toString()) }
+            io.github.namanwtf.valence.data.DrawerSort.MOST_USED -> {
+                // read each app's score once, then sort, rather than re-reading it on every comparison
+                val scores = shown.associateWith { usage.scoreOf(it.key.toString()) }
+                shown.sortedByDescending { scores.getValue(it) }
+            }
             io.github.namanwtf.valence.data.DrawerSort.NEWEST -> shown.sortedByDescending { it.firstInstall }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

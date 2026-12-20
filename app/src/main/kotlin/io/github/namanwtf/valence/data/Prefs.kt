@@ -76,7 +76,7 @@ class Prefs(private val context: Context) {
         demoCards = sp.getBoolean("demoCards", false),
         suggestions = sp.getBoolean("suggestions", true),
         drawerSort = runCatching { DrawerSort.valueOf(sp.getString("drawerSort", null) ?: "") }.getOrDefault(DrawerSort.AZ),
-        drawerOpacity = sp.getInt("drawerOpacity", 100).coerceIn(0, 100),
+        drawerOpacity = sp.getInt("drawerOpacity", 100).coerceIn(MIN_DRAWER_OPACITY, 100),
         memorySearch = sp.getBoolean("memorySearch", true),
         glanceCalendar = sp.getBoolean("glanceCalendar", false),
         contactSearch = sp.getBoolean("contactSearch", false),
@@ -154,6 +154,9 @@ fun cleanAppName(name: String): String {
 
 /** The order the drawer lists its apps in. */
 enum class DrawerSort { AZ, MOST_USED, NEWEST }
+
+/** The lowest drawer background opacity the setting offers, so the drawer stays legible. */
+const val MIN_DRAWER_OPACITY = 40
 
 /** What a swipe down did before every gesture could be given any action (D29); read from older settings and backups. */
 enum class SwipeDown {

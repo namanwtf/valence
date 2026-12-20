@@ -87,7 +87,7 @@ object Backups {
         suggestions = s.suggestions ?: look.suggestions,
         memorySearch = s.memorySearch ?: look.memorySearch,
         drawerSort = s.drawerSort?.let { name -> DrawerSort.entries.firstOrNull { it.name == name } } ?: look.drawerSort,
-        drawerOpacity = s.drawerOpacity?.coerceIn(0, 100) ?: look.drawerOpacity,
+        drawerOpacity = s.drawerOpacity?.coerceIn(MIN_DRAWER_OPACITY, 100) ?: look.drawerOpacity,
         lockLayout = s.lockLayout ?: look.lockLayout,
         wallpaperScroll = s.wallpaperScroll ?: look.wallpaperScroll,
         addNewApps = s.addNewApps ?: look.addNewApps,

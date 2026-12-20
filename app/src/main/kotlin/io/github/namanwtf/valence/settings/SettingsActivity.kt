@@ -90,6 +90,7 @@ import io.github.namanwtf.valence.data.Backups
 import io.github.namanwtf.valence.data.DrawerSort
 import io.github.namanwtf.valence.data.IconPackInfo
 import io.github.namanwtf.valence.data.IconShape
+import io.github.namanwtf.valence.data.MIN_DRAWER_OPACITY
 import io.github.namanwtf.valence.data.SwipeDown
 import androidx.compose.foundation.layout.FlowRow
 import io.github.namanwtf.valence.core.compat.Compat
@@ -306,7 +307,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text("Background opacity: ${opacity.toInt()}%", style = MaterialTheme.typography.bodyLarge)
                     Slider(
-                        value = opacity, onValueChange = { opacity = it }, valueRange = 40f..100f, steps = 5,
+                        value = opacity, onValueChange = { opacity = it }, valueRange = MIN_DRAWER_OPACITY.toFloat()..100f, steps = 5,
                         onValueChangeFinished = { update { it.copy(drawerOpacity = opacity.toInt()) } },
                     )
                 }
