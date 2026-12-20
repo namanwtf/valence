@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (in development)
+## 0.4.0
 
 **Theme**
 - Choose the launcher's colours: follow the system, or force light, dark, or a true-black dark for OLED screens (Settings, Theme).
