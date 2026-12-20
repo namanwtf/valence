@@ -2,6 +2,11 @@
 
 ## 0.4.0 (in development)
 
+**Home screen**
+- Turn the home search bar off if you prefer (Settings, Layout); the drawer keeps its own search.
+- Hide the status bar to give the home screen the whole display (Settings, Layout); a swipe down slides it back.
+- Add a rounded background panel behind the dock, at an opacity you choose (Settings, Layout). Off by default.
+
 **Labels**
 - Turn labels on or off for the home screen, the dock and the app drawer separately (Settings). The dock starts without labels, as on Pixel.
 - A **Label size** slider and a **Two-line labels** switch (Settings), so a long name can wrap instead of being cut off. Label size applies on the home screen, the dock and the drawer.

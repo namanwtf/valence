@@ -27,9 +27,9 @@ instead.
 | At a Glance: date, alarm, charging, calendar | yes | yes | done |
 | At a Glance: weather | yes (online) | yes (online) | **gap**: no internet by design, needs a Cosmos source |
 | Search bar, top or bottom | yes | bottom | done |
-| Search bar hidden, or another style | yes | no | **gap** |
-| Dock background and its opacity | yes | no | **gap** |
-| Hide the status bar | yes | no | **gap** |
+| Search bar hidden, or another style | yes | no | hiding: done; alternate styles: minor gap |
+| Dock background and its opacity | yes | no | done |
+| Hide the status bar | yes | no | done |
 | Infinite page scroll | yes | no | **gap** |
 | Page transition styles | no | no | n/a |
 | Predicted apps in the dock | no | yes | **gap** |

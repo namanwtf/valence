@@ -225,7 +225,7 @@ fun HomeScreen(
         }
     }
     val dots = @Composable { m: Modifier -> PageDots(total, pager.currentPage, m.padding(vertical = 8.dp)) }
-    val search = @Composable { m: Modifier -> SearchPill(
+    val search = @Composable { m: Modifier -> if (look.searchBar) SearchPill(
             onTap = { vm.openDrawer(focusSearch = true) },
             // Atom, when it is installed: the sparkle at the end, or a long press anywhere on the bar
             onAtom = atom?.let { pkg -> { Atom.open(context, pkg) } },
@@ -448,7 +448,12 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
     val count = slots.size
     val over = (drag?.hovering as? Hover.OnDock)?.slot?.minus(firstSlot)?.takeIf { it in 0 until count }
     val carried = (drag?.source as? DragSource.HomeItem)?.itemId
-    Row(modifier.dropTarget("dock $firstSlot") { DropTarget.Dock(firstSlot, count, it) }, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    val look = LocalIcons.current.look
+    val dockBg = if (look.dockBackground) {
+        val panel = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = (look.dockOpacity / 100f).coerceIn(0f, 1f))
+        Modifier.background(panel, RoundedCornerShape(28.dp))
+    } else Modifier
+    Row(modifier.then(dockBg).dropTarget("dock $firstSlot") { DropTarget.Dock(firstSlot, count, it) }, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         for ((i, id) in slots.withIndex()) {
             Box(
                 Modifier

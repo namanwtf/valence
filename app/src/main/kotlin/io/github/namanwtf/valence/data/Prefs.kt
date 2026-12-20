@@ -32,6 +32,14 @@ data class Look(
     /** What each home screen gesture does (D37); a gesture left out does its default ([GestureAction.DEFAULTS]). */
     val gestures: Map<Gesture, GestureAction> = GestureAction.DEFAULTS,
     val searchAtBottom: Boolean = false,
+    /** The search bar on the home screen. Off hides it (the drawer still has its own search). */
+    val searchBar: Boolean = true,
+    /** Hide the status bar while the home screen is shown (it slides back on a swipe down). */
+    val hideStatusBar: Boolean = false,
+    /** A rounded panel behind the dock. */
+    val dockBackground: Boolean = false,
+    /** The dock panel's opacity, 0..100, when [dockBackground] is on. */
+    val dockOpacity: Int = 60,
     /** The Now page, left of the first home page. Shows nothing until a Cosmos memory app (Engram) provides cards. */
     val nowPage: Boolean = true,
     /** Sample cards on the Now page, to try it without Engram. Offered only in test builds. */
@@ -87,6 +95,10 @@ class Prefs(private val context: Context) {
         iconChoices = pairs(sp.getStringSet("iconChoices", emptySet())!!).filterValues { IconChoice.parse(it) != null },
         gestures = readGestures(),
         searchAtBottom = sp.getBoolean("searchAtBottom", false),
+        searchBar = sp.getBoolean("searchBar", true),
+        hideStatusBar = sp.getBoolean("hideStatusBar", false),
+        dockBackground = sp.getBoolean("dockBackground", false),
+        dockOpacity = sp.getInt("dockOpacity", 60).coerceIn(0, 100),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
         suggestions = sp.getBoolean("suggestions", true),
@@ -137,6 +149,10 @@ class Prefs(private val context: Context) {
             .putStringSet("iconChoices", next.iconChoices.mapTo(HashSet()) { (k, v) -> k + NAME_SEPARATOR + v })
             .apply { for (g in Gesture.entries) putString("gesture." + g.key, next.action(g).encode()) }
             .putBoolean("searchAtBottom", next.searchAtBottom)
+            .putBoolean("searchBar", next.searchBar)
+            .putBoolean("hideStatusBar", next.hideStatusBar)
+            .putBoolean("dockBackground", next.dockBackground)
+            .putInt("dockOpacity", next.dockOpacity)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
             .putBoolean("suggestions", next.suggestions)

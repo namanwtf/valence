@@ -297,6 +297,33 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             row {
+                Toggle("Search bar", "The search bar on the home screen. Off, the drawer still has its own search.", look.searchBar) { v ->
+                    update { it.copy(searchBar = v) }
+                }
+            }
+            row {
+                Toggle("Hide the status bar", "Give the home screen the whole screen. A swipe down still slides the status bar back.", look.hideStatusBar) { v ->
+                    update { it.copy(hideStatusBar = v) }
+                }
+            }
+            row {
+                Column {
+                    Toggle("Dock background", "A rounded panel behind the dock.", look.dockBackground) { v ->
+                        update { it.copy(dockBackground = v) }
+                    }
+                    if (look.dockBackground) {
+                        var dock by remember(look.dockOpacity) { mutableFloatStateOf(look.dockOpacity.toFloat()) }
+                        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                            Text("Dock opacity: ${dock.toInt()}%", style = MaterialTheme.typography.bodyLarge)
+                            Slider(
+                                value = dock, onValueChange = { dock = it }, valueRange = 0f..100f, steps = 9,
+                                onValueChangeFinished = { update { it.copy(dockOpacity = dock.toInt()) } },
+                            )
+                        }
+                    }
+                }
+            }
+            row {
                 Toggle(
                     "Add new apps to home screen",
                     "An app you install gets an icon on the home screen, after the first page when there are more. Not while the home screen is locked, nor when many arrive at once.",

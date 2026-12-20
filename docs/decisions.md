@@ -696,3 +696,14 @@ down the notifications, the rest nothing.
 - Label colour is not a separate setting: Valence already adapts label colour to the wallpaper (D23), which beats a fixed
   colour, so that parity row is met by the better behaviour.
 - All four carry in backups with the usual leniency (size clamped to 80–120; a missing field keeps the phone's value).
+
+## D41. Home chrome: search bar off, status bar hidden, dock background
+
+- The home search bar can be turned off (`searchBar`, default on); the drawer keeps its own search, so search is never lost.
+  Alternate search-bar styles (Lawnchair's pill variants) are left as a minor gap; one well-made bar is enough for parity.
+- Hiding the status bar (`hideStatusBar`, default off) is a window change made in `HomeActivity` from the look flow via
+  `WindowInsetsControllerCompat`, with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` so a swipe slides it back. It affects only
+  Valence's own window; other apps manage their own bars. The home layout already pads by the status-bar inset, which
+  becomes zero when hidden, so content fills the space with no further change.
+- The dock can have a rounded background panel (`dockBackground`, default off, as on Pixel) at a chosen opacity
+  (`dockOpacity`, 0–100, default 60). In the split dock each half draws its own panel. All four settings carry in backups.

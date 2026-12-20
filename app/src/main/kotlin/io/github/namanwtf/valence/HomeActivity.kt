@@ -24,6 +24,8 @@ import io.github.namanwtf.valence.home.WidgetStep
 import kotlinx.coroutines.launch
 import io.github.namanwtf.valence.ui.HomeRoot
 import io.github.namanwtf.valence.ui.theme.ValenceTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * The home screen. It handles every configuration change itself (see the manifest), so folding, unfolding and rotating
@@ -61,6 +63,15 @@ class HomeActivity : ComponentActivity() {
         lifecycleScope.launch { vm.widgetSteps.collect(::take) }
         setContent {
             ValenceTheme {
+                // hide or show the status bar to match the setting; a swipe down still slides it back briefly
+                val hideBar by vm.prefs.look.collectAsStateWithLifecycle()
+                val view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.LaunchedEffect(hideBar.hideStatusBar) {
+                    val bars = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+                    controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (hideBar.hideStatusBar) controller.hide(bars) else controller.show(bars)
+                }
                 HomeRoot(vm, fold = fold.value, isDefaultHome = isDefault.value, onMakeDefault = ::askToBeDefaultHome)
             }
         }
