@@ -909,3 +909,20 @@ down the notifications, the rest nothing.
   hosted until swiped to, so a stack costs no more than a single widget at rest.
 - **Feel to confirm on a device.** As with infinite scroll, the swipe/long-press hand-off and the pager's fling are logic-correct
   and build-verified here but want a real foldable to tune; the owner's rooted Magic V6 is the check.
+
+## D53 — Drawer icon motion, and respecting "remove animations"
+
+- Closes the last cloud-buildable launcher-motion gap (parity row under Look). The drawer's app tiles now carry
+  `Modifier.animateItem()`, so they glide to their new places when the list narrows as you type, when the sort or
+  personal/work tab changes, instead of the grid jumping — matching Pixel and Lawnchair. The home pages already slide with
+  wallpaper parallax (Pixel's own page motion) and apps already open from their icon, so those parts of the row were met;
+  this fills the drawer part.
+- A new `reducedMotion()` reads the system animator duration scale (0 when the person has turned animations off in Developer
+  options or via the accessibility "Remove animations" switch) and the tile animation stands down when it is set. This is the
+  first place Valence honours that system switch for its own added motion; other animations can adopt the same helper as they
+  are revisited.
+- The remaining parity gaps are not cloud-buildable: At-a-Glance weather (needs internet, a deliberate non-goal until a Cosmos
+  weather source exists), private space (needs the Android 15 private-profile APIs and the system lock/unlock flow, which need
+  a device — and may not be exposed on every OEM), and importing a Lawnchair or Nova backup (needs that app's on-device
+  database and real sample files to parse against). The left-of-home Engram hub is deliberately last. These are tracked for
+  the owner's device rather than built blind.

@@ -248,7 +248,8 @@ fun Drawer(
         }
         val labelStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         @Composable
-        fun AppTile(app: AppInfo, ranges: List<IntRange>) = Tile(
+        fun AppTile(app: AppInfo, ranges: List<IntRange>, modifier: Modifier = Modifier) = Tile(
+            modifier = modifier,
             // names always show while searching, so a result is never a nameless icon; otherwise the person's choice
             label = app.label, showLabel = look.drawerLabels || searching, labelStyle = labelStyle, highlight = ranges,
             onOpen = { vm.launch(app, view, it) },
@@ -268,6 +269,9 @@ fun Drawer(
                 }
             },
         ) { AppIconWithDot(app) }
+        // drawer icons glide to their new places as the list filters while you type, or re-sorts, the way a Pixel does; off
+        // when the person has turned animations off system-wide
+        val reduce = reducedMotion()
         val showSuggested = !searching && suggested.isNotEmpty()
         // the list's first app comes after the suggested row and its divider: the heading, the tiles, the divider
         val firstApp = if (showSuggested) suggested.size + 2 else 0
@@ -295,7 +299,7 @@ fun Drawer(
             }
             if (showSuggested) {
                 item(key = "suggested-title", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel("Suggested") }
-                items(suggested, key = { "suggested:" + it.key }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
+                items(suggested, key = { "suggested:" + it.key }, contentType = { 0 }) { app -> AppTile(app, emptyList(), if (reduce) Modifier else Modifier.animateItem()) }
                 item(key = "suggested-end", span = { GridItemSpan(maxLineSpan) }, contentType = 5) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -304,11 +308,11 @@ fun Drawer(
                 // one heading per category, then its apps; a category with no apps is already left out by the grouping
                 for (section in sections) {
                     item(key = "cat-title:${section.category}", span = { GridItemSpan(maxLineSpan) }, contentType = 2) { SectionLabel(section.label) }
-                    items(section.items, key = { "cat:${section.category}:${it.key}" }, contentType = { 0 }) { app -> AppTile(app, emptyList()) }
+                    items(section.items, key = { "cat:${section.category}:${it.key}" }, contentType = { 0 }) { app -> AppTile(app, emptyList(), if (reduce) Modifier else Modifier.animateItem()) }
                 }
             } else {
                 val shownApps = if (searching) results.apps else browsing.map { Found(it, emptyList()) }
-                items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found -> AppTile(found.value, found.ranges) }
+                items(shownApps, key = { it.value.key.toString() }, contentType = { 0 }) { found -> AppTile(found.value, found.ranges, if (reduce) Modifier else Modifier.animateItem()) }
             }
             if (searching) {
                 if (results.apps.isEmpty() && sum == null) {

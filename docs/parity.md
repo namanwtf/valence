@@ -79,7 +79,7 @@ instead.
 | Accent colour: wallpaper, system, custom | yes | wallpaper | done (wallpaper, or a chosen accent from presets) |
 | Font | yes | Google Sans | done (Valence or phone's) |
 | Motion: folder open, drop, predictive back | partial | yes | done |
-| Motion: pages, drawer icons, app open from its icon | partial | yes | **gap** |
+| Motion: pages, drawer icons, app open from its icon | partial | yes | done (pages slide with wallpaper parallax; drawer icons animate on filter/sort; app opens from its icon) |
 
 ## Data
 

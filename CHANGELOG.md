@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 (in development)
+
+**App drawer**
+- Drawer icons now **glide into place** as the list narrows while you type, or when you change the sort or switch between the personal and work tabs — the way a Pixel does, instead of the list jumping. Valence's added motion stands down when you have turned animations off system-wide.
+
 ## 0.6.0
 
 **Home screen**
