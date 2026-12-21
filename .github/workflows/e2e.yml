@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -97,3 +97,26 @@ jobs:
           path: e2e-out
           if-no-files-found: ignore
           retention-days: 7
+      # Publish the captured screens to a throwaway, force-updated branch so they can be read back through the GitHub
+      # contents API (the artifact download redirects to blob storage, which is not always reachable). One branch per device
+      # profile; the commit carries [skip ci] so it never re-triggers a workflow. Never fails the job.
+      - name: Publish screenshots
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          pngs=(e2e-out/*.png)
+          [ ${#pngs[@]} -gt 0 ] || { echo "no screenshots to publish"; exit 0; }
+          branch="screens-${{ matrix.api }}-${{ matrix.profile }}-${{ matrix.build }}"
+          tmp="$(mktemp -d)"
+          cp e2e-out/*.png "$tmp"/
+          ( cd "$tmp"
+            git init -q
+            git checkout -q -b "$branch"
+            git -c user.name=valence-ci -c user.email=ci@valence.local add .
+            git -c user.name=valence-ci -c user.email=ci@valence.local \
+              commit -q -m "screens: ${{ matrix.name }} @ ${{ github.sha }} [skip ci]"
+            git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "$branch" )
+          echo "published ${#pngs[@]} screenshots to $branch"
