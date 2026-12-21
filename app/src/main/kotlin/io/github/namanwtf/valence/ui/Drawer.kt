@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -222,7 +223,7 @@ fun Drawer(
             .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = (backgroundOpacity / 100f).coerceIn(0f, 1f)))
             // every touch on the drawer is the drawer's, its margins and bars included: none reaches the home screen below
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
-            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.ime))
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.tappableElement).union(WindowInsets.ime))
             .semantics { contentDescription = "App drawer" },
     ) {
         SearchField(
