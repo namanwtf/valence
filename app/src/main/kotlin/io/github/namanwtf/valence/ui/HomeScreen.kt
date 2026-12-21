@@ -507,7 +507,11 @@ private fun Dock(
         val panel = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = (look.dockOpacity / 100f).coerceIn(0f, 1f))
         Modifier.background(panel, RoundedCornerShape(28.dp))
     } else Modifier
-    Row(modifier.then(dockBg).dropTarget("dock $firstSlot") { DropTarget.Dock(firstSlot, count, it) }, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    // cap the dock to a natural per-icon pitch and centre it, so the icons do not spread edge to edge on wide and
+    // unfolded screens (where the row is far wider than the icons need); on a phone the cap is near the full width anyway
+    val cell = LocalIcons.current.baseSize + 42.dp
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Row(Modifier.widthIn(max = cell * count).fillMaxWidth().then(dockBg).dropTarget("dock $firstSlot") { DropTarget.Dock(firstSlot, count, it) }, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         for ((i, id) in slots.withIndex()) {
             Box(
                 Modifier
@@ -526,6 +530,7 @@ private fun Dock(
                     drag == null -> predictions.getOrNull(i)?.let { app -> PredictedDockTile(vm, app, LocalIcons.current.look.dockLabels) }
                 }
             }
+        }
         }
     }
 }
