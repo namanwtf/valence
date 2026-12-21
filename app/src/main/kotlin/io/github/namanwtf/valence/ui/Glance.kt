@@ -42,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -255,15 +257,21 @@ fun GlanceView(glance: State<GlanceInfo>, modifier: Modifier = Modifier, large: 
         DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd"), info.now).toString()
     }
     val time = { t: Long -> DateFormat.getTimeFormat(context).format(java.util.Date(t)) }
+    // the large date is the home's glanceable anchor, so give it a stronger shadow than a small app label: it has to stay
+    // legible over a busy or mixed wallpaper where the shared label shadow is too faint (what read as washed out)
+    val dark = LocalOnWallpaper.current.dark
+    val dateShadow = if (dark) Shadow(Color.White.copy(alpha = 0.45f), blurRadius = 10f)
+    else Shadow(Color.Black.copy(alpha = 0.65f), offset = Offset(0f, 1f), blurRadius = 12f)
     Column(modifier) {
         Text(
             date,
             modifier = Modifier.clickable(onClickLabel = "Open the calendar", role = Role.Button) { SystemActions.openCalendar(context) },
             style = wallpaperLabel.copy(
                 fontFamily = if (large) io.github.namanwtf.valence.ui.theme.ValenceFonts.Display else io.github.namanwtf.valence.ui.theme.ValenceFonts.Text,
-                fontSize = if (large) 32.sp else 15.sp, lineHeight = if (large) 38.sp else 20.sp,
+                fontSize = if (large) 26.sp else 15.sp, lineHeight = if (large) 32.sp else 20.sp,
                 letterSpacing = if (large) (-0.4).sp else 0.sp,
                 fontWeight = if (large) FontWeight.Normal else FontWeight.Medium, textAlign = TextAlign.Start,
+                shadow = if (large) dateShadow else wallpaperLabel.shadow,
             ),
         )
         val event = info.event
