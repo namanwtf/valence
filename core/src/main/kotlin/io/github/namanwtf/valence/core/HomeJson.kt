@@ -29,7 +29,7 @@ import java.util.UUID
 /**
  * The JSON of a saved [HomeDoc], shared by everything that reads or writes one. Files written by a newer version still load:
  * unknown keys are ignored, items of an unknown type become [UnknownItem]s, layouts and widget sizes of an unknown screen class
- * are kept aside ([HomeDoc.unknownScreens], [WidgetItem.unknownSpans]) and written back, and values out of range are clamped.
+ * are kept aside ([HomeDoc.unknownScreens], [SpannedItem.unknownSpans]) and written back, and values out of range are clamped.
  * Defaults are written, so a file never depends on this version's defaults.
  */
 val HomeJson: Json = Json {
@@ -121,7 +121,7 @@ private inline fun <T> readOrNull(read: () -> T): T? = try {
 }
 
 /**
- * Items as JSON objects with a "type" ("app", "shortcut", "folder", "widget"), the same shape as kotlinx's polymorphic default.
+ * Items as JSON objects with a "type" ("app", "shortcut", "folder", "widget", "widgetstack"), the same shape as kotlinx's polymorphic default.
  * An object of another type, or one that cannot be read, becomes an [UnknownItem] holding the object, which is written back as
  * it was. JSON only.
  */
@@ -129,7 +129,7 @@ internal object ItemSerializer : KSerializer<Item> {
     private const val TYPE = "type"
     private const val SPANS = "spans"
     private val known: Map<String, KSerializer<out Item>> =
-        listOf(AppItem.serializer(), ShortcutItem.serializer(), FolderItem.serializer(), WidgetItem.serializer())
+        listOf(AppItem.serializer(), ShortcutItem.serializer(), FolderItem.serializer(), WidgetItem.serializer(), WidgetStackItem.serializer())
             .associateBy { it.descriptor.serialName }
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -142,8 +142,12 @@ internal object ItemSerializer : KSerializer<Item> {
         if (serializer != null) {
             try {
                 val item = input.json.decodeFromJsonElement(serializer, JsonObject(obj - TYPE))
-                if (item !is WidgetItem) return item
-                return item.copy(unknownSpans = (obj[SPANS] as? JsonObject)?.filterKeys { screenClassNamed(it) == null }.orEmpty())
+                if (item !is SpannedItem) return item
+                val unknown = (obj[SPANS] as? JsonObject)?.filterKeys { screenClassNamed(it) == null }.orEmpty()
+                return when (item) {
+                    is WidgetItem -> item.copy(unknownSpans = unknown)
+                    is WidgetStackItem -> item.copy(unknownSpans = unknown)
+                }
             } catch (e: IllegalArgumentException) {
                 // a known type with fields this version cannot read: kept as it is, like an unknown type
             }
@@ -157,10 +161,8 @@ internal object ItemSerializer : KSerializer<Item> {
             is AppItem -> tagged(output.json, AppItem.serializer(), value)
             is ShortcutItem -> tagged(output.json, ShortcutItem.serializer(), value)
             is FolderItem -> tagged(output.json, FolderItem.serializer(), value)
-            is WidgetItem -> tagged(output.json, WidgetItem.serializer(), value).let { o ->
-                if (value.unknownSpans.isEmpty()) o
-                else JsonObject(o + (SPANS to JsonObject((o[SPANS] as? JsonObject).orEmpty() + value.unknownSpans.mapValues { verbatim(it.value) })))
-            }
+            is WidgetItem -> withUnknownSpans(tagged(output.json, WidgetItem.serializer(), value), value.unknownSpans)
+            is WidgetStackItem -> withUnknownSpans(tagged(output.json, WidgetStackItem.serializer(), value), value.unknownSpans)
             is UnknownItem -> verbatim(value.json)
         }
         output.encodeJsonElement(obj)
@@ -168,6 +170,11 @@ internal object ItemSerializer : KSerializer<Item> {
 
     private fun <T : Item> tagged(json: Json, serializer: KSerializer<T>, item: T): JsonObject =
         JsonObject(mapOf(TYPE to JsonPrimitive(serializer.descriptor.serialName)) + json.encodeToJsonElement(serializer, item).jsonObject)
+
+    /** [o] with the spans of screen classes this version does not know ([unknownSpans]) folded back into its "spans", verbatim. */
+    private fun withUnknownSpans(o: JsonObject, unknownSpans: Map<String, JsonElement>): JsonObject =
+        if (unknownSpans.isEmpty()) o
+        else JsonObject(o + (SPANS to JsonObject((o[SPANS] as? JsonObject).orEmpty() + unknownSpans.mapValues { verbatim(it.value) })))
 }
 
 /** A map keyed by screen class that skips the keys of screen classes this version does not know (see [ItemSerializer]). */

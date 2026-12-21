@@ -862,3 +862,26 @@ down the notifications, the rest nothing.
   across the real pages and snapping back at the seam between the last page and the first.
 - `infiniteScroll` round-trips in backups like the other booleans (covered by `BackupsTest`). The look-and-feel (fling,
   wallpaper seam) is best confirmed on a device; the index correctness is covered by `InfiniteScrollTest`.
+
+## D51 — Widget stacks: the data and layout layer
+
+- Pixel's **widget stacks** (several widgets sharing one home-screen footprint, one shown at a time; parity row 26) are
+  being built in two parts. This first part is the pure `:core` layer — model, persistence and the layout engine — with no
+  app UI yet; the hosting and the swipe UI follow in a second change. The parity row is left open until that lands and the
+  feature is usable.
+- The ordered set of widgets and which one is shown is a pure value type, `WidgetStack` (holding `StackWidget`s), with all
+  its operations — add (folding a repeated app widget id into the one already there), remove, reorder (following the shown
+  widget), show, next/previous (wrapping) — and a `current` that readers always resolve in range. It is unit-tested on its
+  own (`WidgetStackTest`).
+- A new item type, `WidgetStackItem`, joins the home document. Widgets and stacks now share a sealed `SpannedItem` interface
+  (a per-screen-class `spans` map and the forward-compatible `unknownSpans`), so the grid engine, resize, fold linking,
+  continuity and repair treat a stack's footprint exactly as they treat a widget's — one code path, generalised from
+  `WidgetItem` to `SpannedItem`, not duplicated.
+- The app-widget-id invariant now spans both types: no screen shows one app widget id twice, counting a stack's members and
+  plain widgets together; `widgetIds`/`removedWidgets` and the fold/relink/repair de-duplication all gather ids across both.
+  A stack of one widget is repaired into a plain widget and an empty stack is dropped, the way a folder of one becomes its
+  app. A dropped stack member's host id is freed by the same path as a removed widget's.
+- Persisted as `{"type":"widgetstack", …}`, round-tripping exactly, with the same forward-compatibility as a widget: sizes
+  for screen classes this version does not know are kept aside and written back, and a stack written by a newer version that
+  this one cannot read is kept as an unknown item (its inner app widget ids are still seen, so the host never frees them).
+  Covered by `SerializationTest`, `HomeEditsTest` and the damage cases in `RepairFuzzTest`.

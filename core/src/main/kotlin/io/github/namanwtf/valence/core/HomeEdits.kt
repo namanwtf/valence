@@ -83,19 +83,87 @@ class HomeEdits(private val newId: () -> String) {
 
     fun toDock(doc: HomeDoc, screen: ScreenClass, itemId: String, slot: Int): HomeDoc? {
         val item = doc.items[itemId] ?: return null
-        if (item is WidgetItem || !doc.screen(screen).shows(itemId)) return null
+        if (item is SpannedItem || !doc.screen(screen).shows(itemId)) return null
         val next = GridEngine.toDock(doc.screen(screen), itemId, slot) ?: return null
         return finish(doc.withScreen(screen, next), screen)
     }
 
-    /** Resizes a widget on [screen] (its size on the other screen is kept). */
+    /** Resizes a widget or a widget stack on [screen] (its size on the other screen is kept). */
     fun resizeWidget(doc: HomeDoc, screen: ScreenClass, itemId: String, span: Span): HomeDoc? {
-        val widget = doc.items[itemId] as? WidgetItem ?: return null
+        val widget = doc.items[itemId] as? SpannedItem ?: return null
         val layout = doc.screen(screen)
         val at = layout.find(itemId) ?: return null
         val next = GridEngine.placeAt(layout, itemId, at.cell, span) ?: return null
-        val updated = widget.copy(spans = widget.spans + (screen to span.withinLargestGrid()))
+        val updated = widget.withSpans(widget.spans + (screen to span.withinLargestGrid()))
         return finish(doc.copy(items = doc.items + (itemId to updated)).withScreen(screen, next), screen)
+    }
+
+    /**
+     * Stacks [draggedId] onto [targetId] (a widget dropped on a widget, or on a stack, or two stacks): the result is one stack
+     * in the target's place, holding the target's widget(s) then the dragged one(s), with the target's footprint. An app widget
+     * id already in the stack is not added again. Returns null when either is not a widget or stack, the screen does not show
+     * both, or they are the same. Widgets and stacks are shared across linked screens, so one edit serves both.
+     */
+    fun stackWidgets(doc: HomeDoc, screen: ScreenClass, targetId: String, draggedId: String): HomeDoc? {
+        if (targetId == draggedId) return null
+        val target = doc.items[targetId] as? SpannedItem ?: return null
+        val dragged = doc.items[draggedId] as? SpannedItem ?: return null
+        val layout = doc.screen(screen)
+        if (!layout.shows(targetId) || !layout.shows(draggedId)) return null
+        if (layout.find(targetId) == null) return null // the target must be placed on this screen, not in the dock
+        val widgets = (widgetsOf(target) + widgetsOf(dragged)).distinctBy { it.appWidgetId }
+        val stackItem = when (target) {
+            is WidgetStackItem -> target.copy(stack = target.stack.copy(widgets = widgets).normalised())
+            is WidgetItem -> WidgetStackItem(newId(), WidgetStack(widgets, 0), target.spans, target.unknownSpans)
+        }
+        // widgets and stacks are shared across screens, so every screen is kept consistent: the dragged widget goes from each,
+        // and where the target was a plain widget (now a new stack id) the stack takes its place on each screen that showed it.
+        var out = doc.copy(items = doc.items - draggedId - targetId + (stackItem.id to stackItem))
+        for (c in ScreenClass.entries) {
+            var l = GridEngine.remove(doc.screen(c), draggedId)
+            if (target is WidgetItem) {
+                val at = l.find(targetId)
+                l = GridEngine.remove(l, targetId)
+                if (at != null) l = l.copy(placed = l.placed + Placed(stackItem.id, at.cell, at.span))
+            }
+            out = out.withScreen(c, GridEngine.compact(l, c))
+        }
+        return prune(Linking.syncFrom(out, screen))
+    }
+
+    /**
+     * Takes the widget with [appWidgetId] out of the stack [stackId]. A stack left with one widget becomes that plain widget in
+     * place, and one left with none goes. The widget's own app widget id is freed by the usual path ([removedWidgets]). Returns
+     * null when [stackId] is no stack or does not hold that widget.
+     */
+    fun removeFromStack(doc: HomeDoc, stackId: String, appWidgetId: Int): HomeDoc? {
+        val stack = doc.items[stackId] as? WidgetStackItem ?: return null
+        if (stack.stack.widgets.none { it.appWidgetId == appWidgetId }) return null
+        val rest = stack.stack.remove(appWidgetId)
+        return when (rest.size) {
+            0 -> finishAll(ScreenClass.entries.fold(doc) { d, c -> if (d.screen(c).shows(stackId)) d.withScreen(c, GridEngine.remove(d.screen(c), stackId)) else d })
+            1 -> unwrapStack(doc.copy(items = doc.items + (stackId to stack.copy(stack = rest))), stackId, rest.widgets.single())
+            else -> doc.copy(items = doc.items + (stackId to stack.copy(stack = rest)))
+        }
+    }
+
+    /** Shows the widget at [index] of the stack [stackId] (brought into range). Null when [stackId] is no stack. */
+    fun showInStack(doc: HomeDoc, stackId: String, index: Int): HomeDoc? {
+        val stack = doc.items[stackId] as? WidgetStackItem ?: return null
+        val shown = stack.stack.show(index)
+        return if (shown == stack.stack) doc else doc.copy(items = doc.items + (stackId to stack.copy(stack = shown)))
+    }
+
+    /** Moves the widget at [from] to [to] within the stack [stackId], keeping the same widget shown. Null when no stack. */
+    fun reorderStack(doc: HomeDoc, stackId: String, from: Int, to: Int): HomeDoc? {
+        val stack = doc.items[stackId] as? WidgetStackItem ?: return null
+        val moved = stack.stack.move(from, to)
+        return if (moved == stack.stack) doc else doc.copy(items = doc.items + (stackId to stack.copy(stack = moved)))
+    }
+
+    private fun widgetsOf(item: SpannedItem): List<StackWidget> = when (item) {
+        is WidgetItem -> listOf(StackWidget(item.appWidgetId, item.provider, item.user))
+        is WidgetStackItem -> item.stack.widgets
     }
 
     /** Takes an item off [screen] (on linked layouts, off both). */
@@ -173,6 +241,14 @@ class HomeEdits(private val newId: () -> String) {
         return prune(out)
     }
 
+    /** Turns the stack [stackId] into a plain widget holding its one remaining [last] widget, keeping the stack's footprint. */
+    private fun unwrapStack(doc: HomeDoc, stackId: String, last: StackWidget): HomeDoc {
+        val stack = doc.items[stackId] as? WidgetStackItem
+        val item = WidgetItem(newId(), last.appWidgetId, last.provider, last.user, stack?.spans.orEmpty(), stack?.unknownSpans.orEmpty())
+        val out = renamed(doc.copy(items = doc.items + (item.id to item)), mapOf(stackId to item.id), ScreenClass.entries)
+        return prune(out)
+    }
+
     /**
      * An app was uninstalled (or its profile removed): it disappears everywhere, from folders too, with its shortcuts and
      * widgets. A shortcut is matched as `AppKey(packageName, user)` and a widget as `AppKey(provider, user)`, so a predicate on
@@ -194,6 +270,15 @@ class HomeEdits(private val newId: () -> String) {
                     }
                     rest.isEmpty() && item.apps.isNotEmpty()
                 }
+                is WidgetStackItem -> {
+                    val rest = item.stack.widgets.filterNot { matches(AppKey(it.provider, it.user)) }
+                    if (rest.size != item.stack.widgets.size) when (rest.size) {
+                        0 -> Unit
+                        1 -> out = unwrapStack(out.copy(items = out.items + (id to item.copy(stack = item.stack.copy(widgets = rest).normalised()))), id, rest.single())
+                        else -> out = out.copy(items = out.items + (id to item.copy(stack = item.stack.copy(widgets = rest).normalised())))
+                    }
+                    rest.isEmpty() && item.stack.widgets.isNotEmpty()
+                }
                 is UnknownItem -> false
             }
             if (gone) out = ScreenClass.entries.fold(out) { d, c -> d.withScreen(c, GridEngine.remove(d.screen(c), id)) }
@@ -214,8 +299,8 @@ class HomeEdits(private val newId: () -> String) {
 
     /**
      * Gives each screen its own copy of every item that more than one screen shows, so that an edit of a folder on one screen
-     * does not change the other. The first screen class keeps the ids. Widgets stay shared: one app widget id serves both
-     * screens, with a size per screen; unknown items stay shared too, as they are never edited.
+     * does not change the other. The first screen class keeps the ids. Widgets and widget stacks stay shared: one app widget id
+     * serves both screens, with a size per screen; unknown items stay shared too, as they are never edited.
      */
     private fun unshare(doc: HomeDoc): HomeDoc {
         var out = doc
@@ -226,7 +311,7 @@ class HomeEdits(private val newId: () -> String) {
             for (id in shown) {
                 if (id !in seen) continue
                 val item = out.items[id]
-                if (item == null || item is WidgetItem || item is UnknownItem) continue
+                if (item == null || item is SpannedItem || item is UnknownItem) continue
                 val copy = item.withId(newId())
                 renames[id] = copy.id
                 out = out.copy(items = out.items + (copy.id to copy))
@@ -242,6 +327,7 @@ class HomeEdits(private val newId: () -> String) {
         is ShortcutItem -> copy(id = id)
         is FolderItem -> copy(id = id)
         is WidgetItem -> copy(id = id)
+        is WidgetStackItem -> copy(id = id)
         is UnknownItem -> copy(id = id)
     }
 
@@ -277,9 +363,10 @@ class HomeEdits(private val newId: () -> String) {
 
     /**
      * Repairs a document read from a file, keeping all it can, so that it has no [GridEngine.problems]: each item takes the id
-     * of its key; a folder of one becomes its app and an empty one goes; ids that are no item go; an item outside the grid,
-     * overlapping one before it (in reading order) or shown twice is placed again from its own page; a widget in the dock goes
-     * onto the pages, and a second widget of one app widget id on a screen goes; then the pages are compacted (whole spreads on
+     * of its key; a folder of one becomes its app and an empty one goes; a widget stack of one becomes a plain widget and an
+     * empty one goes; ids that are no item go; an item outside the grid,
+     * overlapping one before it (in reading order) or shown twice is placed again from its own page; a widget or stack in the
+     * dock goes onto the pages, and a second item of one app widget id on a screen goes; then the pages are compacted (whole spreads on
      * the inner screen), linked layouts that differ follow the cover again ([relinked]), and items no screen shows are dropped.
      * A consistent document as this app writes it comes back unchanged.
      */
@@ -291,6 +378,14 @@ class HomeEdits(private val newId: () -> String) {
                 0 -> out.copy(items = out.items - folder.id) // its places go below, as ids that are no item
                 1 -> unwrapFolder(out, folder.id, apps.single())
                 else -> if (apps == folder.apps) out else out.copy(items = out.items + (folder.id to folder.copy(apps = apps)))
+            }
+        }
+        for (stack in out.items.values.filterIsInstance<WidgetStackItem>()) {
+            val widgets = stack.stack.widgets.distinctBy { it.appWidgetId }
+            out = when (widgets.size) {
+                0 -> out.copy(items = out.items - stack.id) // its places go below, as ids that are no item
+                1 -> unwrapStack(out, stack.id, widgets.single())
+                else -> stack.stack.copy(widgets = widgets).normalised().let { if (it == stack.stack) out else out.copy(items = out.items + (stack.id to stack.copy(stack = it))) }
             }
         }
         for (c in ScreenClass.entries) out = out.withScreen(c, repaired(out.screen(c), out.items, c))
@@ -305,11 +400,12 @@ class HomeEdits(private val newId: () -> String) {
         val shown = ScreenClass.entries.map { doc.screen(it).itemIds() }
         if (shown.distinct().size == 1) return doc
         var cover = doc.screen(ScreenClass.COVER)
-        val widgetIds = cover.itemIds().mapNotNullTo(HashSet()) { (doc.items[it] as? WidgetItem)?.appWidgetId }
+        val widgetIds = cover.itemIds().flatMapTo(HashSet()) { (doc.items[it] as? SpannedItem)?.appWidgetIds.orEmpty() }
         val lastPage = cover.pages - 1 // from the cover's last page on, filling it before adding pages
         for (id in shown.flatten().distinct() - cover.itemIds()) {
             val item = doc.items[id]
-            if (item is WidgetItem && !widgetIds.add(item.appWidgetId)) continue
+            val ids = (item as? SpannedItem)?.appWidgetIds
+            if (ids != null) { if (ids.any { it in widgetIds }) continue; widgetIds += ids }
             cover = GridEngine.add(cover, id, GridEngine.spanOf(item, ScreenClass.COVER, cover.grid, fallback = Span(2, 2)), lastPage)
         }
         return Linking.syncFrom(doc.withScreen(ScreenClass.COVER, GridEngine.compact(cover, ScreenClass.COVER)), ScreenClass.COVER)
@@ -318,7 +414,12 @@ class HomeEdits(private val newId: () -> String) {
     private fun repaired(layout: ScreenLayout, items: Map<String, Item>, screen: ScreenClass): ScreenLayout {
         val shown = HashSet<String>()
         val widgetIds = HashSet<Int>() // one app widget id is shown once per screen: the first in reading order stays
-        fun firstOfItsWidget(id: String) = (items[id] as? WidgetItem)?.let { widgetIds.add(it.appWidgetId) } ?: true
+        fun firstOfItsWidget(id: String): Boolean {
+            val ids = (items[id] as? SpannedItem)?.appWidgetIds ?: return true
+            if (ids.distinct().size != ids.size || ids.any { it in widgetIds }) return false
+            widgetIds += ids
+            return true
+        }
         val keep = sortedSetOf<Int>() // indices into layout.placed, so that what is kept keeps its order
         val again = mutableListOf<Placed>()
         var kept = layout.copy(placed = emptyList(), dock = List(layout.dockSlots) { null })
@@ -339,7 +440,7 @@ class HomeEdits(private val newId: () -> String) {
         layout.dock.forEachIndexed { slot, id ->
             when {
                 id == null || id !in items || id in shown -> Unit
-                items[id] is WidgetItem -> again += Placed(id, Cell(0, 0, 0))
+                items[id] is SpannedItem -> again += Placed(id, Cell(0, 0, 0))
                 else -> {
                     shown += id
                     dock[slot] = id
@@ -352,7 +453,7 @@ class HomeEdits(private val newId: () -> String) {
         for (p in again) {
             if (!shown.add(p.itemId) || !firstOfItsWidget(p.itemId)) continue
             val span = when (val item = items[p.itemId]) {
-                is WidgetItem -> GridEngine.spanOf(item, screen, kept.grid, fallback = Span(2, 2))
+                is SpannedItem -> GridEngine.spanOf(item, screen, kept.grid, fallback = Span(2, 2))
                 is UnknownItem -> p.span // add clamps it to the grid
                 else -> Span()
             }
@@ -400,12 +501,21 @@ class HomeEdits(private val newId: () -> String) {
         }
 
         /**
-         * The widgets of [before] whose app widget id nothing in [after] uses: after an edit (removing, unlinking, an
-         * uninstall), the UI frees their ids with the widget host.
+         * The widgets (plain, or members of a stack) of [before] whose app widget id nothing in [after] uses: after an edit
+         * (removing, unlinking, an uninstall, a widget taken out of a stack), the UI frees their ids with the widget host. A
+         * dropped stack member is returned as a plain [WidgetItem] carrying its app widget id, since the caller frees by id.
          */
         fun removedWidgets(before: HomeDoc, after: HomeDoc): List<WidgetItem> {
             val kept = widgetIds(after)
-            return before.items.values.filterIsInstance<WidgetItem>().filter { it.appWidgetId !in kept }.distinctBy { it.appWidgetId }
+            val held = before.items.values.flatMap { item ->
+                when (item) {
+                    is WidgetItem -> listOf(item)
+                    // a dropped stack member is reported as a plain widget carrying its app widget id, for the host to free
+                    is WidgetStackItem -> item.stack.widgets.map { WidgetItem(item.id, it.appWidgetId, it.provider, it.user) }
+                    else -> emptyList()
+                }
+            }
+            return held.filter { it.appWidgetId !in kept }.distinctBy { it.appWidgetId }
         }
 
         /**
@@ -427,6 +537,7 @@ class HomeEdits(private val newId: () -> String) {
             val ids = HashSet<Int>()
             for (item in doc.items.values) when (item) {
                 is WidgetItem -> ids += item.appWidgetId
+                is WidgetStackItem -> ids += item.stack.appWidgetIds
                 is UnknownItem -> collectWidgetIds(item.json, ids)
                 else -> Unit
             }

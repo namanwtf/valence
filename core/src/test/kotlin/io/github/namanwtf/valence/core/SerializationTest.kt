@@ -345,4 +345,33 @@ class SerializationTest {
         d = edits.resizeWidget(d, cover, w, Span(2, 2))!!
         assertEquals(d, decodeHomeDoc(encodeHomeDoc(d)))
     }
+
+    @Test fun aWidgetStackRoundTrips() {
+        val edits = HomeEdits(counter())
+        var d = edits.addWidget(HomeDoc(), cover, 7, "com.a/.P", 0, Span(4, 2), null)
+        d = edits.addWidget(d, cover, 8, "com.b/.P", 0, Span(2, 2), null)
+        val ids = d.screen(cover).placed.map { it.itemId }
+        d = edits.stackWidgets(d, cover, ids[0], ids[1])!!
+        val stack = d.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertEquals(listOf(7, 8), stack.stack.appWidgetIds)
+        assertConsistent(d)
+        assertTrue("\"type\":\"widgetstack\"" in encodeHomeDoc(d))
+        assertEquals(d, decodeHomeDoc(encodeHomeDoc(d)))
+    }
+
+    @Test fun aWidgetStackKeepsSpansOfUnknownScreenClasses() {
+        val stackJson = """{"type":"widgetstack","id":"x","stack":{"widgets":[{"appWidgetId":71,"provider":"com.a/.P","user":0},{"appWidgetId":81,"provider":"com.b/.P","user":0}],"current":1},"spans":{"COVER":{"cols":4,"rows":2},"WIDE":{"cols":6,"rows":3}}}"""
+        val newer = current
+            .replace("\"items\":{", "\"items\":{\"x\":$stackJson,")
+            .replace("\"placed\":[{", "\"placed\":[{\"itemId\":\"x\",\"cell\":{\"page\":0,\"col\":0,\"row\":4},\"span\":{\"cols\":4,\"rows\":2}},{")
+        val d = assertNotNull(loadHomeDoc(newer))
+        val stack = d.items["x"] as WidgetStackItem
+        assertEquals(listOf(71, 81), stack.stack.appWidgetIds)
+        assertEquals(1, stack.stack.current, "which widget is shown is kept")
+        assertEquals(mapOf(cover to Span(4, 2)), stack.spans)
+        assertEquals(mapOf("WIDE" to HomeJson.parseToJsonElement("{\"cols\":6,\"rows\":3}")), stack.unknownSpans)
+        assertEquals(emptyList(), GridEngine.problems(d))
+        assertTrue("\"WIDE\":{\"cols\":6,\"rows\":3}" in encodeHomeDoc(d), "the unknown screen's span is written back")
+        assertEquals(HomeJson.parseToJsonElement(newer), HomeJson.parseToJsonElement(encodeHomeDoc(d)))
+    }
 }

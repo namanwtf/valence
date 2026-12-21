@@ -6,9 +6,9 @@ package io.github.namanwtf.valence.core
  */
 object GridEngine {
 
-    /** The span an item takes on a screen: widgets have one per screen class, everything else is 1x1. Clamped to the grid. */
+    /** The span an item takes on a screen: widgets and stacks have one per screen class, everything else is 1x1. Clamped to the grid. */
     fun spanOf(item: Item?, screen: ScreenClass, grid: Grid, fallback: Span = Span()): Span {
-        val s = (item as? WidgetItem)?.spans?.get(screen) ?: if (item is WidgetItem) fallback else Span()
+        val s = (item as? SpannedItem)?.let { it.spans[screen] ?: fallback } ?: Span()
         return Span(s.cols.coerceAtMost(grid.columns), s.rows.coerceAtMost(grid.rows))
     }
 
@@ -201,16 +201,17 @@ object GridEngine {
         for ((key, item) in doc.items) if (key != item.id) out += "item $key has the id ${item.id}"
         for (item in doc.items.values) {
             if (item is FolderItem && item.apps.distinct().size < 2) out += "folder ${item.id} holds ${item.apps.distinct().size} app(s)"
+            if (item is WidgetStackItem && item.stack.size < 2) out += "stack ${item.id} holds ${item.stack.size} widget(s)"
         }
         for (c in ScreenClass.entries) {
             val layout = doc.screen(c)
             problems(layout).mapTo(out) { "$c: $it" }
             for (id in layout.itemIds()) if (id !in doc.items) out += "$c: $id is shown but is no item"
-            for (id in layout.dock.filterNotNull()) if (doc.items[id] is WidgetItem) out += "$c: widget $id is in the dock"
+            for (id in layout.dock.filterNotNull()) if (doc.items[id] is SpannedItem) out += "$c: widget $id is in the dock"
             if (layout.pages % pagesPerSpread(c) != 0) out += "$c: ${layout.pages} pages do not make whole spreads"
-            val widgets = layout.itemIds().mapNotNull { doc.items[it] as? WidgetItem }
-            for ((appWidgetId, same) in widgets.groupBy { it.appWidgetId }) {
-                if (same.size > 1) out += "$c: widgets ${same.joinToString { it.id }} share the app widget id $appWidgetId"
+            val owners = layout.itemIds().mapNotNull { doc.items[it] as? SpannedItem }.flatMap { item -> item.appWidgetIds.map { it to item.id } }
+            for ((appWidgetId, same) in owners.groupBy({ it.first }, { it.second })) {
+                if (same.size > 1) out += "$c: widgets ${same.distinct().joinToString()} share the app widget id $appWidgetId"
             }
         }
         return out

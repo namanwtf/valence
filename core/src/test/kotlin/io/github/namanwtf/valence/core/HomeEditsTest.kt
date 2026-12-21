@@ -377,4 +377,148 @@ class HomeEditsTest {
         assertEquals(emptyList(), HomeEdits.removedWidgets(d, removed.copy(items = removed.items + ("u" to unread))))
         assertEquals(listOf(7), HomeEdits.removedWidgets(d, removed).map { it.appWidgetId })
     }
+
+    private fun widgetId(d: HomeDoc, appWidgetId: Int) =
+        d.items.values.filterIsInstance<WidgetItem>().first { it.appWidgetId == appWidgetId }.id
+
+    private fun threeWidgets(): HomeDoc {
+        var d = edits.addWidget(HomeDoc(), cover, 7, "com.a/.P", 0, Span(2, 2), null)
+        d = edits.addWidget(d, cover, 8, "com.b/.P", 0, Span(2, 2), null)
+        return edits.addWidget(d, cover, 9, "com.c/.P", 0, Span(2, 2), null)
+    }
+
+    @Test fun stackingTwoWidgetsMakesAStackInTheTargetsPlace() {
+        var d = edits.addWidget(HomeDoc(), cover, 7, "com.a/.P", 0, Span(4, 2), null)
+        d = edits.addWidget(d, cover, 8, "com.b/.P", 0, Span(2, 2), null)
+        val target = widgetId(d, 7)
+        val targetCell = d.screen(cover).find(target)!!.cell
+        d = assertNotNull(edits.stackWidgets(d, cover, target, widgetId(d, 8)))
+        val stack = d.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertTrue(d.items.values.none { it is WidgetItem }, "both widgets folded into the stack")
+        assertEquals(listOf(7, 8), stack.stack.appWidgetIds)
+        assertEquals(targetCell, d.screen(cover).find(stack.id)!!.cell, "in the target's place")
+        assertEquals(Span(4, 2), d.screen(cover).find(stack.id)!!.span, "with the target's footprint")
+        assertNull(edits.stackWidgets(d, cover, stack.id, stack.id), "nothing stacks onto itself")
+        assertConsistent(d)
+    }
+
+    @Test fun stackingAddsToAnExistingStackAndMergesStacks() {
+        val d = threeWidgets()
+        var s = edits.stackWidgets(d, cover, widgetId(d, 7), widgetId(d, 8))!!
+        val id = s.items.values.filterIsInstance<WidgetStackItem>().single().id
+        s = assertNotNull(edits.stackWidgets(s, cover, id, widgetId(s, 9)), "a third widget onto the stack")
+        val stack = s.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertEquals(listOf(7, 8, 9), stack.stack.appWidgetIds)
+        assertEquals(id, stack.id, "the stack kept its id and place")
+        assertTrue(s.items.values.none { it is WidgetItem })
+        assertConsistent(s)
+    }
+
+    @Test fun aWidgetTakenOutOfAStackShrinksItAndIsFreed() {
+        val d = threeWidgets()
+        var s = edits.stackWidgets(d, cover, widgetId(d, 7), widgetId(d, 8))!!
+        val id = s.items.values.filterIsInstance<WidgetStackItem>().single().id
+        s = edits.stackWidgets(s, cover, id, widgetId(s, 9))!! // 7, 8, 9
+        val less = assertNotNull(edits.removeFromStack(s, id, 8))
+        assertEquals(listOf(7, 9), (less.items[id] as WidgetStackItem).stack.appWidgetIds)
+        assertEquals(listOf(8), HomeEdits.removedWidgets(s, less).map { it.appWidgetId }, "its host id is freed")
+        assertConsistent(less)
+        // down to one widget: the stack becomes a plain widget in its place
+        val one = assertNotNull(edits.removeFromStack(less, id, 7))
+        assertTrue(one.items.values.none { it is WidgetStackItem })
+        val widget = one.items.values.filterIsInstance<WidgetItem>().single()
+        assertEquals(9, widget.appWidgetId)
+        assertNotNull(one.screen(cover).find(widget.id), "the last widget keeps the stack's place")
+        assertConsistent(one)
+        assertNull(edits.removeFromStack(one, "nope", 9))
+        assertNull(edits.removeFromStack(s, id, 999), "a widget the stack does not hold")
+    }
+
+    @Test fun showAndReorderWithinAStack() {
+        val d = threeWidgets()
+        var s = edits.stackWidgets(d, cover, widgetId(d, 7), widgetId(d, 8))!!
+        val id = s.items.values.filterIsInstance<WidgetStackItem>().single().id
+        s = edits.showInStack(s, id, 1)!!
+        assertEquals(1, (s.items[id] as WidgetStackItem).stack.currentIndex, "widget 8 is shown")
+        val reordered = assertNotNull(edits.reorderStack(s, id, 0, 1))
+        assertEquals(listOf(8, 7), (reordered.items[id] as WidgetStackItem).stack.appWidgetIds)
+        assertEquals(0, (reordered.items[id] as WidgetStackItem).stack.currentIndex, "still showing widget 8, now first")
+        assertConsistent(reordered)
+        assertNull(edits.showInStack(s, "nope", 0))
+        assertNull(edits.reorderStack(s, "nope", 0, 1))
+    }
+
+    @Test fun uninstallingAnAppRemovesItsWidgetsFromAStack() {
+        var d = edits.addWidget(HomeDoc(), cover, 7, "com.a/.P", 0, Span(2, 2), null)
+        d = edits.addWidget(d, cover, 8, "com.b/.P", 0, Span(2, 2), null)
+        d = edits.addWidget(d, cover, 9, "com.a/.W2", 0, Span(2, 2), null)
+        d = edits.addWidget(d, cover, 10, "com.c/.P", 0, Span(2, 2), null)
+        var s = edits.stackWidgets(d, cover, widgetId(d, 7), widgetId(d, 8))!!
+        val id = s.items.values.filterIsInstance<WidgetStackItem>().single().id
+        s = edits.stackWidgets(s, cover, id, widgetId(s, 9))!!
+        s = edits.stackWidgets(s, cover, id, widgetId(s, 10))!! // 7(a), 8(b), 9(a), 10(c)
+        val gone = edits.removeApp(s, "com.a", 0)
+        val stack = gone.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertEquals(listOf(8, 10), stack.stack.appWidgetIds, "both com.a widgets go; com.b and com.c stay")
+        assertEquals(listOf(7, 9), HomeEdits.removedWidgets(s, gone).map { it.appWidgetId }.sorted(), "their host ids are freed")
+        assertConsistent(gone)
+    }
+
+    @Test fun resizingAStack() {
+        val d = threeWidgets()
+        val s = edits.stackWidgets(d, cover, widgetId(d, 7), widgetId(d, 8))!!
+        val id = s.items.values.filterIsInstance<WidgetStackItem>().single().id
+        val bigger = assertNotNull(edits.resizeWidget(s, cover, id, Span(3, 2)))
+        assertEquals(Span(3, 2), (bigger.items[id] as WidgetStackItem).spans[cover])
+        assertEquals(Span(3, 2), bigger.screen(cover).find(id)!!.span)
+        assertConsistent(bigger)
+    }
+
+    @Test fun repairUnwrapsAStackOfOneAndDropsAnEmptyOne() {
+        val one = WidgetStackItem("s1", WidgetStack(listOf(StackWidget(7, "com.a/.P"))), spans = mapOf(cover to Span(2, 2)))
+        val empty = WidgetStackItem("s0", WidgetStack())
+        val d = HomeDoc(
+            items = mapOf("s1" to one, "s0" to empty),
+            screens = mapOf(cover to ScreenLayout(Grid(4, 6), 4, placed = listOf(Placed("s1", Cell(0, 0, 0), Span(2, 2)), Placed("s0", Cell(0, 2, 0), Span(2, 2))))),
+        )
+        assertTrue(GridEngine.problems(d).isNotEmpty(), "a stack of one and an empty stack are problems")
+        val r = edits.repair(d)
+        assertEquals(emptyList(), GridEngine.problems(r))
+        assertTrue(r.items.values.none { it is WidgetStackItem })
+        val w = r.items.values.filterIsInstance<WidgetItem>().single()
+        assertEquals(7, w.appWidgetId)
+        assertEquals(Span(2, 2), w.spans[cover], "the unwrapped widget keeps the stack's footprint")
+        assertNotNull(r.screen(cover).find(w.id), "it keeps the stack's place")
+    }
+
+    @Test fun stackingKeepsWidgetsSharedAcrossScreensConsistent() {
+        // two widgets shown on both screens, sharing one id each, in an unlinked document (as link-then-unlink leaves them)
+        var d = edits.addWidget(HomeDoc(), cover, 7, "com.a/.P", 0, Span(2, 2), null)
+        d = edits.addWidget(d, cover, 8, "com.b/.P", 0, Span(2, 2), null)
+        d = edits.setLinked(edits.setLinked(d, true), false)
+        val id7 = widgetId(d, 7)
+        val id8 = widgetId(d, 8)
+        assertTrue(d.screen(inner).shows(id7) && d.screen(inner).shows(id8), "both widgets are on the inner screen too")
+        val stacked = assertNotNull(edits.stackWidgets(d, cover, id7, id8))
+        assertConsistent(stacked) // the inner screen has no dangling references and nothing was lost
+        val stack = stacked.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertEquals(listOf(7, 8), stack.stack.appWidgetIds)
+        assertTrue(stacked.screen(cover).shows(stack.id) && stacked.screen(inner).shows(stack.id), "the stack is on both screens")
+        assertTrue(stacked.items.values.none { it is WidgetItem }, "no widget is left behind")
+        assertEquals(emptyList(), HomeEdits.removedWidgets(d, stacked), "no host id is freed: both are still in the stack")
+    }
+
+    @Test fun repairMovesAStackOutOfTheDock() {
+        val stack = WidgetStackItem("s", WidgetStack(listOf(StackWidget(7, "com.a/.P"), StackWidget(8, "com.b/.P"))), spans = mapOf(cover to Span(2, 2)))
+        val d = HomeDoc(
+            items = mapOf("s" to stack),
+            screens = mapOf(cover to ScreenLayout(Grid(4, 6), 4, dock = listOf("s", null, null, null))),
+        )
+        assertTrue(GridEngine.problems(d).any { "in the dock" in it }, "a stack in the dock is a problem")
+        val r = edits.repair(d)
+        assertEquals(emptyList(), GridEngine.problems(r))
+        assertTrue("s" !in r.screen(cover).dock, "the stack left the dock")
+        assertNotNull(r.screen(cover).find("s"), "it is on a page now")
+        assertEquals(listOf(7, 8), (r.items["s"] as WidgetStackItem).stack.appWidgetIds)
+    }
 }

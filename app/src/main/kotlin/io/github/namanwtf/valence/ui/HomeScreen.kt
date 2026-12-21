@@ -87,6 +87,7 @@ import io.github.namanwtf.valence.core.ScreenLayout
 import io.github.namanwtf.valence.core.ShortcutItem
 import io.github.namanwtf.valence.core.UnknownItem
 import io.github.namanwtf.valence.core.WidgetItem
+import io.github.namanwtf.valence.core.WidgetStackItem
 import io.github.namanwtf.valence.core.Nudge
 import io.github.namanwtf.valence.core.GridEngine
 import io.github.namanwtf.valence.data.AppInfo
@@ -641,9 +642,9 @@ private fun ItemView(vm: HomeViewModel, item: Item, byKey: Map<io.github.namanwt
                 },
             )
         }
-        // widgets are drawn by the page itself (WidgetCell), over their whole span; never in the dock. An item from a newer
-        // version of Valence is kept as it was, not shown
-        is WidgetItem, is UnknownItem -> Unit
+        // widgets and widget stacks are drawn by the page itself (WidgetCell), over their whole span; never in the dock. An item
+        // from a newer version of Valence is kept as it was, not shown
+        is WidgetItem, is WidgetStackItem, is UnknownItem -> Unit
     }
 }
 

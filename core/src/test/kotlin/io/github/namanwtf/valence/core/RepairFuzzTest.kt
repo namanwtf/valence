@@ -54,9 +54,14 @@ class RepairFuzzTest {
         }
         repeat(rnd.nextInt(6)) {
             val screen = if (rnd.nextBoolean()) cover else inner
+            // sometimes link then unlink, which leaves widgets and stacks shared across both screens
+            if (rnd.nextInt(4) == 0) d = edits.setLinked(d, rnd.nextBoolean())
             val ids = d.screen(screen).itemIds().toList()
             if (ids.size >= 2) d = edits.dropOnto(d, screen, ids.random(rnd), ids.random(rnd)) ?: d
             if (ids.isNotEmpty()) d = edits.toDock(d, screen, ids.random(rnd), rnd.nextInt(4)) ?: d
+            // stack a widget onto another widget (or a stack), to make widget stacks
+            val spanned = d.screen(screen).itemIds().filter { d.items[it] is SpannedItem }
+            if (spanned.size >= 2) d = edits.stackWidgets(d, screen, spanned.random(rnd), spanned.random(rnd)) ?: d
         }
         repeat(1 + rnd.nextInt(5)) { d = damage(d, rnd) }
         return d
@@ -68,7 +73,7 @@ class RepairFuzzTest {
         val ids = doc.items.keys.toList()
         fun anyId() = if (ids.isEmpty() || rnd.nextInt(4) == 0) "ghost${rnd.nextInt(3)}" else ids.random(rnd)
         fun edge() = edges.random(rnd)
-        return when (rnd.nextInt(11)) {
+        return when (rnd.nextInt(12)) {
             0 -> if (l.placed.isEmpty()) doc else {
                 val k = rnd.nextInt(l.placed.size)
                 val p = l.placed[k]
@@ -100,6 +105,16 @@ class RepairFuzzTest {
             9 -> {
                 val item = doc.items.values.randomOrNull(rnd) as? AppItem ?: return doc
                 doc.copy(items = doc.items + (item.id to item.copy(id = "other")))
+            }
+            11 -> {
+                val stack = doc.items.values.filterIsInstance<WidgetStackItem>().randomOrNull(rnd) ?: return doc
+                val broken = listOf(
+                    stack.copy(stack = stack.stack.copy(current = edge())), // which widget is shown, out of range
+                    stack.copy(stack = stack.stack.copy(widgets = stack.stack.widgets + stack.stack.widgets.take(1))), // a duplicate member
+                    stack.copy(stack = WidgetStack(stack.stack.widgets.take(1))), // a stack of one
+                    stack.copy(stack = WidgetStack()), // an empty stack
+                ).random(rnd)
+                doc.copy(items = doc.items + (stack.id to broken))
             }
             else -> doc.copy(linked = !doc.linked)
         }

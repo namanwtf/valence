@@ -61,9 +61,24 @@ data class ShortcutItem(
 data class FolderItem(override val id: String, val title: String, val apps: List<AppKey>) : Item
 
 /**
+ * An item that takes a block of cells sized per screen class: a widget, or a stack of widgets. [spans] holds a size per screen
+ * class (a widget resized on the inner screen keeps its own size on the cover screen); [unknownSpans] holds the sizes a file has
+ * for screen classes this version does not know, kept as they were read and written back (see [ItemSerializer]).
+ */
+sealed interface SpannedItem : Item {
+    val spans: Map<ScreenClass, Span>
+    val unknownSpans: Map<String, JsonElement>
+
+    /** The app widget ids this item hosts: one for a widget, the stack's own for a stack. */
+    val appWidgetIds: List<Int>
+
+    /** This item with its [spans] replaced; [unknownSpans] and everything else are kept. */
+    fun withSpans(spans: Map<ScreenClass, Span>): SpannedItem
+}
+
+/**
  * A widget. One app widget id serves both screens (only one is visible at a time); its size is kept per screen class, so
- * a widget resized on the inner screen keeps its own size on the cover screen. [unknownSpans]: the sizes a file has for screen
- * classes this version does not know, kept as they were read and written back.
+ * a widget resized on the inner screen keeps its own size on the cover screen.
  */
 @Serializable
 @SerialName("widget")
@@ -73,9 +88,30 @@ data class WidgetItem(
     val provider: String,
     val user: Long = 0,
     @Serializable(with = ScreenSpansSerializer::class)
-    val spans: Map<ScreenClass, Span> = emptyMap(),
-    @Transient val unknownSpans: Map<String, JsonElement> = emptyMap(), // read and written by ItemSerializer
-) : Item
+    override val spans: Map<ScreenClass, Span> = emptyMap(),
+    @Transient override val unknownSpans: Map<String, JsonElement> = emptyMap(), // read and written by ItemSerializer
+) : SpannedItem {
+    override val appWidgetIds: List<Int> get() = listOf(appWidgetId)
+    override fun withSpans(spans: Map<ScreenClass, Span>): WidgetItem = copy(spans = spans)
+}
+
+/**
+ * A stack of widgets sharing one footprint on the home screen, one shown at a time (Pixel's widget stacks). [stack] holds the
+ * widgets in order and which is shown; [spans] is the footprint's size per screen class, as for a [WidgetItem]. A stack is never
+ * empty in a consistent document: a repair turns a stack of one into a plain widget and drops an empty one (see HomeEdits).
+ */
+@Serializable
+@SerialName("widgetstack")
+data class WidgetStackItem(
+    override val id: String,
+    val stack: WidgetStack = WidgetStack(),
+    @Serializable(with = ScreenSpansSerializer::class)
+    override val spans: Map<ScreenClass, Span> = emptyMap(),
+    @Transient override val unknownSpans: Map<String, JsonElement> = emptyMap(), // read and written by ItemSerializer
+) : SpannedItem {
+    override val appWidgetIds: List<Int> get() = stack.appWidgetIds
+    override fun withSpans(spans: Map<ScreenClass, Span>): WidgetStackItem = copy(spans = spans)
+}
 
 /**
  * An item of a type this version does not know (written by a newer one), or one it cannot read. It is kept as it was read and
