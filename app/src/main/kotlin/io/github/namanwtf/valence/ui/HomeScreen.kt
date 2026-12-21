@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -295,7 +297,7 @@ fun HomeScreen(
                 dots(Modifier)
                 search(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                 dockRow(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp))
-                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.tappableElement)))
             }
         }
         // two panes side by side: date and search on top, each pane with its page and half of the dock
@@ -306,7 +308,7 @@ fun HomeScreen(
             pages(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(sideInsets))
             dots(Modifier.align(Alignment.CenterHorizontally))
             dockRow(Modifier.fillMaxWidth().windowInsetsPadding(sideInsets))
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.tappableElement)))
         }
         else -> Column(gestures.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets)) {
             glance(Modifier.padding(horizontal = 12.dp))
@@ -314,7 +316,7 @@ fun HomeScreen(
             dots(Modifier.align(Alignment.CenterHorizontally))
             search(Modifier.padding(horizontal = 12.dp).fillMaxWidth())
             dockRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.tappableElement)))
         }
     }
 }
