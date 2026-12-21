@@ -48,6 +48,8 @@ data class Look(
     val dockBackground: Boolean = false,
     /** The dock panel's opacity, 0..100, when [dockBackground] is on. */
     val dockOpacity: Int = 60,
+    /** Empty dock slots show the apps opened most often lately (counted on this phone only), the way a Pixel does. */
+    val dockPredictions: Boolean = false,
     /** The Now page, left of the first home page. Shows nothing until a Cosmos memory app (Engram) provides cards. */
     val nowPage: Boolean = true,
     /** Sample cards on the Now page, to try it without Engram. Offered only in test builds. */
@@ -126,6 +128,7 @@ class Prefs(private val context: Context) {
         hideStatusBar = sp.getBoolean("hideStatusBar", false),
         dockBackground = sp.getBoolean("dockBackground", false),
         dockOpacity = sp.getInt("dockOpacity", 60).coerceIn(0, 100),
+        dockPredictions = sp.getBoolean("dockPredictions", false),
         nowPage = sp.getBoolean("nowPage", true),
         demoCards = sp.getBoolean("demoCards", false),
         suggestions = sp.getBoolean("suggestions", true),
@@ -191,6 +194,7 @@ class Prefs(private val context: Context) {
             .putBoolean("hideStatusBar", next.hideStatusBar)
             .putBoolean("dockBackground", next.dockBackground)
             .putInt("dockOpacity", next.dockOpacity)
+            .putBoolean("dockPredictions", next.dockPredictions)
             .putBoolean("nowPage", next.nowPage)
             .putBoolean("demoCards", next.demoCards)
             .putBoolean("suggestions", next.suggestions)

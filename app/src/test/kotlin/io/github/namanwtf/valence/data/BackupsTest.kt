@@ -33,6 +33,7 @@ class BackupsTest {
         hideStatusBar = true,
         dockBackground = true,
         dockOpacity = 40,
+        dockPredictions = true,
         nowPage = false,
         suggestions = false,
         memorySearch = false,

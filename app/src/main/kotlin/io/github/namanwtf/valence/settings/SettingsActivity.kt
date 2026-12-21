@@ -374,6 +374,13 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
             row {
                 Toggle(
+                    "Predicted apps in the dock",
+                    "Empty dock slots show the apps you open most, the way a Pixel does. Counted on this phone only; nothing leaves it.",
+                    look.dockPredictions,
+                ) { v -> update { it.copy(dockPredictions = v) } }
+            }
+            row {
+                Toggle(
                     "Add new apps to home screen",
                     "An app you install gets an icon on the home screen, after the first page when there are more. Not while the home screen is locked, nor when many arrive at once.",
                     look.addNewApps,

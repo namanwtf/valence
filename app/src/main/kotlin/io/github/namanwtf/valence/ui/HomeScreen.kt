@@ -233,16 +233,29 @@ fun HomeScreen(
             style = look.searchStyle,
             modifier = m.padding(horizontal = 16.dp),
         ) }
+    // Pixel-style predictions for the dock's empty slots: the apps opened most often lately, none that the dock already has.
+    // Worked out only when the apps, the dock or the setting change — never under a finger. Parallel to layout.dock (same size).
+    val dockPredictions: List<AppInfo?> = remember(look.dockPredictions, look.hiddenApps, layout.dock, apps) {
+        if (!look.dockPredictions) emptyList()
+        else {
+            val empties = io.github.namanwtf.valence.core.DockPredictions.emptyCount(layout.dock)
+            val inDock = layout.dock.filterNotNull().mapNotNull { (doc.items[it] as? AppItem)?.app?.toString() }.toSet()
+            val picks = vm.dockPredictions(apps, inDock, empties).map { it.key.toString() }
+            val byKeyStr = apps.associateBy { it.key.toString() }
+            io.github.namanwtf.valence.core.DockPredictions.fill(layout.dock, picks).map { k -> k?.let { byKeyStr[it] } }
+        }
+    }
     val dockRow = @Composable { m: Modifier ->
         if (panes.split.sideBySide && layout.dockSlots >= 2) {
             // half the dock on each side of the hinge
             val half = (layout.dockSlots + 1) / 2
             Panes(panes.pageRanges, m) { i ->
                 val slots = if (i == 0) layout.dock.take(half) else layout.dock.drop(half)
-                Dock(vm, doc, slots, firstSlot = if (i == 0) 0 else half, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                val preds = if (i == 0) dockPredictions.take(half) else dockPredictions.drop(half)
+                Dock(vm, doc, slots, firstSlot = if (i == 0) 0 else half, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp), predictions = preds)
             }
         } else {
-            Dock(vm, doc, layout.dock, firstSlot = 0, byKey, m.padding(vertical = 8.dp))
+            Dock(vm, doc, layout.dock, firstSlot = 0, byKey, m.padding(vertical = 8.dp), predictions = dockPredictions)
         }
     }
 
@@ -444,7 +457,16 @@ private fun LandingCell(drag: DragController?, layout: ScreenLayout, page: Int, 
 }
 
 @Composable
-private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlot: Int, byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>, modifier: Modifier) {
+private fun Dock(
+    vm: HomeViewModel,
+    doc: HomeDoc,
+    slots: List<String?>,
+    firstSlot: Int,
+    byKey: Map<io.github.namanwtf.valence.core.AppKey, AppInfo>,
+    modifier: Modifier,
+    /** One app per slot to fill an empty slot with (Pixel-style prediction), or null; parallel to [slots]. */
+    predictions: List<AppInfo?> = emptyList(),
+) {
     if (slots.isEmpty()) return
     val drag = LocalDrag.current
     val count = slots.size
@@ -468,10 +490,37 @@ private fun Dock(vm: HomeViewModel, doc: HomeDoc, slots: List<String?>, firstSlo
                 contentAlignment = Alignment.Center,
             ) {
                 val item = id?.let { doc.items[it] }
-                if (item != null) ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.dockLabels)
+                when {
+                    item != null -> ItemView(vm, item, byKey, showLabel = LocalIcons.current.look.dockLabels)
+                    // an empty slot shows a prediction, but never while an icon is being carried (the slot is a drop target then)
+                    drag == null -> predictions.getOrNull(i)?.let { app -> PredictedDockTile(vm, app, LocalIcons.current.look.dockLabels) }
+                }
             }
         }
     }
+}
+
+/** A predicted app in an empty dock slot: it opens on a tap and its long-press menu can add it to the home screen for good. */
+@Composable
+private fun PredictedDockTile(vm: HomeViewModel, app: AppInfo, showLabel: Boolean) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val locked = LocalIcons.current.look.lockLayout
+    Tile(
+        label = app.label, showLabel = showLabel, labelStyle = wallpaperLabel,
+        onOpen = { vm.launch(app, view, it) },
+        dragSource = null,
+        shortcuts = rememberShortcutMenu(vm, app),
+        hasNotifications = hasDot(app),
+        notifications = notePreviews(app),
+        menu = {
+            buildList {
+                if (!locked) add(MenuAction("Add to home") { vm.addToHome(app) })
+                add(MenuAction("App info") { SystemActions.appInfo(context, app, it) })
+                add(MenuAction("Hide") { vm.setHidden(app, true) })
+            }
+        },
+    ) { AppIconWithDot(app) }
 }
 
 private fun moveActions(vm: HomeViewModel, layout: io.github.namanwtf.valence.core.ScreenLayout, itemId: String, rtl: Boolean, perSpread: Int) = buildList {

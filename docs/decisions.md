@@ -820,3 +820,24 @@ down the notifications, the rest nothing.
 - Under this order the A–Z letter rail is off (it means nothing across categories), the same as under Most used and Newest.
   Grouping sits only in the drawer's browse list; a search still shows the usual flat, ranked results. `drawerSort` already
   round-trips in backups by enum name, so the new value needs no backup change.
+
+## D49 — Predicted apps in the dock
+
+- An opt-in setting, **Predicted apps in the dock** (`Look.dockPredictions`, default off), fills the dock's empty slots
+  with the apps opened most often lately — Pixel's hotseat predictions, closing parity row 35.
+- Reuses the drawer's existing usage score (`Usage`): a launch adds one, the score halves every five days, and only apps
+  above the suggestion threshold appear — so an empty slot shows a prediction only when there is a confident candidate, and
+  stays empty otherwise. Predictions leave out hidden apps (as the drawer's suggested row does) as well as apps the dock
+  already pins. Both gates on the score move together: launches are recorded while *either* suggested apps or dock
+  predictions is on, and the score is forgotten only once *both* are off (clearing on suggestions alone would wipe the score
+  a predictions-only user depends on). Nothing new is stored, nothing is timed, and the score never leaves the phone or goes
+  into a backup.
+- The slot-filling is a pure function, `DockPredictions.fill(dock, predicted)`, in `:core` (unit-tested without a device):
+  it returns one entry per dock slot — the slot's own item left null, each empty slot taking the next predicted key in order,
+  extras dropped, remaining empties left null. The view model supplies the candidate keys (`HomeViewModel.dockPredictions`),
+  excluding apps already pinned in the dock so a prediction never doubles a pinned app.
+- Predictions are not placed items: they open on a tap and their long-press menu offers Add to home / App info / Hide, but
+  they are not dragged or removed, and they are hidden entirely while an icon is being carried (the slot is a drop target
+  then). To keep one for good, drag the app in from the drawer as before, or use Add to home. Split docks (unfolded, side by
+  side) slice the predictions the same way they slice the dock, so the two halves never show the same predicted app.
+- `dockPredictions` round-trips in backups like the other booleans (covered by `BackupsTest`).

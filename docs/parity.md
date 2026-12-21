@@ -32,7 +32,7 @@ instead.
 | Hide the status bar | yes | no | done |
 | Infinite page scroll | yes | no | **gap** |
 | Page transition styles | no | no | n/a |
-| Predicted apps in the dock | no | yes | **gap** |
+| Predicted apps in the dock | no | yes | done (opt-in; empty dock slots show most-used apps) |
 | App pairs | no | yes | done (folder of two) |
 | Lock the layout | yes | no | done |
 | New installs on the home screen | yes | yes | done |

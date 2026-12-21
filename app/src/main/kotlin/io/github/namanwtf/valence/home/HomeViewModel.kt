@@ -187,9 +187,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             prefs.look.map { it.appNames }.distinctUntilChanged().collect { catalog.setNames(it) }
         }
-        // turning suggestions off forgets which apps were opened
+        // the usage score is forgotten only once nothing needs it any more: neither the drawer's suggested row nor the
+        // dock's predictions. (Clearing on suggestions alone would wipe the score a predictions-only user depends on.)
         viewModelScope.launch {
-            prefs.look.map { it.suggestions }.distinctUntilChanged().filter { !it }.collect { usage.clear() }
+            prefs.look.map { !it.suggestions && !it.dockPredictions }.distinctUntilChanged().filter { it }.collect { usage.clear() }
         }
         // the apps are read in onStart, which follows at once
     }
@@ -425,6 +426,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun suggestions(apps: List<AppInfo>, n: Int): List<AppInfo> {
         if (!prefs.look.value.suggestions) return emptyList()
         val byKey = apps.associateBy { it.key.toString() }
+        return usage.top(n, byKey.keys).mapNotNull { byKey[it] }
+    }
+
+    /**
+     * Apps to fill the dock's empty slots with when dock predictions are on: the [n] opened most often lately among [apps],
+     * leaving out whatever [exclude] (keys) already sits in the dock, so a predicted app never doubles one that is pinned.
+     */
+    fun dockPredictions(apps: List<AppInfo>, exclude: Set<String>, n: Int): List<AppInfo> {
+        if (!prefs.look.value.dockPredictions || n <= 0) return emptyList()
+        // never predict a hidden app (the drawer's suggested row leaves them out too) nor one the dock already pins
+        val hidden = prefs.look.value.hiddenApps
+        val byKey = apps.associateBy { it.key.toString() }.filterKeys { it !in exclude && it !in hidden }
         return usage.top(n, byKey.keys).mapNotNull { byKey[it] }
     }
 
@@ -668,7 +681,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         } else null
         return try {
             launcher.startMainActivity(app.component, app.user, bounds, opts)
-            if (prefs.look.value.suggestions) usage.launched(app.key.toString()) // only launches that happened count
+            // only launches that happened count, and only while something uses the score (the drawer row or the dock)
+            if (prefs.look.value.suggestions || prefs.look.value.dockPredictions) usage.launched(app.key.toString())
             true
         } catch (e: Exception) {
             Log.w("Valence", "could not start an app: ${e.javaClass.simpleName}")

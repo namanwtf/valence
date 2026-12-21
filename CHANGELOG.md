@@ -2,6 +2,9 @@
 
 ## 0.5.0 (in development)
 
+**Home screen**
+- Empty dock slots can show **predicted apps** — the ones you open most often lately — the way a Pixel does (Settings, turn on "Predicted apps in the dock"). Off by default. A tap opens the app; its long-press menu can add it to the home screen for good. As with the drawer's suggested row, the count is kept on this phone only and never leaves it.
+
 **App drawer**
 - Group the drawer by category — Games, Social, Productivity and so on — with a new **By category** order (Settings, App drawer, Order). Each app is placed by the category it gives itself; apps that give none fall under **Other**, shown last. Within each heading the apps stay A to Z.
 
