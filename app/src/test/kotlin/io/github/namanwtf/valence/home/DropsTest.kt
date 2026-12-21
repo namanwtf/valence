@@ -8,6 +8,9 @@ import io.github.namanwtf.valence.core.GridEngine
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.HomeEdits
 import io.github.namanwtf.valence.core.ScreenClass.COVER
+import io.github.namanwtf.valence.core.Span
+import io.github.namanwtf.valence.core.WidgetItem
+import io.github.namanwtf.valence.core.WidgetStackItem
 import io.github.namanwtf.valence.home.Drops.What
 import io.github.namanwtf.valence.home.Drops.Where
 import kotlin.test.Test
@@ -159,5 +162,36 @@ class DropsTest {
         doc = assertNotNull(Drops.apply(edits, doc, COVER, What.Item(folder.id), Where.OnDock(0)))
         assertEquals(folder.id, doc.screen(COVER).dock[0])
         assertNull(Drops.apply(edits, doc, COVER, What.FromFolder(folder.id, b), Where.OnDock(0)))
+    }
+
+    private fun widgetOf(doc: HomeDoc, appWidgetId: Int) =
+        doc.items.values.filterIsInstance<WidgetItem>().first { it.appWidgetId == appWidgetId }
+
+    @Test
+    fun aWidgetDroppedOnAWidgetMakesAStackInItsPlace() {
+        var doc = edits.addWidget(HomeDoc(), COVER, 10, "p/.A", 0, Span(2, 2), null)
+        doc = edits.addWidget(doc, COVER, 11, "p/.B", 0, Span(2, 2), null)
+        val targetCell = doc.screen(COVER).find(widgetOf(doc, 10).id)!!.cell
+        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.Item(widgetOf(doc, 11).id), Where.OnCell(targetCell)))
+        val stack = out.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertEquals(listOf(10, 11), stack.stack.appWidgetIds)
+        assertEquals(targetCell, out.screen(COVER).find(stack.id)!!.cell)
+        assertTrue(out.items.values.none { it is WidgetItem }, "both widgets folded into the stack")
+        consistent(out)
+    }
+
+    @Test
+    fun aWidgetDroppedOnAStackJoinsIt() {
+        var doc = edits.addWidget(HomeDoc(), COVER, 10, "p/.A", 0, Span(2, 2), null)
+        doc = edits.addWidget(doc, COVER, 11, "p/.B", 0, Span(2, 2), null)
+        val firstCell = doc.screen(COVER).find(widgetOf(doc, 10).id)!!.cell
+        doc = assertNotNull(Drops.apply(edits, doc, COVER, What.Item(widgetOf(doc, 11).id), Where.OnCell(firstCell)))
+        doc = edits.addWidget(doc, COVER, 12, "p/.C", 0, Span(2, 2), null)
+        val stackCell = doc.screen(COVER).find(doc.items.values.filterIsInstance<WidgetStackItem>().single().id)!!.cell
+        val out = assertNotNull(Drops.apply(edits, doc, COVER, What.Item(widgetOf(doc, 12).id), Where.OnCell(stackCell)))
+        val stack = out.items.values.filterIsInstance<WidgetStackItem>().single()
+        assertEquals(listOf(10, 11, 12), stack.stack.appWidgetIds)
+        assertTrue(out.items.values.none { it is WidgetItem }, "the third widget joined the stack")
+        consistent(out)
     }
 }

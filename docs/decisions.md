@@ -885,3 +885,27 @@ down the notifications, the rest nothing.
   for screen classes this version does not know are kept aside and written back, and a stack written by a newer version that
   this one cannot read is kept as an unknown item (its inner app widget ids are still seen, so the host never frees them).
   Covered by `SerializationTest`, `HomeEditsTest` and the damage cases in `RepairFuzzTest`.
+
+## D52 — Widget stacks: hosting and the swipe UI
+
+- The second and final part of D51: the `:app` side that makes stacks usable, closing parity row 26. A `WidgetStackItem` on a
+  page is drawn by a new `WidgetStackCell` — a horizontal pager over the stack's widgets, each page hosting that member through
+  the same `AppWidgetHost` as a plain widget, with a small row of dots marking which one is up (on a faint scrim so it reads on
+  any wallpaper).
+- **Making a stack is a drop, not a new menu**: letting one home widget go on top of another stacks them in the target's place,
+  exactly as an app dropped on an app makes a folder. The pure drop logic (`Drops`) gains one rule — dragged and target both
+  `SpannedItem` → `stackWidgets` — and `stackWidgets` itself declines when the target is not placed on this screen (a dock slot).
+  Unit-tested in `DropsTest`.
+- **One gesture vocabulary with plain widgets.** The long-press-to-open-menu / move-to-pick-up gesture is factored out of
+  `WidgetCell` into a shared `Modifier.pickUpWidget`, used by both the cell and the stack, so a stack is carried and dropped like
+  any widget. It is watched on the pointer input's initial pass, so an ordinary tap or scroll still reaches the hosted widget and
+  a quick horizontal swipe still reaches the stack's pager; only a held press is Valence's.
+- The stack's menu adds **"Remove this widget"** (takes the showing widget out — its host id is freed by the repository's normal
+  cleanup, via `removedWidgets`) beside **"Remove stack"**; Resize and Widget settings act on the widget that is showing.
+  **Resize bounds** come from the showing widget's provider while the whole stack's footprint is what changes — a stack is resized
+  as one, so `ResizeFrame` was generalised from a `WidgetItem` to an item id plus the app widget id that governs the bounds.
+- A swipe that settles is remembered (`showInStack`); because both screens of a foldable share a stack (widgets are not
+  un-shared when the home is unlinked), the shown widget stays in step across the fold. The offscreen members of a stack are not
+  hosted until swiped to, so a stack costs no more than a single widget at rest.
+- **Feel to confirm on a device.** As with infinite scroll, the swipe/long-press hand-off and the pager's fling are logic-correct
+  and build-verified here but want a real foldable to tune; the owner's rooted Magic V6 is the check.

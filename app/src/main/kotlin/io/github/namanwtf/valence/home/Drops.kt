@@ -8,6 +8,7 @@ import io.github.namanwtf.valence.core.GridEngine
 import io.github.namanwtf.valence.core.HomeDoc
 import io.github.namanwtf.valence.core.HomeEdits
 import io.github.namanwtf.valence.core.ScreenClass
+import io.github.namanwtf.valence.core.SpannedItem
 
 /**
  * What a drop does to the home layout, apart from any screen: pure, so it is unit tested.
@@ -90,6 +91,11 @@ object Drops {
         val target = occupant?.let { start.items[it] }
         if (dragged is AppItem && (target is AppItem || target is FolderItem)) {
             edits.dropOnto(start, screen, id, occupant)?.let { return it }
+        }
+        // a widget (or stack) let go on another makes a stack in the target's place, the way a Pixel does (stackWidgets
+        // itself declines when the target is not placed on this screen — a dock slot, say)
+        if (occupant != null && dragged is SpannedItem && target is SpannedItem) {
+            edits.stackWidgets(start, screen, occupant, id)?.let { return it }
         }
         val placed = when (where) {
             is Where.OnCell -> edits.move(start, screen, id, where.cell)

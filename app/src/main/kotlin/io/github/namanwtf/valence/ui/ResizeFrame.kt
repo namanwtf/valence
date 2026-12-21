@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import io.github.namanwtf.valence.core.Grid
 import io.github.namanwtf.valence.core.Placed
 import io.github.namanwtf.valence.core.Span
-import io.github.namanwtf.valence.core.WidgetItem
 import io.github.namanwtf.valence.data.Widgets
 import io.github.namanwtf.valence.home.HomeViewModel
 import kotlin.math.roundToInt
@@ -37,11 +36,12 @@ import kotlin.math.roundToInt
 /**
  * The frame around a widget being resized, with a handle on its right edge, its bottom edge and its corner (for the
  * directions the widget allows). The size snaps to whole cells, between the widget's own smallest and largest sizes, and is
- * kept for this screen only: folded and unfolded each keep their own. A tap anywhere else, Back or Home ends it.
+ * kept for this screen only: folded and unfolded each keep their own. A tap anywhere else, Back or Home ends it. The resize
+ * bounds come from [appWidgetId] — the widget, or the widget a stack is showing — while [itemId] is what gets resized.
  */
 @Composable
-fun BoxScope.ResizeFrame(vm: HomeViewModel, widget: WidgetItem, placed: Placed, grid: Grid, cw: Dp, ch: Dp) {
-    val info = rememberWidgetInfo(vm, widget.appWidgetId)
+fun BoxScope.ResizeFrame(vm: HomeViewModel, itemId: String, appWidgetId: Int, placed: Placed, grid: Grid, cw: Dp, ch: Dp) {
+    val info = rememberWidgetInfo(vm, appWidgetId)
     val density = LocalDensity.current
     val min = info?.let { Widgets.minSpan(it, cw.value, ch.value, density.density) } ?: Span()
     val max = info?.let { Widgets.maxSpan(it, cw.value, ch.value, density.density) } ?: Span()
@@ -91,7 +91,7 @@ fun BoxScope.ResizeFrame(vm: HomeViewModel, widget: WidgetItem, placed: Placed, 
                                 )
                             },
                             onDragEnd = {
-                                preview?.takeIf { it != placed.span }?.let { vm.resizeWidget(widget.id, it) }
+                                preview?.takeIf { it != placed.span }?.let { vm.resizeWidget(itemId, it) }
                                 preview = null
                             },
                             onDragCancel = { preview = null },

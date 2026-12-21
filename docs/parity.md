@@ -23,7 +23,7 @@ instead.
 | Notification previews in the long-press menu | no | yes | done (opt-in, in-memory only) |
 | App shortcuts, pinned shortcuts | yes | yes | done |
 | Widgets: picker with search, resize, survive folds | yes | yes | done |
-| Widget stacks | no | yes (16) | **gap** |
+| Widget stacks | no | yes (16) | done (drop to stack, swipe, dots; shared across the fold) |
 | At a Glance: date, alarm, charging, calendar | yes | yes | done |
 | At a Glance: weather | yes (online) | yes (online) | **gap**: no internet by design, needs a Cosmos source |
 | Search bar, top or bottom | yes | bottom | done |

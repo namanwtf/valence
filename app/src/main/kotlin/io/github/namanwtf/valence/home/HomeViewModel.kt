@@ -613,6 +613,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** A widget let go at a new size; one that would cover something else keeps its size. */
     fun resizeWidget(itemId: String, span: Span) = if (locked) Unit else edit { d -> edits.resizeWidget(d, _ui.value.screen, itemId, span) }
 
+    /** The stack [stackId] now shows the widget at [index] (a swipe settled there); kept across both screens if they share it. */
+    fun showInStack(stackId: String, index: Int) = edit { d -> edits.showInStack(d, stackId, index) }
+
+    /**
+     * Takes the widget [appWidgetId] out of the stack [stackId]: its host id is freed by the repository's own cleanup, a stack
+     * left with one widget becomes that widget, and an empty stack leaves the home screen.
+     */
+    fun removeFromStack(stackId: String, appWidgetId: Int) = if (locked) Unit else edit { d -> edits.removeFromStack(d, stackId, appWidgetId) }
+
     fun appFor(item: AppItem): AppInfo? = catalog.find(item.app)
 
     fun startRename(app: AppInfo) {

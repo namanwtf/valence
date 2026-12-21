@@ -85,6 +85,7 @@ import io.github.namanwtf.valence.core.Item
 import io.github.namanwtf.valence.core.ScreenClass
 import io.github.namanwtf.valence.core.ScreenLayout
 import io.github.namanwtf.valence.core.ShortcutItem
+import io.github.namanwtf.valence.core.SpannedItem
 import io.github.namanwtf.valence.core.UnknownItem
 import io.github.namanwtf.valence.core.WidgetItem
 import io.github.namanwtf.valence.core.WidgetStackItem
@@ -435,6 +436,8 @@ private fun HomePage(
                 ) {
                     if (item is WidgetItem) {
                         WidgetCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize())
+                    } else if (item is WidgetStackItem) {
+                        WidgetStackCell(vm, item, cw * p.span.cols, ch * p.span.rows, Modifier.fillMaxSize())
                     } else {
                         // TalkBack can move it a step at a time, as a drag would, and hears where it is (D34)
                         val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -450,9 +453,13 @@ private fun HomePage(
             }
         }
         val resizing = resizingId?.let { id -> layout.placedOn(page).firstOrNull { it.itemId == id } }
-        val widget = resizing?.let { doc.items[it.itemId] as? WidgetItem }
-        if (resizing != null && widget != null) {
-            ResizeFrame(vm, widget, resizing, layout.grid, cw, ch)
+        val spanned = resizing?.let { doc.items[it.itemId] as? SpannedItem }
+        if (resizing != null && spanned != null) {
+            val appWidgetId = when (spanned) {
+                is WidgetItem -> spanned.appWidgetId
+                is WidgetStackItem -> spanned.stack.currentWidget?.appWidgetId ?: -1
+            }
+            ResizeFrame(vm, spanned.id, appWidgetId, resizing, layout.grid, cw, ch)
         }
     }
 }
