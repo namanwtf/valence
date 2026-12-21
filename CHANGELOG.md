@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (in development)
+## 0.5.0
 
 **Home screen**
 - **Infinite scroll**: turn it on and swiping past the last home page wraps around to the first, and the other way too (Settings, "Infinite scroll"). Off by default; needs at least two pages, and stands down while the page left of home is on. With it on, drag an app to the screen edge to wrap; to add a brand-new page, turn it off.
