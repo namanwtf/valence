@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (in development)
+## 0.6.0
 
 **Home screen**
 - **Widget stacks**: drop one home widget onto another to stack them in a single spot, then swipe between them — a row of dots shows which is up — the way a Pixel does. Hold the stack to move or resize it as one, to open the showing widget's own settings, or to take that widget back out ("Remove this widget"); an emptied stack leaves the home screen and a stack left with one widget becomes that widget again. Both screens of a foldable share a stack.
