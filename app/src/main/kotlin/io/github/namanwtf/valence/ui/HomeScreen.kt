@@ -137,33 +137,50 @@ fun HomeScreen(
     val layout = doc.screen(ui.screen)
     val perView = panes.perView
     val drag = LocalDrag.current
-    // while an icon is carried, one more page past the last: dropped there, it starts a new page
-    val carrying = drag?.active == true
-    val shownPages = layout.pages + if (carrying) 1 else 0
-    val pagerPages = (shownPages + perView - 1) / perView
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val look = LocalIcons.current.look
 
     // the Now page, when on, is the pager's first page, left of the first home page
     val off = if (look.nowPage) 1 else 0
-    val total = pagerPages + off
-    fun pagerIndex() = if (ui.onNow && off == 1) 0 else (ui.page() / perView).coerceIn(0, pagerPages - 1) + off
+    val homeGroups = (layout.pages + perView - 1) / perView
+    // Lawnchair's infinite scroll: the home pages wrap around. Only with two or more pages, and not alongside the Now page (a
+    // distinct left-edge surface wrap has no place for). While it is on, a carried icon adds no trailing page — so the count
+    // the pager sees never changes mid-gesture — and the pages wrap instead; to make a new page, turn infinite scroll off.
+    val wrap = look.infiniteScroll && off == 0 && homeGroups >= 2
+    // while an icon is carried (and not wrapping), one more page past the last: dropped there, it starts a new page
+    val carrying = drag?.active == true
+    val shownPages = layout.pages + if (carrying && !wrap) 1 else 0
+    val pagerPages = (shownPages + perView - 1) / perView
+
+    val total = if (wrap) io.github.namanwtf.valence.core.InfiniteScroll.count(pagerPages) else pagerPages + off
+    // the real home-page group (0-based) a pager slot shows: the modulo of the virtual slot when wrapping, else the slot less
+    // the Now page. The Now page itself is group -1 (only when not wrapping).
+    fun groupOf(index: Int): Int = if (wrap) io.github.namanwtf.valence.core.InfiniteScroll.realPage(index, pagerPages) else index - off
+    fun startIndex(): Int = when {
+        wrap -> io.github.namanwtf.valence.core.InfiniteScroll.initial((ui.page() / perView).coerceIn(0, pagerPages - 1), pagerPages)
+        ui.onNow && off == 1 -> 0
+        else -> (ui.page() / perView).coerceIn(0, pagerPages - 1) + off
+    }
     val pageCount by rememberUpdatedState(total)
     // The pager belongs to one screen class. In the frame a fold or unfold lands, a pager can still be made for the screen
     // that was: what it reports is for that screen, and the view model ignores it once the new screen is set.
     val pagerScreen = ui.screen
-    val pager = remember(pagerScreen, perView, off) { PagerState(currentPage = pagerIndex()) { pageCount } }
+    // under wrap, a change in the page count must rebuild the virtual pager (its slots are laid out around that count); the
+    // finite pager keeps its position across a page a move adds, so it is not keyed on the count (0 stands in there)
+    val pager = remember(pagerScreen, perView, off, wrap, if (wrap) pagerPages else 0) { PagerState(currentPage = startIndex()) { pageCount } }
     LaunchedEffect(pager, pager.settledPage) {
         val i = pager.settledPage
-        if (off == 1 && i == 0) vm.showNow(pagerScreen) else vm.setPage(pagerScreen, (i - off) * perView)
+        if (!wrap && off == 1 && i == 0) vm.showNow(pagerScreen) else vm.setPage(pagerScreen, groupOf(i).coerceAtLeast(0) * perView)
     }
     // pagerPages too: a page a move adds can reach the pager a frame after the page it is asked to show
     LaunchedEffect(pager, ui.page(), ui.onNow, pagerPages) {
-        val want = pagerIndex()
-        if (want != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(want)
+        if (pager.isScrollInProgress) return@LaunchedEffect
+        val want = if (wrap) io.github.namanwtf.valence.core.InfiniteScroll.sameBand(pager.currentPage, (ui.page() / perView).coerceIn(0, pagerPages - 1), pagerPages)
+                   else startIndex()
+        if (want != pager.currentPage) pager.animateScrollToPage(want)
     }
     // the home pages as the pager shows them, without the empty page an icon being carried adds: picking one up moves nothing
-    WallpaperScroll(pager, off, homePages = (layout.pages + perView - 1) / perView, on = look.wallpaperScroll)
+    WallpaperScroll(pager, off, homePages = homeGroups, on = look.wallpaperScroll, wrapPages = if (wrap) pagerPages else 0)
     // resting against a side edge while carrying an icon turns the page, never onto the Now page
     if (drag != null) {
         val edgeBand = with(LocalDensity.current) { 28.dp.toPx() }
@@ -215,17 +232,20 @@ fun HomeScreen(
     val glance = @Composable { m: Modifier -> GlanceView(glanceInfo, m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) }
     val pages = @Composable { m: Modifier ->
         HorizontalPager(pager, modifier = m, beyondViewportPageCount = 1, key = { it - off }) { index ->
-            if (index < off) {
+            if (!wrap && index < off) {
                 NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize())
                 return@HorizontalPager
             }
             Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
-                val page = (index - off) * perView + i
-                if (page < shownPages) HomePage(vm, doc, layout, ui.screen, page, byKey, ui.resizing, Modifier.fillMaxSize())
+                val page = groupOf(index) * perView + i
+                if (page in 0 until shownPages) HomePage(vm, doc, layout, ui.screen, page, byKey, ui.resizing, Modifier.fillMaxSize())
             }
         }
     }
-    val dots = @Composable { m: Modifier -> PageDots(total, pager.currentPage, m.padding(vertical = 8.dp)) }
+    val dots = @Composable { m: Modifier ->
+        if (wrap) PageDots(pagerPages, groupOf(pager.currentPage), m.padding(vertical = 8.dp))
+        else PageDots(total, pager.currentPage, m.padding(vertical = 8.dp))
+    }
     val search = @Composable { m: Modifier -> if (look.searchBar) SearchPill(
             onTap = { vm.openDrawer(focusSearch = true) },
             // Atom, when it is installed: the sparkle at the end, or a long press anywhere on the bar
@@ -693,11 +713,11 @@ private fun SearchPill(onTap: () -> Unit, onAtom: (() -> Unit)?, style: io.githu
  * page keeps it at the left. Off, it stays centred. Only while the pages move: nothing runs otherwise.
  */
 @Composable
-private fun WallpaperScroll(pager: PagerState, off: Int, homePages: Int, on: Boolean) {
+private fun WallpaperScroll(pager: PagerState, off: Int, homePages: Int, on: Boolean, wrapPages: Int = 0) {
     val view = LocalView.current
     val context = LocalContext.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    LaunchedEffect(pager, off, homePages, on, rtl, view) {
+    LaunchedEffect(pager, off, homePages, on, rtl, wrapPages, view) {
         val wm = runCatching { android.app.WallpaperManager.getInstance(context) }.getOrNull() ?: return@LaunchedEffect
         fun place(x: Float, steps: Float) {
             val token = view.windowToken ?: return
@@ -711,7 +731,10 @@ private fun WallpaperScroll(pager: PagerState, off: Int, homePages: Int, on: Boo
             place(0.5f, 1f)
             return@LaunchedEffect
         }
-        snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { position ->
+        snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { raw ->
+            // wrapping: the pager slot is a huge virtual index, so fold it back to a real position (off is 0 then). The
+            // wallpaper runs edge to edge across the real pages and snaps back at the seam between the last page and the first.
+            val position = if (wrapPages > 0) raw.mod(wrapPages.toFloat()) else raw
             val (x, step) = wallpaperOffset(position, off, homePages, rtl)
             place(x, step)
         }

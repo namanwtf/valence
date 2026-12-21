@@ -30,7 +30,7 @@ instead.
 | Search bar hidden, or another style | yes | no | done (hide; pill, rectangle or outline style) |
 | Dock background and its opacity | yes | no | done |
 | Hide the status bar | yes | no | done |
-| Infinite page scroll | yes | no | **gap** |
+| Infinite page scroll | yes | no | done (opt-in; wraps the home pages) |
 | Page transition styles | no | no | n/a |
 | Predicted apps in the dock | no | yes | done (opt-in; empty dock slots show most-used apps) |
 | App pairs | no | yes | done (folder of two) |

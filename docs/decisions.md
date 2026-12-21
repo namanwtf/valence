@@ -841,3 +841,24 @@ down the notifications, the rest nothing.
   then). To keep one for good, drag the app in from the drawer as before, or use Add to home. Split docks (unfolded, side by
   side) slice the predictions the same way they slice the dock, so the two halves never show the same predicted app.
 - `dockPredictions` round-trips in backups like the other booleans (covered by `BackupsTest`).
+
+## D50 — Infinite (wrap-around) page scroll
+
+- An opt-in setting, **Infinite scroll** (`Look.infiniteScroll`, default off), wraps the home pages Lawnchair-style: swipe
+  past the last page and you land on the first, and the other way. Closes parity row 33. Default off means the finite pager
+  is byte-for-byte unchanged for everyone who does not turn it on.
+- It is active only when `infiniteScroll` is on, the page left of home (the Now page) is off, and there are two or more home
+  page groups. The Now page is a distinct left-edge surface with no sensible place in a wrap, so the two don't combine; the
+  setting's note says so. With fewer than two pages there is nothing to wrap.
+- How the wrap is done without a visible seam: the pager is given many copies of the pages end to end and started in the
+  middle band (`InfiniteScroll.count`/`base`/`initial`); a virtual slot maps back to its real page with `realPage` (modulo).
+  The middle is `LOOPS`/2 bands from either end, so swiping one page at a time never reaches an end and no re-centring jump
+  is ever needed. All of this index arithmetic is a pure object in `:core` (`InfiniteScroll`), unit-tested without a device;
+  `HomeScreen` only wires it to the pager, the page content, the dots, the view-model page sync, and the wallpaper offset.
+- While it is on, a carried icon does **not** add a trailing "new page" (that is how you make a page with it off): keeping the
+  page count fixed under a carried icon is what lets the virtual pager stay valid mid-gesture without being rebuilt. Dragging
+  an icon to the screen edge still turns pages, and now wraps. To add a page, turn infinite scroll off.
+- The wallpaper offset folds the virtual slot back to a real position (`WallpaperScroll(wrapPages=…)`), running edge to edge
+  across the real pages and snapping back at the seam between the last page and the first.
+- `infiniteScroll` round-trips in backups like the other booleans (covered by `BackupsTest`). The look-and-feel (fling,
+  wallpaper seam) is best confirmed on a device; the index correctness is covered by `InfiniteScrollTest`.

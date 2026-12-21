@@ -334,6 +334,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
             row {
                 Column {
+                    Toggle("Infinite scroll", "Swiping past the last home page wraps around to the first, and back.", look.infiniteScroll) { v ->
+                        update { it.copy(infiniteScroll = v) }
+                    }
+                    if (look.infiniteScroll) Note("Needs at least two pages, and is off while the page left of home is on. With it on, drag an app to the edge to wrap; make a new page with it turned off.")
+                }
+            }
+            row {
+                Column {
                     Toggle("Search bar", "The search bar on the home screen. Off, the drawer still has its own search.", look.searchBar) { v ->
                         update { it.copy(searchBar = v) }
                     }

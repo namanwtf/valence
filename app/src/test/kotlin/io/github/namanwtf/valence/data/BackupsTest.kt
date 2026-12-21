@@ -42,6 +42,7 @@ class BackupsTest {
         drawerOpacity = 60,
         lockLayout = true,
         wallpaperScroll = false,
+        infiniteScroll = true,
         searchStyle = SearchBarStyle.OUTLINE,
         addNewApps = false,
         dotCount = true,

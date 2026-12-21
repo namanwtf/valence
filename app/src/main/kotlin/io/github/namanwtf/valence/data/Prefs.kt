@@ -72,6 +72,8 @@ data class Look(
     val lockLayout: Boolean = false,
     /** The wallpaper moves a little as the home pages are swiped, as on Pixel phones. */
     val wallpaperScroll: Boolean = true,
+    /** The home pages wrap around (Lawnchair's infinite scroll): swiping past the last goes to the first, and back. */
+    val infiniteScroll: Boolean = false,
     /** An app installed from now on gets an icon on the home screen, as on Pixel phones. */
     val addNewApps: Boolean = true,
     /** A notification dot shows how many notifications the app has, not just that it has some. */
@@ -140,6 +142,7 @@ class Prefs(private val context: Context) {
         contactSearch = sp.getBoolean("contactSearch", false),
         lockLayout = sp.getBoolean("lockLayout", false),
         wallpaperScroll = sp.getBoolean("wallpaperScroll", true),
+        infiniteScroll = sp.getBoolean("infiniteScroll", false),
         addNewApps = sp.getBoolean("addNewApps", true),
         dotCount = sp.getBoolean("dotCount", false),
         dotColor = sp.getBoolean("dotColor", false),
@@ -206,6 +209,7 @@ class Prefs(private val context: Context) {
             .putBoolean("contactSearch", next.contactSearch)
             .putBoolean("lockLayout", next.lockLayout)
             .putBoolean("wallpaperScroll", next.wallpaperScroll)
+            .putBoolean("infiniteScroll", next.infiniteScroll)
             .putBoolean("addNewApps", next.addNewApps)
             .putBoolean("dotCount", next.dotCount)
             .putBoolean("dotColor", next.dotColor)

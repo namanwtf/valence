@@ -3,6 +3,7 @@
 ## 0.5.0 (in development)
 
 **Home screen**
+- **Infinite scroll**: turn it on and swiping past the last home page wraps around to the first, and the other way too (Settings, "Infinite scroll"). Off by default; needs at least two pages, and stands down while the page left of home is on. With it on, drag an app to the screen edge to wrap; to add a brand-new page, turn it off.
 - Empty dock slots can show **predicted apps** — the ones you open most often lately — the way a Pixel does (Settings, turn on "Predicted apps in the dock"). Off by default. A tap opens the app; its long-press menu can add it to the home screen for good. As with the drawer's suggested row, the count is kept on this phone only and never leaves it.
 
 **App drawer**
