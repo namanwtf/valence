@@ -174,6 +174,17 @@ case "$report" in
   shown) fail "the compatibility report did not go away when 'Got it' was tapped" ;;
   absent) [ "$expect_report" = 0 ] || fail "the compatibility report was on screen earlier but could not be found to dismiss" ;;
 esac
+# Re-capture the home screen now the first-run report is gone (home.png above was taken while the report was still over the
+# home): press Home to settle on the first page, let it draw, then shoot. This is what home.png is meant to show.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+for _ in 1 2 3 4; do
+  dump home
+  has home "Valence home" && break
+  sleep 2
+done
+has home "Valence home" || fail "the home screen was not drawn after the first-run report was dismissed"
+shot home
 # The Now page, left of the first page: a swipe right shows it (its header greets by the time of day), a swipe left goes back.
 adb shell input swipe $((w * 2 / 10)) $((h / 2)) $((w * 9 / 10)) $((h / 2)) 300
 sleep 2
