@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.7.0 (in development)
+## 0.7.0
+
+**Home screen**
+- The dock no longer spreads its icons across the whole width on wide and unfolded screens: it keeps a natural spacing and sits centred, the way a phone dock does.
+- On the unfolded inner screen the two halves of the dock now meet at the fold, so together they read as one centred dock instead of two clusters far apart.
+- The dock and the app drawer stay clear of the system taskbar on large screens, so nothing is drawn underneath it.
+
+**At a Glance**
+- The date on the home screen is a little smaller and carries a stronger shadow, so it stays clear over a busy or mixed wallpaper.
 
 **App drawer**
 - Drawer icons now **glide into place** as the list narrows while you type, or when you change the sort or switch between the personal and work tabs — the way a Pixel does, instead of the list jumping. Valence's added motion stands down when you have turned animations off system-wide.
