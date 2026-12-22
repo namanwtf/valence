@@ -276,7 +276,11 @@ fun HomeScreen(
             Panes(panes.pageRanges, m) { i ->
                 val slots = if (i == 0) layout.dock.take(half) else layout.dock.drop(half)
                 val preds = if (i == 0) dockPredictions.take(half) else dockPredictions.drop(half)
-                Dock(vm, doc, slots, firstSlot = if (i == 0) 0 else half, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp), predictions = preds)
+                // each half hugs the hinge (the physically-left pane to its right edge, the right pane to its left), so the two
+                // together read as one centred dock across the fold instead of two clusters marooned at the panes' centres. The
+                // panes are placed by absolute x offset (not mirrored under RTL), so the alignment must be absolute too.
+                val align = androidx.compose.ui.BiasAbsoluteAlignment(if (i == 0) 1f else -1f, 0f)
+                Dock(vm, doc, slots, firstSlot = if (i == 0) 0 else half, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp), predictions = preds, align = align)
             }
         } else {
             Dock(vm, doc, layout.dock, firstSlot = 0, byKey, m.padding(vertical = 8.dp), predictions = dockPredictions)
@@ -496,6 +500,8 @@ private fun Dock(
     modifier: Modifier,
     /** One app per slot to fill an empty slot with (Pixel-style prediction), or null; parallel to [slots]. */
     predictions: List<AppInfo?> = emptyList(),
+    /** Where the capped row sits in the available width. Centre on a single dock; on a split dock each half hugs the hinge. */
+    align: Alignment = Alignment.Center,
 ) {
     if (slots.isEmpty()) return
     val drag = LocalDrag.current
@@ -510,7 +516,7 @@ private fun Dock(
     // cap the dock to a natural per-icon pitch and centre it, so the icons do not spread edge to edge on wide and
     // unfolded screens (where the row is far wider than the icons need); on a phone the cap is near the full width anyway
     val cell = LocalIcons.current.baseSize + 42.dp
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = align) {
         Row(Modifier.widthIn(max = cell * count).fillMaxWidth().then(dockBg).dropTarget("dock $firstSlot") { DropTarget.Dock(firstSlot, count, it) }, horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         for ((i, id) in slots.withIndex()) {
             Box(
