@@ -276,10 +276,10 @@ fun HomeScreen(
             Panes(panes.pageRanges, m) { i ->
                 val slots = if (i == 0) layout.dock.take(half) else layout.dock.drop(half)
                 val preds = if (i == 0) dockPredictions.take(half) else dockPredictions.drop(half)
-                // each half hugs the hinge (the physically-left pane to its right edge, the right pane to its left), so the two
-                // together read as one centred dock across the fold instead of two clusters marooned at the panes' centres. The
-                // panes are placed by absolute x offset (not mirrored under RTL), so the alignment must be absolute too.
-                val align = androidx.compose.ui.BiasAbsoluteAlignment(if (i == 0) 1f else -1f, 0f)
+                // each half hugs the hinge (the first pane to its trailing edge, the second to its leading edge), so the two
+                // together read as one centred dock across the fold instead of two clusters marooned at the panes' centres.
+                // Direction-aware: Panes places panes with offset(), which mirrors under RTL, so End/Start mirror in step.
+                val align = if (i == 0) Alignment.CenterEnd else Alignment.CenterStart
                 Dock(vm, doc, slots, firstSlot = if (i == 0) 0 else half, byKey, Modifier.fillMaxWidth().padding(vertical = 8.dp), predictions = preds, align = align)
             }
         } else {
