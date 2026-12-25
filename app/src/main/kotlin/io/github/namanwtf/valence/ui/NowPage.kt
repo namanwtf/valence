@@ -116,6 +116,12 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     // a kind no longer in the feed is dropped, so it does not come back by itself when a later page holds one
     LaunchedEffect(kinds) { if (kind != null && kind !in kinds) kind = null }
     val feed: LazyListScope.(Boolean) -> Unit = { alone -> feed(ui, model, openProvider, kinds, kind, alone) { kind = it } }
+    // When Engram has offered nothing yet — not installed, locked, not allowed, waiting, or failed — there is no
+    // feed to stand beside the cards, so splitting at the hinge would leave one side of an unfolded screen blank.
+    // Show a single full-width page instead, so the empty state sits centred across the whole panel. A refresh keeps
+    // the last result while it loads, so this holds through a pull-to-refresh and the blank side never flashes back.
+    val result = ui.result
+    val noFeedYet = result != null && result !is NowResult.Cards
     PullToRefreshBox(
         isRefreshing = ui.loading,
         onRefresh = { model.refresh(force = true) },
@@ -125,7 +131,7 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
             customActions = listOf(CustomAccessibilityAction("Refresh") { model.refresh(force = true); true })
         },
     ) {
-        if (ranges.size >= 2) {
+        if (ranges.size >= 2 && !noFeedYet) {
             // unfolded: what needs you on one side of the hinge, the feed on the other
             Panes(ranges, Modifier.fillMaxSize()) { col ->
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
