@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 (in development)
+## 0.10.0
 
 **Discover**
 - When Discover has nothing to show yet — Engram not installed, locked, or still to grant access — the page now shows a composed, centred message with a soft sparkle mark and its action, rather than a paragraph tucked against the top of a blank panel. The empty page reads as finished, not broken. Unfolded, it fills the whole panel instead of splitting at the hinge and leaving one side blank.
