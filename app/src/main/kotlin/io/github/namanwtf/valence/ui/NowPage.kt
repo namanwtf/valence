@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -191,12 +193,17 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
         is NowResult.Cards -> null
     }
     if (empty != null) {
-        if (empty.isNotEmpty()) item(key = "quiet") { Quiet(empty) }
-        val r = ui.result
-        if (r is NowResult.Failed) item(key = "retry") { TextButton(onClick = { model.refresh(force = true) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Try again") } }
-        if (r is NowResult.NeedsApproval && r.approve != null) {
-            item(key = "approve") {
-                FilledTonalButton(onClick = { onApprove(r.approve) }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Allow in Engram") }
+        if (empty.isNotEmpty()) {
+            val r = ui.result
+            item(key = "quiet") {
+                EmptyNow(empty, modifier = Modifier.fillParentMaxHeight()) {
+                    when {
+                        r is NowResult.Failed -> TextButton(onClick = { model.refresh(force = true) }) { Text("Try again") }
+                        r is NowResult.NeedsApproval && r.approve != null ->
+                            FilledTonalButton(onClick = { onApprove(r.approve) }) { Text("Allow in Engram") }
+                        else -> {}
+                    }
+                }
             }
         }
     } else if (ui.cards.isNotEmpty()) {
@@ -425,6 +432,47 @@ private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Un
 @Composable
 private fun Quiet(text: String) {
     Text(text, style = wallpaperLabel.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, shadow = null, fontSize = MaterialTheme.typography.bodyLarge.fontSize, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight, textAlign = androidx.compose.ui.text.style.TextAlign.Start), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+/**
+ * The composed empty state for the Discover panel: a soft sparkle mark, a centred line
+ * saying why there is nothing yet, and an optional action. Reads as a finished page rather
+ * than a stray paragraph on a blank surface.
+ */
+@Composable
+private fun EmptyNow(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).background(scheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_sparkle),
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text,
+            style = wallpaperLabel.copy(
+                color = scheme.onSurfaceVariant,
+                shadow = null,
+                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight,
+                textAlign = TextAlign.Center,
+            ),
+            modifier = Modifier.widthIn(max = 340.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        action()
+    }
 }
 
 private fun cardKindLabel(kind: CardKind) = when (kind) {
