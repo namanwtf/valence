@@ -78,12 +78,56 @@ class IconRenderer(private val context: Context) {
         } else {
             // a legacy icon sits on a plain tile so every icon has the same shape
             canvas.drawColor(themed?.background ?: legacyBackground)
-            val inset = (sizePx * 0.16f).toInt()
+            // normalise the glyph to a steady footprint (like Launcher3's IconNormalizer): a sparse legacy icon — a mic, a
+            // SIM badge — is scaled up so it is not dwarfed beside full-bleed adaptive icons, and a full one is scaled down so
+            // it keeps a safe margin inside the mask. Falls back to a fixed inset when the glyph has no measurable content.
+            val bounds = visibleBounds(d)
             if (themed != null) d.setTint(themed.foreground)
-            d.setBounds(inset, inset, sizePx - inset, sizePx - inset)
-            d.draw(canvas)
+            if (bounds != null) {
+                val visible = maxOf(bounds.width(), bounds.height()).coerceAtLeast(0.01f)
+                val scale = (LEGACY_FOOTPRINT / visible).coerceIn(0.3f, 2f)
+                canvas.save()
+                canvas.translate(sizePx / 2f, sizePx / 2f)
+                canvas.scale(scale, scale)
+                canvas.translate(-bounds.centerX() * sizePx, -bounds.centerY() * sizePx)
+                d.setBounds(0, 0, sizePx, sizePx)
+                d.draw(canvas)
+                canvas.restore()
+            } else {
+                val inset = (sizePx * 0.16f).toInt()
+                d.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+                d.draw(canvas)
+            }
             if (themed != null) d.setTintList(null)
         }
+    }
+
+    /**
+     * The visible (non-transparent) bounds of a legacy drawable, as fractions 0..1 of its square, or null when it draws
+     * nothing. Measured once at a small size (the alpha channel only), so it is cheap and off the main thread.
+     */
+    private fun visibleBounds(d: Drawable): RectF? {
+        val n = 48
+        val bmp = createBitmap(n, n, Bitmap.Config.ALPHA_8)
+        val saved = Rect(d.bounds)
+        d.setBounds(0, 0, n, n)
+        d.draw(Canvas(bmp))
+        d.bounds = saved
+        val px = ByteArray(n * n)
+        bmp.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(px))
+        bmp.recycle()
+        var left = n; var top = n; var right = -1; var bottom = -1
+        for (y in 0 until n) {
+            val row = y * n
+            for (x in 0 until n) if ((px[row + x].toInt() and 0xFF) >= 16) {
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+        }
+        if (right < left || bottom < top) return null
+        return RectF(left / n.toFloat(), top / n.toFloat(), (right + 1) / n.toFloat(), (bottom + 1) / n.toFloat())
     }
 
     /**
@@ -135,6 +179,9 @@ class IconRenderer(private val context: Context) {
     }
 
     companion object {
+        /** The share of the tile a normalised legacy glyph fills (its larger side). 0.70 keeps a square's corners inside a circle mask. */
+        private const val LEGACY_FOOTPRINT = 0.70f
+
         fun shapePath(shape: IconShape, size: Float): Path = when (shape) {
             IconShape.SYSTEM -> systemMask(size)
             IconShape.CIRCLE -> Path().apply { addCircle(size / 2, size / 2, size / 2, Path.Direction.CW) }

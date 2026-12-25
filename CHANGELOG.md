@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 (in development)
+
+**App icons**
+- Plain (non-adaptive) app icons are now sized to match the rest, the way a Pixel does: a small glyph — a mic, a SIM badge — is scaled up to a steady footprint instead of sitting tiny on its tile, so the drawer and home screen look even.
+
 ## 0.8.0
 
 **Discover**
