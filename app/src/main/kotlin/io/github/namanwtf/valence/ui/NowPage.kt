@@ -117,7 +117,7 @@ fun NowPage(model: NowModel, ui: NowUi, ranges: List<ClosedFloatingPointRange<Fl
     PullToRefreshBox(
         isRefreshing = ui.loading,
         onRefresh = { model.refresh(force = true) },
-        modifier = modifier.fillMaxSize().semantics {
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).semantics {
             contentDescription = "Now"
             // pulling is a gesture TalkBack cannot make
             customActions = listOf(CustomAccessibilityAction("Refresh") { model.refresh(force = true); true })
@@ -166,6 +166,8 @@ private fun Header(glance: State<GlanceInfo>) {
         Text(
             greeting,
             style = wallpaperLabel.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+                shadow = null,
                 fontFamily = io.github.namanwtf.valence.ui.theme.ValenceFonts.Display,
                 fontSize = MaterialTheme.typography.titleLarge.fontSize,
                 lineHeight = MaterialTheme.typography.titleLarge.lineHeight,
@@ -230,7 +232,7 @@ private fun LazyListScope.feed(ui: NowUi, model: NowModel, openProvider: () -> U
     item(key = "feed-end") {
         when {
             ui.feedFailed -> Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Engram did not send more just now.", style = wallpaperLabel.copy(textAlign = TextAlign.Start), modifier = Modifier.weight(1f))
+                Text("Engram did not send more just now.", style = wallpaperLabel.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, shadow = null, textAlign = TextAlign.Start), modifier = Modifier.weight(1f))
                 TextButton(onClick = { model.retryFeed() }) { Text("Try again") }
             }
             ui.feedMore -> {
@@ -298,6 +300,8 @@ private fun SectionTitle(text: String) {
     Text(
         text,
         style = wallpaperLabel.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            shadow = null,
             fontSize = MaterialTheme.typography.titleMedium.fontSize,
             lineHeight = MaterialTheme.typography.titleMedium.lineHeight,
             fontWeight = FontWeight.SemiBold,
@@ -317,9 +321,9 @@ private val CARD_GAP = 8.dp
 
 private val CARD_SHAPE = RoundedCornerShape(28.dp)
 
-/** A card on the wallpaper: near white in light, a raised grey in dark, so it reads on any picture. */
+/** A card on the Discover panel: a raised container tone, so it reads as part of the page, not a widget on the wallpaper. */
 @Composable
-private fun cardColor() = MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.96f)
+private fun cardColor() = MaterialTheme.colorScheme.surfaceContainerHigh
 
 /**
  * Fades the list out at its edges instead of cutting it off: at the bottom always (above the page dots), at the top once
@@ -420,7 +424,7 @@ private fun MemoryCard(item: Item, model: NowModel, round: Int, onOpen: () -> Un
 
 @Composable
 private fun Quiet(text: String) {
-    Text(text, style = wallpaperLabel.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight, textAlign = androidx.compose.ui.text.style.TextAlign.Start), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    Text(text, style = wallpaperLabel.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, shadow = null, fontSize = MaterialTheme.typography.bodyLarge.fontSize, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight, textAlign = androidx.compose.ui.text.style.TextAlign.Start), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
 private fun cardKindLabel(kind: CardKind) = when (kind) {

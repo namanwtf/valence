@@ -240,7 +240,8 @@ fun HomeScreen(
                 NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize())
                 return@HorizontalPager
             }
-            Panes(panes.pageRanges, Modifier.fillMaxSize()) { i ->
+            // the home pages keep the 12.dp side gutter; the Now page (above) fills edge to edge like a Discover panel
+            Panes(panes.pageRanges, Modifier.fillMaxSize().padding(horizontal = 12.dp)) { i ->
                 val page = groupOf(index) * perView + i
                 if (page in 0 until shownPages) HomePage(vm, doc, layout, ui.screen, page, byKey, ui.resizing, Modifier.fillMaxSize())
             }
@@ -294,7 +295,7 @@ fun HomeScreen(
         split.second != null && !split.sideBySide -> Column(gestures.fillMaxSize().windowInsetsPadding(sideInsets)) {
             Column(Modifier.height(split.first.height.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
                 glance(Modifier)
-                pages(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+                pages(Modifier.weight(1f).fillMaxWidth())
             }
             Spacer(Modifier.height((split.gutter?.height ?: 0f).dp))
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -316,7 +317,7 @@ fun HomeScreen(
         }
         else -> Column(gestures.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets)) {
             glance(Modifier.padding(horizontal = 12.dp))
-            pages(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+            pages(Modifier.weight(1f).fillMaxWidth())
             dots(Modifier.align(Alignment.CenterHorizontally))
             search(Modifier.padding(horizontal = 12.dp).fillMaxWidth())
             dockRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp))

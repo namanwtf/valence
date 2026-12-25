@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (in development)
+
+**Discover**
+- The Discover page (left of the first home screen) now sits on its own solid surface, the way the Google Discover page and the BlackBerry Hub do, instead of showing its cards as separate boxes floating on the wallpaper. The feed reads as one built-in page rather than a set of widgets.
+
 ## 0.7.0
 
 **Home screen**
