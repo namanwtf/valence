@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0 (in development)
+
+**Discover**
+- On the Discover page the home screen's controls underneath (dock, search bar, page dots, date) are no longer just faded out — they stop responding to touch too, so a tap on an empty part of Discover can't fire a hidden dock icon or open search. Swiping back to home makes them live again.
+
 ## 0.11.0
 
 **Discover**
