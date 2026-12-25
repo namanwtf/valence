@@ -240,8 +240,9 @@ fun HomeScreen(
                 NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize())
                 return@HorizontalPager
             }
-            // the home pages keep the 12.dp side gutter; the Now page (above) fills edge to edge like a Discover panel
-            Panes(panes.pageRanges, Modifier.fillMaxSize().padding(horizontal = 12.dp)) { i ->
+            // the home pages keep their side gutter (but not on the unfolded side-by-side posture, which never had one and
+            // aligns its grid, dock and date rows at full width); the Now page (above) fills edge to edge like a Discover panel
+            Panes(panes.pageRanges, Modifier.fillMaxSize().padding(horizontal = if (panes.split.sideBySide) 0.dp else 12.dp)) { i ->
                 val page = groupOf(index) * perView + i
                 if (page in 0 until shownPages) HomePage(vm, doc, layout, ui.screen, page, byKey, ui.resizing, Modifier.fillMaxSize())
             }
