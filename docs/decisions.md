@@ -926,3 +926,10 @@ down the notifications, the rest nothing.
   a device — and may not be exposed on every OEM), and importing a Lawnchair or Nova backup (needs that app's on-device
   database and real sample files to parse against). The left-of-home Engram hub is deliberately last. These are tracked for
   the owner's device rather than built blind.
+- The Discover (Now) page reads as its own solid surface rather than cards floating on the wallpaper, matching the Google
+  Discover page and the BlackBerry Hub the owner compared it to ("Engram embed still look like widget"). The page paints an
+  opaque `surface` panel, cards move to a raised `surfaceContainerHigh` tone, and the page's own text (greeting, section
+  titles, quiet lines) leaves the wallpaper-forward white-with-shadow style for on-surface colours. The page fills edge to
+  edge: the 12dp side gutter moved from the shared pager onto the home pages, applied off the unfolded side-by-side posture so
+  that posture's grid/dock/date panes stay aligned across the fold. The deeper, real Engram integration still waits on the
+  Engram app existing — this is the look, not the data.
