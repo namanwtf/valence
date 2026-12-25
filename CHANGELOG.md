@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 (in development)
+
+**Discover**
+- The Discover page is now its own full page, the way Google's Discover feed is: as it comes in from the left edge, an opaque surface rises over the wallpaper and the home screen's date, dock, search bar and page dots fade away, so it reads as a separate page rather than a panel boxed onto a home screen. Swiping back to home brings them straight back.
+
 ## 0.10.0
 
 **Discover**

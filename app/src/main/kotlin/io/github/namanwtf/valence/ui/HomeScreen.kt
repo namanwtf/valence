@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -232,6 +233,12 @@ fun HomeScreen(
         // under the open drawer the home screen is not read out
         .then(if (ui.drawerOpen && drawerProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
 
+    // How far the pager sits on the Now page: 1 on it, 0 on the first home page, part-way through the swipe between them.
+    // It drives the Discover look — an opaque page rises over the wallpaper and the home's date, dock, search and dots fade
+    // out — so the Now page reads as its own full page coming in from the edge, not a panel boxed into a home screen.
+    val nowShade = remember(pager, off, wrap) {
+        derivedStateOf { if (off == 0 || wrap) 0f else (off - (pager.currentPage + pager.currentPageOffsetFraction)).coerceIn(0f, 1f) }
+    }
     val glanceInfo = rememberGlance(calendar = look.glanceCalendar)
     val glance = @Composable { m: Modifier -> GlanceView(glanceInfo, m.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) }
     val pages = @Composable { m: Modifier ->
@@ -291,15 +298,19 @@ fun HomeScreen(
 
     val split = panes.split
     val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-    when {
+    Box(Modifier.fillMaxSize()) {
+      // the Discover surface: an opaque page, edge to edge and under the status and navigation bars, that covers the
+      // wallpaper as the Now page comes in, so nothing of the home shows through around it
+      Box(Modifier.fillMaxSize().graphicsLayer { alpha = nowShade.value }.background(MaterialTheme.colorScheme.surface))
+      when {
         // half open on a horizontal fold: look at the top, touch the bottom
         split.second != null && !split.sideBySide -> Column(gestures.fillMaxSize().windowInsetsPadding(sideInsets)) {
             Column(Modifier.height(split.first.height.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
-                glance(Modifier)
+                glance(Modifier.graphicsLayer { alpha = 1f - nowShade.value })
                 pages(Modifier.weight(1f).fillMaxWidth())
             }
             Spacer(Modifier.height((split.gutter?.height ?: 0f).dp))
-            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = 1f - nowShade.value }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 dots(Modifier)
                 search(Modifier.widthIn(max = 520.dp).fillMaxWidth())
                 dockRow(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp))
@@ -308,22 +319,23 @@ fun HomeScreen(
         }
         // two panes side by side: date and search on top, each pane with its page and half of the dock
         split.sideBySide -> Column(gestures.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-            Panes(panes.pageRanges, Modifier.fillMaxWidth().windowInsetsPadding(sideInsets)) { i ->
+            Panes(panes.pageRanges, Modifier.fillMaxWidth().windowInsetsPadding(sideInsets).graphicsLayer { alpha = 1f - nowShade.value }) { i ->
                 if (i == 0) glance(Modifier) else Box(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp)) { search(Modifier.fillMaxWidth()) }
             }
             pages(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(sideInsets))
-            dots(Modifier.align(Alignment.CenterHorizontally))
-            dockRow(Modifier.fillMaxWidth().windowInsetsPadding(sideInsets))
+            dots(Modifier.align(Alignment.CenterHorizontally).graphicsLayer { alpha = 1f - nowShade.value })
+            dockRow(Modifier.fillMaxWidth().windowInsetsPadding(sideInsets).graphicsLayer { alpha = 1f - nowShade.value })
             Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.tappableElement)))
         }
         else -> Column(gestures.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets)) {
-            glance(Modifier.padding(horizontal = 12.dp))
+            glance(Modifier.padding(horizontal = 12.dp).graphicsLayer { alpha = 1f - nowShade.value })
             pages(Modifier.weight(1f).fillMaxWidth())
-            dots(Modifier.align(Alignment.CenterHorizontally))
-            search(Modifier.padding(horizontal = 12.dp).fillMaxWidth())
-            dockRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            dots(Modifier.align(Alignment.CenterHorizontally).graphicsLayer { alpha = 1f - nowShade.value })
+            search(Modifier.padding(horizontal = 12.dp).fillMaxWidth().graphicsLayer { alpha = 1f - nowShade.value })
+            dockRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp).graphicsLayer { alpha = 1f - nowShade.value })
             Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.tappableElement)))
         }
+      }
     }
 }
 
