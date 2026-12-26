@@ -66,10 +66,13 @@ class IconRenderer(private val context: Context) {
             // the layers are 108 units with the middle 72 visible: draw them 1.5x the icon size, centred
             val extra = sizePx / 4
             val mono = if (themed != null && Build.VERSION.SDK_INT >= 33) d.monochrome?.mutate() else null
-            // Some skins (e.g. MagicOS) hand back a monochrome layer that draws nothing for apps that ship none; drawing it
-            // would leave a blank themed tile (a plain coloured circle), so fall back to the app's own layers when the
-            // monochrome glyph is empty — the same emptiness check used for legacy glyphs below.
-            if (mono != null && visibleBounds(mono) != null) {
+            // A genuine monochrome icon is a centred glyph that leaves a clear margin. Some skins (e.g. MagicOS) synthesise a
+            // monochrome layer for EVERY app — either empty, or a solid shape filling the whole tile — and both come out as a
+            // plain tinted circle with no recognisable glyph. So theme an app only when its monochrome is a real glyph:
+            // present, and not covering essentially the whole tile. Otherwise draw the app's own icon, the way Pixel leaves
+            // un-themed apps in full colour. (visibleBounds measures the layer's fraction of its square; see the legacy path.)
+            val monoExtent = mono?.let { visibleBounds(it) }?.let { b -> maxOf(b.width(), b.height()) }
+            if (mono != null && monoExtent != null && monoExtent <= 0.92f) {
                 canvas.drawColor(themed!!.background)
                 mono.setTint(themed.foreground)
                 mono.setBounds(-extra, -extra, sizePx + extra, sizePx + extra)

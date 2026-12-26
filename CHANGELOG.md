@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 (in development)
+
+**Icons**
+- Themed (monochrome) icons now behave like Pixel's: an app is only given the themed look when it actually ships a real monochrome glyph. On skins that fake a monochrome layer for every app (e.g. MagicOS), those apps kept their full-colour icons instead of turning into blank tinted circles. This replaces the 0.14.0 attempt, which only caught empty fake layers, not solid full-tile ones.
+
 ## 0.14.0
 
 **Icons**
