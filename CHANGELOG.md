@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.0 (in development)
+## 0.14.0
 
 **Icons**
 - Themed (monochrome) icons no longer come out as plain coloured circles on phones whose skin reports a themed layer for every app but leaves it blank (seen on MagicOS). When an app has no real monochrome icon, Valence now draws the app's own icon instead of an empty tinted tile.
