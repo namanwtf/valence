@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (in development)
+## 0.13.0
 
 **Discover**
 - The Discover page now slides in over the whole home as a single full-height page — the way Google's Discover feed does — instead of appearing as a boxed panel in the middle of the screen during the swipe. The solid surface runs edge to edge, over the date and dock, the moment it starts coming in.
