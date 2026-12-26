@@ -5,8 +5,8 @@ plugins {
 }
 
 // Versioning: a versionName ending in "-dev" is built and verified by CI but never published as a release.
-val valenceVersionName = "0.13.0"
-val valenceVersionCode = 13
+val valenceVersionName = "0.14.0-dev"
+val valenceVersionCode = 14
 
 // Cosmos Link trust (spec section 4): the providers Valence binds to, pinned by package and signing certificate. The release
 // fingerprint of Engram comes from the repository variable ENGRAM_CERT_SHA256 at build time. A debug build may also trust a

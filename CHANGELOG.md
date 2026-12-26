@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0 (in development)
+
+**Icons**
+- Themed (monochrome) icons no longer come out as plain coloured circles on phones whose skin reports a themed layer for every app but leaves it blank (seen on MagicOS). When an app has no real monochrome icon, Valence now draws the app's own icon instead of an empty tinted tile.
+
+**Home app**
+- The "Make Valence your home app" button no longer does nothing on skins that refuse Android's home-app request (e.g. MagicOS): it now falls back to opening the system's own default-home screen so you can pick Valence there.
+
 ## 0.13.0
 
 **Discover**

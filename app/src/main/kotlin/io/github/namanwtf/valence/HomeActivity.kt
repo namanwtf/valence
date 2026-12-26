@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -163,9 +164,25 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun askToBeDefaultHome() {
-        val roles = getSystemService(RoleManager::class.java) ?: return
-        if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
-            requestHomeRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+        val roles = getSystemService(RoleManager::class.java)
+        if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
+            try {
+                requestHomeRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                return
+            } catch (e: RuntimeException) {
+                // some skins refuse the role request outright: fall through to the system's own default-home screen
+            }
+        }
+        // MagicOS and a few other skins don't offer the HOME role to a role request, so the system dialog never appears
+        // and the button looks dead. Send the person to the screen where the default home app is chosen, most specific first,
+        // so the button always does something.
+        for (action in listOf("android.settings.HOME_SETTINGS", Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, Settings.ACTION_SETTINGS)) {
+            try {
+                startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: ActivityNotFoundException) {
+                // try the next, less specific screen
+            }
         }
     }
 }

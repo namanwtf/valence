@@ -65,10 +65,13 @@ class IconRenderer(private val context: Context) {
         if (d is AdaptiveIconDrawable) {
             // the layers are 108 units with the middle 72 visible: draw them 1.5x the icon size, centred
             val extra = sizePx / 4
-            val mono = if (themed != null && Build.VERSION.SDK_INT >= 33) d.monochrome else null
-            if (mono != null) {
+            val mono = if (themed != null && Build.VERSION.SDK_INT >= 33) d.monochrome?.mutate() else null
+            // Some skins (e.g. MagicOS) hand back a monochrome layer that draws nothing for apps that ship none; drawing it
+            // would leave a blank themed tile (a plain coloured circle), so fall back to the app's own layers when the
+            // monochrome glyph is empty — the same emptiness check used for legacy glyphs below.
+            if (mono != null && visibleBounds(mono) != null) {
                 canvas.drawColor(themed!!.background)
-                mono.mutate().setTint(themed.foreground)
+                mono.setTint(themed.foreground)
                 mono.setBounds(-extra, -extra, sizePx + extra, sizePx + extra)
                 mono.draw(canvas)
             } else {
