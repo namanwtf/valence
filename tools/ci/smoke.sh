@@ -325,6 +325,22 @@ after="$(grep -o 'content-desc="Settings"' "$out/edit3.xml" | wc -l)"
 [ "$after" -lt "$added" ] || fail "Settings is still on the home screen after it was carried to Remove ($added -> $after)"
 echo "carried Settings off the home screen"
 
+# Dark mode: switch the system to its dark theme and capture the home and the Now page, so app icons and the Discover surface
+# can be checked there too. Non-fatal — this is for the screenshot record, not an assertion — and the theme is put back after.
+size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
+w="${size% *}"; h="${size#* }"
+if adb shell cmd uimode night yes > /dev/null 2>&1; then
+  sleep 3
+  adb shell input keyevent KEYCODE_HOME; sleep 3
+  shot home_dark
+  adb shell input swipe $((w * 2 / 10)) $((h / 2)) $((w * 9 / 10)) $((h / 2)) 300; sleep 2
+  shot now_dark
+  adb shell input swipe $((w * 8 / 10)) $((h / 2)) $((w / 10)) $((h / 2)) 300; sleep 1
+  adb shell cmd uimode night no > /dev/null 2>&1 || true
+  sleep 2
+  echo "dark-mode screenshots captured"
+fi
+
 # A hang shows as an ANR only when input waits for it: touch the home screen, then give the system time to notice.
 size="$(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)"
 w="${size% *}"; h="${size#* }"

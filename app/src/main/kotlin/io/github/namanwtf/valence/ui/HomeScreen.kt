@@ -252,7 +252,10 @@ fun HomeScreen(
     val pages = @Composable { m: Modifier ->
         HorizontalPager(pager, modifier = m, beyondViewportPageCount = 1, key = { it - off }) { index ->
             if (!wrap && index < off) {
-                NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize())
+                // The Now page is drawn as a full-screen layer over the whole scaffold (the Discover overlay, below), so it
+                // slides in edge to edge like Google Discover instead of as a band-height card. This slot only holds the
+                // pager's place so the horizontal swipe between home and Discover still works.
+                Box(Modifier.fillMaxSize())
                 return@HorizontalPager
             }
             // the home pages keep their side gutter (but not on the unfolded side-by-side posture, which never had one and
@@ -307,9 +310,6 @@ fun HomeScreen(
     val split = panes.split
     val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
     Box(Modifier.fillMaxSize()) {
-      // the Discover surface: an opaque page, edge to edge and under the status and navigation bars, that covers the
-      // wallpaper as the Now page comes in, so nothing of the home shows through around it
-      Box(Modifier.fillMaxSize().graphicsLayer { alpha = nowShade.value }.background(MaterialTheme.colorScheme.surface))
       when {
         // half open on a horizontal fold: look at the top, touch the bottom
         split.second != null && !split.sideBySide -> Column(gestures.fillMaxSize().windowInsetsPadding(sideInsets)) {
@@ -343,6 +343,19 @@ fun HomeScreen(
             dockRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp).graphicsLayer { alpha = 1f - nowShade.value }.then(inertOnNow))
             Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.tappableElement)))
         }
+      }
+      // Discover is its own full page: a solid surface, edge to edge and under the status and navigation bars, that slides in
+      // horizontally over the whole home — date, dock and all — as the Now page comes in, the way Google's Discover feed does,
+      // not a panel boxed into the middle of the screen. The empty pager slot above carries the swipe; this draws the page.
+      if (off == 1) {
+          val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+          Box(
+              Modifier.fillMaxSize()
+                  .graphicsLayer { translationX = (if (rtl) 1f else -1f) * size.width * (1f - nowShade.value) }
+                  .background(MaterialTheme.colorScheme.surface)
+          ) {
+              NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets))
+          }
       }
     }
 }
