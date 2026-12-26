@@ -10,7 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +44,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -349,10 +355,29 @@ fun HomeScreen(
       // not a panel boxed into the middle of the screen. The empty pager slot above carries the swipe; this draws the page.
       if (off == 1) {
           val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+          // The overlay sits above the pager, so its feed would otherwise swallow the horizontal swipe back to home — the pager
+          // underneath never sees the drag. Bridge a horizontal drag on the page straight to the pager: track the finger live
+          // with dispatchRawDelta, then settle to the nearest page (or the flung-to one) on release. Vertical drags still scroll
+          // the feed, since this claims only the horizontal axis.
+          val scope = rememberCoroutineScope()
+          val backDrag = rememberDraggableState { delta -> pager.dispatchRawDelta(-delta) }
           Box(
               Modifier.fillMaxSize()
                   .graphicsLayer { translationX = (if (rtl) 1f else -1f) * size.width * (1f - nowShade.value) }
                   .background(MaterialTheme.colorScheme.surface)
+                  .draggable(
+                      state = backDrag,
+                      orientation = Orientation.Horizontal,
+                      onDragStopped = { velocity ->
+                          val pos = pager.currentPage + pager.currentPageOffsetFraction
+                          val target = when {
+                              velocity <= -600f -> kotlin.math.ceil(pos).toInt()
+                              velocity >= 600f -> kotlin.math.floor(pos).toInt()
+                              else -> pos.roundToInt()
+                          }.coerceIn(0, pageCount - 1)
+                          scope.launch { pager.animateScrollToPage(target) }
+                      },
+                  )
           ) {
               NowPage(vm.now, nowUi, panes.pageRanges, glanceInfo, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(sideInsets))
           }
