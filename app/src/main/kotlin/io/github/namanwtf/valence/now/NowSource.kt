@@ -9,8 +9,15 @@ import io.github.namanwtf.cosmos.Item
 sealed interface NowResult {
     data class Cards(val cards: List<Card>) : NowResult
 
-    /** No Cosmos memory app is installed (or none Valence trusts): the page explains, quietly, how to get one. */
+    /** No Cosmos memory app is installed: the page explains, quietly, how to get one. */
     data object NoProvider : NowResult
+
+    /**
+     * An app answers the Cosmos Link action but Valence does not trust it: its package or its signing certificate is not the
+     * release Valence pins (most often a debug or side-loaded build next to a release Valence). The page says so, because
+     * otherwise this looks exactly like having no memory app at all.
+     */
+    data object UntrustedProvider : NowResult
 
     /** The provider is locked (its own lock screen): nothing is shown until it is opened. */
     data object Locked : NowResult

@@ -88,13 +88,13 @@
             android:stateNotNeeded="true"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustNothing">
+            <!-- One filter carrying HOME, DEFAULT and LAUNCHER together, the way Launcher3/Lawnchair/Nova declare it. Some
+                 OEM home-app pickers (e.g. MagicOS) list an app as a launcher only when a single filter holds both HOME and
+                 LAUNCHER; splitting them across two filters left Valence out of that list while AOSP still accepted it. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>

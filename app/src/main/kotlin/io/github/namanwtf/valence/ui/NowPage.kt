@@ -192,6 +192,7 @@ private fun LazyListScope.forYou(ui: NowUi, model: NowModel, onApprove: (android
     val empty: String? = when (ui.result) {
         null -> if (ui.loading) null else ""
         NowResult.NoProvider -> "Replies you owe, things you promised, trips coming up and the things you saved will appear here from Engram, the Cosmos memory app, once it offers them to Valence. Valence reads none of your messages for this."
+        NowResult.UntrustedProvider -> "Engram is installed, but this build of Valence does not trust its signature — usually a debug or side-loaded build sitting where the signed release should be. Install the official Engram release and its cards and memories will appear here."
         NowResult.Locked -> "Engram is locked. Open it to see your cards and memories here."
         is NowResult.NeedsApproval -> "Engram is waiting for you to let Valence show its cards and memories."
         NowResult.NotAllowed -> "Engram does not let Valence show its cards. You can change that in Engram's privacy settings."

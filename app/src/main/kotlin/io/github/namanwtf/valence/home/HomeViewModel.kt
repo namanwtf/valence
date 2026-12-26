@@ -30,6 +30,8 @@ import io.github.namanwtf.valence.link.LinkConnection
 import io.github.namanwtf.valence.link.Providers
 import io.github.namanwtf.valence.now.DemoSource
 import io.github.namanwtf.valence.now.EngramSource
+import io.github.namanwtf.valence.now.FixedSource
+import io.github.namanwtf.valence.now.NowResult
 import io.github.namanwtf.valence.now.NowSource
 import kotlinx.coroutines.withContext
 import io.github.namanwtf.valence.now.NowMemory
@@ -327,7 +329,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun nowSource(): NowSource? {
         if (prefs.look.value.demoCards && BuildConfig.BUILD_TYPE != "release") return demo
         if (!providers.anyPinned) return null
-        val component = withContext(Dispatchers.Default) { providers.find() } ?: return null
+        val component = when (val found = withContext(Dispatchers.Default) { providers.find() }) {
+            is Providers.Lookup.Found -> found.service
+            // an Engram-like app is installed but its signature is not the one this build trusts (often a debug build)
+            Providers.Lookup.Untrusted -> return FixedSource(NowResult.UntrustedProvider)
+            Providers.Lookup.None -> return null
+        }
         engram?.let { (c, s) -> if (c == component) return s }
         // another provider: the old link ends for good, even a bind of it under way
         link?.close()
