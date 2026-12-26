@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.0 (in development)
+## 0.16.0
 
 **Home app**
 - Valence now appears in the system's "Default home app" picker on skins that only recognise a launcher when a single intent-filter carries both HOME and LAUNCHER (e.g. MagicOS). Previously these were split across two filters, so Valence was missing from the list on those phones even though AOSP accepted it.
