@@ -22,6 +22,11 @@
         <intent>
             <action android:name="io.github.namanwtf.cosmos.action.LINK" />
         </intent>
+        <!-- Engram, the Cosmos memory provider, named explicitly as well as by the Link action: some skins do not grant
+             intent-based query visibility reliably, which left queryIntentServices returning nothing and the Now page saying
+             no provider was there even with Engram installed. The signing certificate is still checked before Valence binds. -->
+        <package android:name="io.github.namanwtf.engram" />
+        <package android:name="io.github.namanwtf.engram.debug" />
         <intent>
             <action android:name="org.adw.launcher.THEMES" />
         </intent>

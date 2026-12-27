@@ -291,6 +291,20 @@ class IconCache(
 
     fun peek(app: AppInfo, look: IconLook): ImageBitmap? = cache.get(keyOf(app, look))
 
+    /**
+     * An app's icon drawable, trying the launcher's own icon first and then PackageManager. Some skins (notably MagicOS) hand a
+     * non-default-launcher app nothing from LauncherActivityInfo.getIcon, so every app collapsed to the same platform default;
+     * PackageManager.getActivityIcon / getApplicationIcon usually still return the real icon in that state. The platform default
+     * is used only when every source fails.
+     */
+    private fun loadIconDrawable(app: AppInfo, density: Int): Drawable {
+        val pm = context.packageManager
+        return runCatching { app.activity.getIcon(density) }.getOrNull()
+            ?: runCatching { pm.getActivityIcon(app.component) }.getOrNull()
+            ?: runCatching { pm.getApplicationIcon(app.component.packageName) }.getOrNull()
+            ?: pm.defaultActivityIcon
+    }
+
     suspend fun icon(app: AppInfo, look: IconLook): ImageBitmap {
         val key = keyOf(app, look)
         cache.get(key)?.let { return it }
@@ -300,7 +314,7 @@ class IconCache(
         return withContext(worker) {
             cache.get(key) ?: run {
                 val density = context.resources.displayMetrics.densityDpi
-                val drawable = app.activity.getIcon(density) ?: context.packageManager.defaultActivityIcon
+                val drawable = loadIconDrawable(app, density)
                 // the person's choice for this app first; a choice whose pack or drawable is gone falls back quietly
                 var bmp = choice?.let { c -> chosenPack?.let { fromChoice(it, c.drawable, look, density) } }
                     ?: pack?.let { fromPack(it, app, drawable, look, density) }

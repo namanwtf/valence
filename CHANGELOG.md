@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0 (in development)
+
+**Icons**
+- App icons no longer collapse to a single generic placeholder on skins that hand a non-default-launcher app nothing from `LauncherActivityInfo.getIcon` (e.g. MagicOS). Valence now falls back to the badged launcher icon and then to PackageManager's activity/application icon, using the platform default only when every source genuinely draws nothing.
+
+**Discover / Engram**
+- Engram is named explicitly in the manifest's `<queries>` as well as by the Cosmos Link action, so `queryIntentServices` still finds it on skins that don't honour intent-based query visibility reliably — which previously left the Now page saying no provider was there even with Engram installed. The signing certificate is still checked before Valence binds.
+
 ## 0.16.0
 
 **Home app**
