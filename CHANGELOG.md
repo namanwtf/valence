@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.0 (in development)
+## 0.17.0
 
 **Icons**
 - App icons no longer collapse to a single generic placeholder on skins that hand a non-default-launcher app nothing from `LauncherActivityInfo.getIcon` (e.g. MagicOS). Valence now falls back to the badged launcher icon and then to PackageManager's activity/application icon, using the platform default only when every source genuinely draws nothing.
