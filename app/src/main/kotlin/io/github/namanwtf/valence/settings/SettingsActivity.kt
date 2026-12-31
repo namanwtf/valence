@@ -643,6 +643,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 if (f == null) Note("Open the home screen once, then come back: the check reads what the home screen sees.")
                 else CompatLines(Compat.report(f), Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
+            row {
+                Action(
+                    "Copy diagnostics",
+                    "A snapshot of what this phone reports about the home-app role and Cosmos providers. Nothing leaves the phone until you paste it somewhere.",
+                ) {
+                    scope.launch {
+                        val text = withContext(Dispatchers.IO) { io.github.namanwtf.valence.diag.Diagnostics.report(context) }
+                        val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                        clip?.setPrimaryClip(android.content.ClipData.newPlainText("Valence diagnostics", text))
+                        snackbar.showSnackbar("Diagnostics copied to the clipboard")
+                    }
+                }
+            }
 
             item { Section("Privacy") }
             row {
