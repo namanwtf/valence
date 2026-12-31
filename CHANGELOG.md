@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.0 (in development)
+## 0.18.0
 
 **Diagnostics**
 - Settings → This phone → **Copy diagnostics**: a plain-text snapshot of what the system reports about the home-app role (whether `ROLE_HOME` is available, whether Valence is listed as a home candidate, the current default home) and about Cosmos providers (the Link services installed, their provider meta-data and signing certificates, and whether Engram is installed/trusted). It helps diagnose skins that won't list Valence as a launcher or won't surface Engram, without needing adb. It reads only what any app may read about itself and apps it can already see, and sends nothing anywhere (Valence has no internet permission).
